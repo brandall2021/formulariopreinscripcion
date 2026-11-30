@@ -73,6 +73,11 @@ def validar_documentos_solicitud(solicitud_id: int) -> None:
             registrar_transicion(db, sol, "EN_VALIDACION", "worker")
         documentos = db.query(Documento).filter_by(solicitud_id=solicitud_id).all()
         for doc in documentos:
+            # Solo se valida la versión nueva de un documento reenviado. Los
+            # documentos ya aprobados conservan su versión vigente y no vuelven
+            # a la cola de revisión.
+            if doc.version_vigente_id is not None:
+                continue
             version = db.query(DocumentoVersion).filter_by(
                 documento_id=doc.id, numero=doc.version).one()
             validar_version(db, version.id, store)

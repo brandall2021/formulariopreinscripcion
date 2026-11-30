@@ -40,9 +40,15 @@ def registrar_auditoria(db: Session, solicitud_id: int, auditor_id: int,
             raise ValueError(f"resultado inválido: {resultado}")
         if resultado in ("OBSERVADO", "RECHAZADO") and not (decision.get("motivo") or "").strip():
             raise ValueError("motivo obligatorio al observar o rechazar")
-    esperados = {doc.id for doc in db.query(Documento)
-                 .filter_by(solicitud_id=solicitud_id).all()}
+    esperados_query = db.query(Documento).filter_by(solicitud_id=solicitud_id)
+    if sol.estado == "EN_REAUDITORIA":
+        # En una reauditoría solo se revisan los documentos que el alumno
+        # reenvió; los ya aprobados conservan su estado.
+        esperados_query = esperados_query.filter(Documento.estado != "APROBADO")
+    esperados = {doc.id for doc in esperados_query.all()}
     if vistos != esperados:
+        if sol.estado == "EN_REAUDITORIA":
+            raise ValueError("debe auditar todos los documentos pendientes de la solicitud")
         raise ValueError("debe auditar todos los documentos de la solicitud")
     audit = Auditoria(solicitud_id=solicitud_id, auditor_id=auditor_id,
                       resultado="APROBADO",

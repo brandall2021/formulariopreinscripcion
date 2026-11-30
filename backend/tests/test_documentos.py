@@ -131,3 +131,48 @@ def test_worker_transiciona_reenviada_a_en_reauditoria(contexto, db: Session, mo
 
     validar_documentos_solicitud(sol.id)
     assert db.get(Solicitud, sol.id).estado == "EN_REAUDITORIA"
+
+
+def test_worker_no_revalida_documentos_aprobados(contexto, db: Session, monkeypatch):
+    sol, td, store = contexto
+    sol.estado = "REENVIADA"
+    td_aprobado = TipoDocumento(codigo="constancia", nombre="Constancia")
+    db.add(td_aprobado)
+    db.flush()
+
+    data_aprobada = b"constancia ya aprobada"
+    aprobado = Documento(solicitud_id=sol.id, tipo_documento_id=td_aprobado.id,
+                         estado="APROBADO", version=1)
+    db.add(aprobado)
+    db.flush()
+    version_aprobada = DocumentoVersion(
+        documento_id=aprobado.id, numero=1, object_key="aprobado.pdf",
+        mime="application/pdf", bytes=len(data_aprobada),
+        checksum=hashlib.sha256(data_aprobada).hexdigest(), creado_por="auditor")
+    db.add(version_aprobada)
+    db.flush()
+    aprobado.version_vigente_id = version_aprobada.id
+    db.commit()
+    store.put_bytes(version_aprobada.object_key, data_aprobada)
+
+    data_pendiente = b"documento reenviado"
+    pendiente = registrar_documento(
+        db, sol.id, td.id, "dni.pdf", "application/pdf", len(data_pendiente),
+        hashlib.sha256(data_pendiente).hexdigest(), "ana-doc@example.com", store)
+    version_pendiente = db.query(DocumentoVersion).filter_by(
+        documento_id=pendiente.id).one()
+    store.put_bytes(version_pendiente.object_key, data_pendiente)
+
+    @contextmanager
+    def misma_sesion():
+        yield db
+
+    monkeypatch.setattr("app.documentos.service.SessionLocal", misma_sesion)
+    monkeypatch.setattr("app.infra.storage.ObjectStore", lambda settings: store)
+
+    validar_documentos_solicitud(sol.id)
+
+    assert db.get(Documento, aprobado.id).estado == "APROBADO"
+    assert db.get(Documento, aprobado.id).version_vigente_id == version_aprobada.id
+    assert db.get(Documento, pendiente.id).estado == "EN_REVISION"
+    assert db.get(Solicitud, sol.id).estado == "EN_REAUDITORIA"

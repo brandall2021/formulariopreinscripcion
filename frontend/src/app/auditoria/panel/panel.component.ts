@@ -134,7 +134,7 @@ type DecisionLocal = { resultado: 'APROBADO' | 'OBSERVADO' | 'RECHAZADO'; motivo
         @if (documentos[fila.id]) {
           <h2>Documentos presentados</h2>
           <ul>
-            @for (doc of documentos[fila.id]; track doc.documento_id) {
+            @for (doc of documentosPendientes(fila); track doc.documento_id) {
               <li>
                 Documento {{ doc.documento_id }} v{{ doc.version }} ({{ doc.estado }})
                 @for (motivo of doc.observaciones; track motivo) { <em>{{ motivo }}</em> }
@@ -364,6 +364,12 @@ export class PanelComponent implements OnInit {
       });
   }
 
+  documentosPendientes(fila: Fila): Doc[] {
+    const docs = this.documentos[fila.id] ?? [];
+    if (fila.estado !== 'EN_REAUDITORIA') return docs;
+    return docs.filter(doc => doc.estado !== 'APROBADO');
+  }
+
   aprobar(fila: Fila, doc: Doc) {
     this.selecciones[fila.id] ??= {};
     this.selecciones[fila.id][doc.documento_id] = { resultado: 'APROBADO' };
@@ -383,9 +389,9 @@ export class PanelComponent implements OnInit {
   }
 
   puedeRegistrar(fila: Fila): boolean {
-    const docs = this.documentos[fila.id];
+    const docs = this.documentosPendientes(fila);
     const selecciones = this.selecciones[fila.id];
-    return !!docs?.length && docs.every(doc => !!selecciones?.[doc.documento_id]);
+    return !!docs.length && docs.every(doc => !!selecciones?.[doc.documento_id]);
   }
 
   tieneRechazos(fila: Fila) {
@@ -396,7 +402,7 @@ export class PanelComponent implements OnInit {
     if (this.registrando[fila.id] || !this.puedeRegistrar(fila)) return;
     this.registrando[fila.id] = true;
     delete this.erroresAuditoria[fila.id];
-    const decisiones = this.documentos[fila.id].map(doc => ({
+    const decisiones = this.documentosPendientes(fila).map(doc => ({
       documento_id: doc.documento_id,
       version: doc.version,
       ...this.selecciones[fila.id][doc.documento_id],

@@ -41,6 +41,38 @@ describe('PanelComponent', () => {
     expect(texto).toContain('EN_REAUDITORIA');
   });
 
+  it('en reauditoría solo exige y muestra documentos pendientes', () => {
+    httpMock.expectOne(`${base}/auditorias/solicitudes`).flush([
+      { id: 2, numero: 'FACE-2', dni: '222', carrera: 'B', estado: 'EN_REAUDITORIA' },
+    ]);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const fila = component.filas[0];
+
+    component.cargarDocumentos(fila);
+    httpMock.expectOne(`${base}/auditorias/solicitudes/2/documentos`).flush([
+      { documento_id: 21, version: 1, estado: 'APROBADO',
+        object_key: null, observaciones: [] },
+      { documento_id: 22, version: 2, estado: 'EN_REVISION',
+        object_key: null, observaciones: ['Sigue ilegible'] },
+    ]);
+    fixture.detectChanges();
+
+    expect(component.documentosPendientes(fila).map(doc => doc.documento_id))
+      .toEqual([22]);
+    expect(component.puedeRegistrar(fila)).toBeFalse();
+
+    component.aprobar(fila, component.documentos[2][1]);
+    expect(component.puedeRegistrar(fila)).toBeTrue();
+
+    component.registrar(fila);
+    const post = httpMock.expectOne(`${base}/auditorias/solicitudes/2`);
+    expect(post.request.body.decisiones).toEqual([
+      { documento_id: 22, version: 2, resultado: 'APROBADO' },
+    ]);
+    post.flush({});
+  });
+
   it('registra un único lote con todas las decisiones y sus versiones', () => {
     httpMock.expectOne(`${base}/auditorias/solicitudes`).flush([
       { id: 1, numero: 'FACE-1', dni: '111', carrera: 'A', estado: 'EN_AUDITORIA' },

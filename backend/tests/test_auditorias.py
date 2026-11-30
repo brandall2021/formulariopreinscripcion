@@ -134,3 +134,84 @@ def test_rechazo_registra_motivo_y_auditor(solicitud_en_auditoria, db: Session):
     assert audit.auditor_id == auditor_id
     assert audit.fecha is not None
     assert json.loads(audit.notas) == [decision]
+
+
+def test_reauditoria_audita_solo_documentos_pendientes(solicitud_en_auditoria,
+                                                       db: Session):
+    sol, aprobado, auditor_id = solicitud_en_auditoria
+    sol.estado = "EN_REAUDITORIA"
+    aprobado.estado = "APROBADO"
+    td = TipoDocumento(codigo="constancia", nombre="Constancia")
+    db.add(td)
+    db.flush()
+    pendiente = Documento(solicitud_id=sol.id, tipo_documento_id=td.id,
+                          estado="EN_REVISION", version=2, version_vigente_id=2)
+    db.add(pendiente)
+    db.commit()
+
+    eventos = []
+    audit = registrar_auditoria(db, sol.id, auditor_id, [
+        {"documento_id": pendiente.id, "version": pendiente.version,
+         "resultado": "APROBADO"},
+    ], on_event=lambda evento, datos: eventos.append(evento))
+
+    assert sol.estado == "DOCUMENTACION_APROBADA"
+    assert db.get(Documento, aprobado.id).estado == "APROBADO"
+    assert db.get(Documento, pendiente.id).estado == "APROBADO"
+    assert eventos == ["DOCUMENTACION_APROBADA"]
+    assert json.loads(audit.notas) == [
+        {"documento_id": pendiente.id, "version": 2,
+         "resultado": "APROBADO", "motivo": None},
+    ]
+
+
+def test_reauditoria_observacion_conserva_documentos_aprobados(
+        solicitud_en_auditoria, db: Session):
+    sol, aprobado, auditor_id = solicitud_en_auditoria
+    sol.estado = "EN_REAUDITORIA"
+    aprobado.estado = "APROBADO"
+    td = TipoDocumento(codigo="constancia", nombre="Constancia")
+    db.add(td)
+    db.flush()
+    pendiente = Documento(solicitud_id=sol.id, tipo_documento_id=td.id,
+                          estado="EN_REVISION", version=2, version_vigente_id=2)
+    db.add(pendiente)
+    db.commit()
+
+    eventos = []
+    registrar_auditoria(db, sol.id, auditor_id, [
+        {"documento_id": pendiente.id, "version": pendiente.version,
+         "resultado": "OBSERVADO", "motivo": "Sigue ilegible"},
+    ], on_event=lambda evento, datos: eventos.append(evento))
+
+    assert sol.estado == "PENDIENTE_ALUMNO"
+    assert db.get(Documento, aprobado.id).estado == "APROBADO"
+    assert db.get(Documento, pendiente.id).estado == "OBSERVADO"
+    assert db.query(Observacion).filter_by(documento_id=pendiente.id).count() == 1
+    assert eventos == ["OBSERVADA"]
+
+
+def test_reauditoria_rechaza_decision_sobre_documento_aprobado(
+        solicitud_en_auditoria, db: Session):
+    sol, aprobado, auditor_id = solicitud_en_auditoria
+    sol.estado = "EN_REAUDITORIA"
+    aprobado.estado = "APROBADO"
+    td = TipoDocumento(codigo="constancia", nombre="Constancia")
+    db.add(td)
+    db.flush()
+    pendiente = Documento(solicitud_id=sol.id, tipo_documento_id=td.id,
+                          estado="EN_REVISION", version=2, version_vigente_id=2)
+    db.add(pendiente)
+    db.commit()
+
+    with pytest.raises(ValueError, match="documentos pendientes"):
+        registrar_auditoria(db, sol.id, auditor_id, [
+            {"documento_id": aprobado.id, "version": aprobado.version,
+             "resultado": "OBSERVADO", "motivo": "No corresponde"},
+        ])
+
+    assert sol.estado == "EN_REAUDITORIA"
+    assert db.get(Documento, aprobado.id).estado == "APROBADO"
+    assert db.get(Documento, pendiente.id).estado == "EN_REVISION"
+    assert db.query(Auditoria).count() == 0
+    assert db.query(Observacion).count() == 0
