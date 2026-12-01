@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     otp_max_intentos: int = 5
     upload_url_ttl: int = 900
     download_url_ttl: int = 300
+    app_base_url: str = "http://localhost:4200"
     seed_demo: bool = True
     expose_docs: bool = False
 

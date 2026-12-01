@@ -74,6 +74,22 @@ export class SolicitudService {
     return this.api.post<Solicitud>(`/solicitudes/${id}/reenviar`, { version });
   }
 
+  detalleAlumno(id: number) {
+    return this.api.get<{
+      solicitud: { id: number; numero: string | null; estado: string; tipo_ingresante: string; convocatoria: string | null; anio: number | null; carrera: string | null };
+      alumno: { apellido: string | null; nombres: string | null; dni: string; email: string | null; celular: string | null };
+      documentos: { documento_id: number; tipo_documento_id: number; nombre: string; estado: string; version_vigente: number | null; object_key: string | null; mime: string | null }[];
+    }>(`/solicitudes/${id}/detalle-alumno`);
+  }
+
+  descargarConstancia(id: number) {
+    return this.api.descargar(`/solicitudes/${id}/constancia`);
+  }
+
+  downloadUrlDocumento(documentoId: number) {
+    return this.api.get<{ url: string; expires_in: number }>(`/documentos/${documentoId}/download-url`);
+  }
+
   subirDocumento(solicitudId: number, tipoDocumentoId: number, archivo: File) {
     const datos = new FormData();
     datos.set('solicitud_id', String(solicitudId));

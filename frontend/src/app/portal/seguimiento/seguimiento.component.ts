@@ -1,8 +1,15 @@
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { Solicitud, SolicitudService } from '../solicitud.service';
+
+interface DetalleAlumno {
+  solicitud: { id: number; numero: string | null; estado: string; tipo_ingresante: string; convocatoria: string | null; anio: number | null; carrera: string | null };
+  alumno: { apellido: string | null; nombres: string | null; dni: string; email: string | null; celular: string | null };
+  documentos: { documento_id: number; tipo_documento_id: number; nombre: string; estado: string; version_vigente: number | null; object_key: string | null; mime: string | null }[];
+}
 
 const estados: Record<string, [string, string, string]> = {
   BORRADOR: ['Borrador', 'Completá la documentación para confirmar tu preinscripción.', 'Todavía no enviaste la solicitud. Cargá los documentos obligatorios y confirmá la preinscripción.'],
@@ -32,6 +39,15 @@ const estados: Record<string, [string, string, string]> = {
     .observations { padding-inline-start: 1.25rem; }
     .observations li { padding-block: 8px; overflow-wrap: anywhere; }
     .button { text-decoration: none; }
+    .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+    .doc-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+    .doc-item { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+    .doc-meta { min-width: 0; }
+    .doc-meta strong, .doc-meta span { display: block; overflow-wrap: anywhere; }
+    dl { display: grid; grid-template-columns: minmax(140px, 220px) 1fr; gap: 8px 16px; margin: 0; }
+    dt { font-weight: 600; color: var(--muted); }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    @media (max-width: 640px) { dl { grid-template-columns: 1fr; } .doc-item { flex-direction: column; align-items: stretch; } }
   `],
   template: `
     <div class="stack">
@@ -74,6 +90,47 @@ const estados: Record<string, [string, string, string]> = {
             </ul>
           </section>
         }
+        @if (puedeVerConstancia) {
+          <section aria-labelledby="constancia-titulo" class="card stack">
+            <h2 id="constancia-titulo">Constancia y documentación</h2>
+            <p class="muted">Tu documentación fue aprobada. Podés revisar tus datos, descargar los archivos que subiste y bajar tu constancia con QR de seguimiento.</p>
+            @if (detalle) {
+              <dl>
+                <dt>Solicitud</dt><dd>{{ detalle.solicitud.numero || solicitud.id }}</dd>
+                <dt>Apellido y nombres</dt><dd>{{ detalle.alumno.apellido }}, {{ detalle.alumno.nombres }}</dd>
+                <dt>DNI</dt><dd>{{ detalle.alumno.dni }}</dd>
+                <dt>Email</dt><dd>{{ detalle.alumno.email || '-' }}</dd>
+                <dt>Carrera</dt><dd>{{ detalle.solicitud.carrera || '-' }}</dd>
+                <dt>Convocatoria</dt><dd>{{ detalle.solicitud.convocatoria || '-' }} {{ detalle.solicitud.anio ? '(' + detalle.solicitud.anio + ')' : '' }}</dd>
+              </dl>
+              <div class="actions">
+                <button type="button" (click)="descargarConstancia()" [disabled]="descargandoConstancia">
+                  {{ descargandoConstancia ? 'Generando constancia…' : 'Descargar constancia (PDF)' }}
+                </button>
+              </div>
+              <h3>Archivos subidos</h3>
+              <ul class="doc-list">
+                @for (doc of detalle.documentos; track doc.documento_id) {
+                  <li class="doc-item">
+                    <div class="doc-meta">
+                      <strong>{{ doc.nombre }}</strong>
+                      <span class="muted">{{ doc.estado }}{{ doc.version_vigente ? ' · versión ' + doc.version_vigente : '' }}</span>
+                    </div>
+                    @if (doc.object_key) {
+                      <button type="button" class="secondary" (click)="descargarArchivo(doc.documento_id, doc.nombre)"
+                              [disabled]="descargandoDocId === doc.documento_id">
+                        {{ descargandoDocId === doc.documento_id ? 'Descargando…' : 'Descargar archivo' }}
+                      </button>
+                    }
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="muted" role="status">Cargando constancia y archivos…</p>
+            }
+            @if (errorConstancia) { <p class="error" role="alert">{{ errorConstancia }}</p> }
+          </section>
+        }
       }
     </div>
   `,
@@ -86,8 +143,12 @@ export class SeguimientoComponent implements OnInit {
   idValido = Number.isSafeInteger(this.id) && this.id > 0;
   solicitud: Solicitud | null = null;
   observados: { documento_id: number; motivo: string }[] = [];
+  detalle: DetalleAlumno | null = null;
   cargando = false;
   error = '';
+  descargandoConstancia = false;
+  descargandoDocId: number | null = null;
+  errorConstancia = '';
 
   get estado() {
     const [titulo, descripcion] = estados[this.solicitud?.estado ?? ''] ?? ['Estado sin detalle', 'Volvé a consultar más tarde.'];
@@ -96,6 +157,10 @@ export class SeguimientoComponent implements OnInit {
 
   get ayudaEstado() {
     return estados[this.solicitud?.estado ?? '']?.[2] ?? 'Si no ves cambios, volvé a consultar más tarde.';
+  }
+
+  get puedeVerConstancia() {
+    return this.solicitud?.estado === 'DOCUMENTACION_APROBADA' || this.solicitud?.estado === 'FINALIZADA';
   }
 
   ngOnInit() {
@@ -109,6 +174,7 @@ export class SeguimientoComponent implements OnInit {
     }
     this.cargando = true;
     this.error = '';
+    this.errorConstancia = '';
     forkJoin({
       solicitud: this.service.obtener(this.id),
       observados: this.service.observados(this.id),
@@ -117,6 +183,7 @@ export class SeguimientoComponent implements OnInit {
         this.solicitud = solicitud;
         this.observados = observados;
         this.cargando = false;
+        if (this.puedeVerConstancia) this.cargarDetalle();
       },
       error: ({ status }) => {
         this.error = status === 404
@@ -125,5 +192,40 @@ export class SeguimientoComponent implements OnInit {
         this.cargando = false;
       },
     });
+  }
+
+  private cargarDetalle() {
+    this.service.detalleAlumno(this.id).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      catchError(() => { this.errorConstancia = 'No pudimos cargar la constancia y los archivos.'; return of(null); }),
+    ).subscribe((detalle) => { this.detalle = detalle; });
+  }
+
+  descargarConstancia() {
+    if (!this.solicitud) return;
+    this.descargandoConstancia = true;
+    this.errorConstancia = '';
+    this.service.descargarConstancia(this.solicitud.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (blob) => { this.guardarBlob(blob, `constancia-${this.solicitud?.numero || this.solicitud?.id}.pdf`); this.descargandoConstancia = false; },
+      error: () => { this.errorConstancia = 'No pudimos descargar la constancia.'; this.descargandoConstancia = false; },
+    });
+  }
+
+  descargarArchivo(documentoId: number, nombre: string) {
+    this.descargandoDocId = documentoId;
+    this.errorConstancia = '';
+    this.service.downloadUrlDocumento(documentoId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ url }) => { window.open(url, '_blank', 'noopener'); this.descargandoDocId = null; },
+      error: () => { this.errorConstancia = `No pudimos descargar "${nombre}".`; this.descargandoDocId = null; },
+    });
+  }
+
+  private guardarBlob(blob: Blob, nombre: string) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nombre;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 }
