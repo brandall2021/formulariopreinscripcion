@@ -23,21 +23,31 @@ type RequisitoVista = { tipo_documento_id: number; nombre: string };
       <header>
         <p class="muted">Paso 2 de 3 · Documentación</p>
         <h1>{{ corrigiendo ? 'Corregí tus documentos' : 'Subí tus documentos' }}</h1>
-        <p>Se aceptan PDF, JPG y PNG de hasta 10 MB.</p>
+        <p>Se aceptan PDF, JPG y PNG de hasta 10 MB. Subí archivos legibles y en buen estado (sin recortes ni borrosidades).</p>
+        @if (corrigiendo) {
+          <p class="muted">En corrección, solo necesitás subir una nueva versión de los documentos observados. Los aprobados no se vuelven a pedir.</p>
+        }
       </header>
       @for (req of requisitos; track req.tipo_documento_id) {
         <section>
           <div style="display:flex;justify-content:space-between;gap:12px;align-items:start">
-            <div><h2>{{ req.nombre }}</h2><p class="muted">Archivo obligatorio</p></div>
+            <div>
+              <h2>{{ req.nombre }}</h2>
+              <p class="muted">Archivo obligatorio · PDF, JPG o PNG · hasta 10 MB</p>
+            </div>
             <span class="status">{{ estados[req.tipo_documento_id] || 'Pendiente' }}</span>
           </div>
           @for (motivo of motivos[req.tipo_documento_id] ?? []; track $index) {
-            <p class="error">{{ motivo }}</p>
+            <p class="error">Observación: {{ motivo }}</p>
           }
           <label [for]="'doc-' + req.tipo_documento_id">{{ corrigiendo ? 'Subir nueva versión' : 'Seleccionar archivo' }}
             <input [id]="'doc-' + req.tipo_documento_id" type="file" accept=".pdf,.jpg,.jpeg,.png"
+                   [attr.aria-describedby]="'doc-ayuda-' + req.tipo_documento_id"
                    [disabled]="confirmando || confirmado || estados[req.tipo_documento_id] === 'Subiendo…'"
                    (change)="subir(req.tipo_documento_id, $event)">
+            <small [id]="'doc-ayuda-' + req.tipo_documento_id" class="muted">
+              {{ corrigiendo ? 'Subí una nueva versión que corrija la observación indicada.' : 'Elegí un archivo legible. Podrás reemplazarlo antes de confirmar.' }}
+            </small>
           </label>
           @if (errores[req.tipo_documento_id]) { <p class="error" role="alert">{{ errores[req.tipo_documento_id] }}</p> }
         </section>
@@ -48,7 +58,7 @@ type RequisitoVista = { tipo_documento_id: number; nombre: string };
       }
       <section class="confirmacion" aria-labelledby="confirmacion-titulo">
         <h2 id="confirmacion-titulo">{{ corrigiendo ? 'Reenviar documentación' : 'Confirmar preinscripción' }}</h2>
-        <p class="muted">{{ corrigiendo ? 'Subí una nueva versión de cada documento observado y reenviá la solicitud. Las versiones anteriores se conservan en el historial.' : 'Cuando confirmes, la solicitud pasará a validación documental.' }}</p>
+        <p class="muted">{{ corrigiendo ? 'Subí una nueva versión de cada documento observado y reenviá la solicitud. Las versiones anteriores se conservan en el historial.' : 'Cuando confirmes, la solicitud pasará a validación documental. Antes de enviarla, revisá que los archivos sean correctos.' }}</p>
         <p id="confirmacion-progreso" role="status">
           @if (cargandoRequisitos) {
             Cargando los requisitos para confirmar…
@@ -56,6 +66,8 @@ type RequisitoVista = { tipo_documento_id: number; nombre: string };
             {{ documentosCargados }} de {{ requisitos.length }} documentos {{ corrigiendo ? 'observados con nueva versión' : 'obligatorios cargados' }}.
             @if (documentosCargados < requisitos.length) {
               {{ corrigiendo ? 'Subí las nuevas versiones pendientes para habilitar el botón.' : 'Cargá los archivos pendientes para habilitar el botón.' }}
+            } @else {
+              Ya podés {{ corrigiendo ? 'reenviar la documentación' : 'confirmar la preinscripción' }}.
             }
           } @else {
             No hay requisitos disponibles para esta solicitud.

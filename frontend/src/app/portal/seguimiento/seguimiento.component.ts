@@ -4,18 +4,18 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { Solicitud, SolicitudService } from '../solicitud.service';
 
-const estados: Record<string, [string, string]> = {
-  BORRADOR: ['Borrador', 'Completá la documentación para confirmar tu preinscripción.'],
-  RECIBIDA: ['Recibida', 'Recibimos tu preinscripción. La documentación pasará a validación.'],
-  EN_VALIDACION: ['En validación', 'Estamos verificando los archivos que enviaste.'],
-  EN_AUDITORIA: ['En revisión', 'El equipo de admisión está revisando tu documentación.'],
-  OBSERVADA: ['Con observaciones', 'Revisá los motivos indicados en tu documentación.'],
-  PENDIENTE_ALUMNO: ['Corrección pendiente', 'Revisá los motivos indicados en tu documentación.'],
-  REENVIADA: ['Reenviada', 'Recibimos la documentación corregida.'],
-  EN_REAUDITORIA: ['En nueva revisión', 'Estamos revisando la documentación corregida.'],
-  DOCUMENTACION_APROBADA: ['Documentación aprobada', 'El equipo de admisión aprobó tus documentos.'],
-  FINALIZADA: ['Finalizada', 'El trámite de preinscripción finalizó.'],
-  RECHAZADA: ['Rechazada', 'La solicitud de preinscripción fue rechazada.'],
+const estados: Record<string, [string, string, string]> = {
+  BORRADOR: ['Borrador', 'Completá la documentación para confirmar tu preinscripción.', 'Todavía no enviaste la solicitud. Cargá los documentos obligatorios y confirmá la preinscripción.'],
+  RECIBIDA: ['Recibida', 'Recibimos tu preinscripción. La documentación pasará a validación.', 'No necesitás hacer nada por ahora. Te avisaremos si se requiere alguna corrección.'],
+  EN_VALIDACION: ['En validación', 'Estamos verificando los archivos que enviaste.', 'No necesitás hacer nada. Esperá a que finalice la validación documental.'],
+  EN_AUDITORIA: ['En revisión', 'El equipo de admisión está revisando tu documentación.', 'No necesitás hacer nada. Revisá esta pantalla más adelante para ver el resultado.'],
+  OBSERVADA: ['Con observaciones', 'Revisá los motivos indicados en tu documentación.', 'Corregí solo los documentos observados y reenviá la solicitud.'],
+  PENDIENTE_ALUMNO: ['Corrección pendiente', 'Revisá los motivos indicados en tu documentación.', 'Corregí solo los documentos observados y reenviá la solicitud para continuar.'],
+  REENVIADA: ['Reenviada', 'Recibimos la documentación corregida.', 'No necesitás hacer nada. Tu documentación corregida quedó en cola para revisión.'],
+  EN_REAUDITORIA: ['En nueva revisión', 'Estamos revisando la documentación corregida.', 'No necesitás hacer nada. Revisá esta pantalla más adelante para ver el resultado.'],
+  DOCUMENTACION_APROBADA: ['Documentación aprobada', 'El equipo de admisión aprobó tus documentos.', 'No necesitás cargar más documentos. Esperá la finalización del trámite.'],
+  FINALIZADA: ['Finalizada', 'El trámite de preinscripción finalizó.', 'El trámite ya no requiere acciones de tu parte.'],
+  RECHAZADA: ['Rechazada', 'La solicitud de preinscripción fue rechazada.', 'Si necesitás más información, contactá a la facultad por los canales oficiales.'],
 };
 
 @Component({
@@ -46,6 +46,7 @@ const estados: Record<string, [string, string]> = {
         <div class="card">
           <p role="alert">{{ error }}</p>
           @if (idValido) {
+            <p class="muted">Podés volver a intentar la consulta. Si el problema continúa, esperá unos minutos e ingresá de nuevo.</p>
             <button type="button" (click)="cargar()">Volver a intentar</button>
           }
         </div>
@@ -54,7 +55,9 @@ const estados: Record<string, [string, string]> = {
           <span class="status">Estado de la solicitud</span>
           <h2 id="estado-titulo">{{ estado[0] }}</h2>
           <p>{{ estado[1] }}</p>
+          <p class="muted">{{ ayudaEstado }}</p>
           @if (solicitud.estado === 'BORRADOR' || solicitud.estado === 'PENDIENTE_ALUMNO') {
+            <p class="muted">Usá el botón de abajo para continuar con el trámite desde donde quedó.</p>
             <a class="button" [routerLink]="['/portal/documentos', solicitud.id]">
               {{ solicitud.estado === 'BORRADOR' ? 'Continuar con la documentación' : 'Corregir documentos' }}
             </a>
@@ -63,6 +66,7 @@ const estados: Record<string, [string, string]> = {
         @if (observados.length) {
           <section aria-labelledby="observaciones-titulo">
             <h2 id="observaciones-titulo">Observaciones de documentos</h2>
+            <p class="muted">Revisá cada observación, corregí el documento indicado y volvé a enviarlo desde “Corregir documentos”.</p>
             <ul class="observations">
               @for (obs of observados; track $index) {
                 <li><strong>Documento {{ obs.documento_id }}</strong> · {{ obs.motivo }}</li>
@@ -86,7 +90,12 @@ export class SeguimientoComponent implements OnInit {
   error = '';
 
   get estado() {
-    return estados[this.solicitud?.estado ?? ''] ?? ['Estado sin detalle', 'Volvé a consultar más tarde.'];
+    const [titulo, descripcion] = estados[this.solicitud?.estado ?? ''] ?? ['Estado sin detalle', 'Volvé a consultar más tarde.'];
+    return [titulo, descripcion] as const;
+  }
+
+  get ayudaEstado() {
+    return estados[this.solicitud?.estado ?? '']?.[2] ?? 'Si no ves cambios, volvé a consultar más tarde.';
   }
 
   ngOnInit() {

@@ -34,57 +34,71 @@ import { SolicitudService } from '../solicitud.service';
             }
           </label>
           <label for="dni">DNI
-            <input id="dni" formControlName="dni" inputmode="numeric" autocomplete="off" placeholder="Ej. 30123456" maxlength="20">
+            <input id="dni" formControlName="dni" inputmode="numeric" autocomplete="off" placeholder="Ej. 30123456" maxlength="20"
+                   aria-describedby="dni-ayuda">
+            <small id="dni-ayuda" class="muted">Ingresá solo números, sin puntos ni espacios.</small>
           </label>
           <label for="email">Correo electrónico
             <input id="email" formControlName="email" type="email" autocomplete="email" readonly aria-describedby="correo-ayuda">
-            <small id="correo-ayuda" class="muted">Correo que usaste para recibir el código de ingreso.</small>
+            <small id="correo-ayuda" class="muted">Correo que usaste para recibir el código de ingreso. No se puede modificar desde esta pantalla.</small>
           </label>
           <label for="celular">Celular
-            <input id="celular" formControlName="celular" type="tel" autocomplete="tel" placeholder="Ej. +54 9 381 555 0123" maxlength="30">
+            <input id="celular" formControlName="celular" type="tel" autocomplete="tel" placeholder="Ej. +54 9 381 555 0123" maxlength="30"
+                   aria-describedby="celular-ayuda">
+            <small id="celular-ayuda" class="muted">Incluí código de país y área para que podamos contactarte si hace falta.</small>
           </label>
           <label for="nacimiento">Fecha de nacimiento
-            <input id="nacimiento" formControlName="fecha_nacimiento" type="date" autocomplete="bday">
+            <input id="nacimiento" formControlName="fecha_nacimiento" type="date" autocomplete="bday"
+                   aria-describedby="nacimiento-ayuda">
+            <small id="nacimiento-ayuda" class="muted">Seleccioná tu fecha de nacimiento tal como figura en tu DNI.</small>
           </label>
           <label for="domicilio">Domicilio
             <input id="domicilio" formControlName="domicilio" autocomplete="street-address"
-                   placeholder="Ej. Av. Independencia 1900, San Miguel de Tucumán" maxlength="300">
+                   placeholder="Ej. Av. Independencia 1900, San Miguel de Tucumán" maxlength="300"
+                   aria-describedby="domicilio-ayuda">
+            <small id="domicilio-ayuda" class="muted">Indicá calle, número, ciudad y provincia.</small>
           </label>
           <label for="discapacidad">¿Tenés una discapacidad?
-            <select id="discapacidad" formControlName="discapacidad">
+            <select id="discapacidad" formControlName="discapacidad" aria-describedby="discapacidad-ayuda">
               <option [ngValue]="false">No</option>
               <option [ngValue]="true">Sí</option>
             </select>
-            @if (form.controls.discapacidad.value) {
-              <small class="muted">En el próximo paso tendrás que subir el Certificado Único de Discapacidad (CUD).</small>
-            }
+            <small id="discapacidad-ayuda" class="muted">
+              {{ form.controls.discapacidad.value
+                ? 'En el próximo paso tendrás que subir el Certificado Único de Discapacidad (CUD).'
+                : 'Seleccioná "Sí" solo si necesitás adjuntar el Certificado Único de Discapacidad (CUD).' }}
+            </small>
           </label>
           <label for="tipo">Tipo de ingresante
-            <select id="tipo" formControlName="tipo_ingresante">
+            <select id="tipo" formControlName="tipo_ingresante" aria-describedby="tipo-ayuda">
               <option value="nuevo">Nuevo ingreso</option>
             </select>
+            <small id="tipo-ayuda" class="muted">Seleccioná la modalidad que corresponda a tu inscripción.</small>
           </label>
           <label for="convocatoria">Convocatoria
-            <select id="convocatoria" formControlName="convocatoria_id">
+            <select id="convocatoria" formControlName="convocatoria_id" aria-describedby="convocatoria-ayuda">
               <option [ngValue]="0">Seleccioná una convocatoria</option>
               @for (convocatoria of convocatorias; track convocatoria.id) {
                 <option [ngValue]="convocatoria.id">{{ convocatoria.nombre }} ({{ convocatoria.anio }})</option>
               }
             </select>
+            <small id="convocatoria-ayuda" class="muted">Elegí la convocatoria vigente para la que querés preinscribirte.</small>
           </label>
           <label for="carrera">Carrera
-            <select id="carrera" formControlName="carrera_id">
+            <select id="carrera" formControlName="carrera_id" aria-describedby="carrera-ayuda">
               <option [ngValue]="0">Seleccioná una carrera</option>
               @for (carrera of carreras; track carrera.id) {
                 <option [ngValue]="carrera.id">{{ carrera.nombre }}</option>
               }
             </select>
+            <small id="carrera-ayuda" class="muted">Elegí la carrera a la que querés preinscribirte.</small>
           </label>
         </div>
         <label class="declaracion">
-          <input type="checkbox" formControlName="acepta_declaracion" required>
+          <input type="checkbox" formControlName="acepta_declaracion" required aria-describedby="declaracion-ayuda">
           <span>Declaro que he leído y acepto las reglas y requisitos de preinscripción de FACE UNT y que los documentos que presente son auténticos, válidos y obtenidos legalmente.</span>
         </label>
+        <small id="declaracion-ayuda" class="muted">Tenés que aceptar esta declaración antes de guardar y continuar.</small>
         @if (catalogosLoading) { <p class="muted" role="status">Cargando opciones…</p> }
         @if (catalogosError) { <p class="error" role="alert">{{ catalogosError }}</p> }
         @if (error) { <p class="error" role="alert">{{ error }}</p> }
