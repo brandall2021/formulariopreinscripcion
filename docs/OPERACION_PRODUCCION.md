@@ -22,6 +22,22 @@ Este documento resume lo que falta para pasar de demo a producción y los pasos 
     python -m app.auth.cli desactivar --email auditor@face.unt.edu.ar
   ```
   Crear y verificar las cuentas reales **antes** de desactivar las demo para no perder acceso.
+- **Acceso administrativo con Google**:
+  1. Crear en Google Cloud Console un OAuth Client ID de tipo **Aplicación web**.
+  2. Registrar los orígenes JavaScript exactos del frontend local y productivo,
+     por ejemplo `http://localhost:4200` y `https://<dominio-frontend>`.
+  3. Definir en Dokploy Environment:
+     ```env
+     GOOGLE_CLIENT_ID=123456.apps.googleusercontent.com
+     ```
+  4. Redeployar `api` y `frontend`; ambos deben usar el mismo Client ID.
+  5. Crear primero un administrador por CLI, ingresar y habilitar los demás
+     correos y roles desde **Administración → Usuarios**.
+  6. Probar una cuenta habilitada, una no habilitada y una desactivada antes de
+     retirar las credenciales demo.
+
+  No se requiere Client Secret: FACE solo verifica ID tokens y no solicita
+  acceso a Gmail, Drive ni otras APIs. La CLI debe conservarse como recuperación.
 - **Dominios oficiales FACE**: reemplazar `sslip.io` por dominios institucionales, configurar DNS, habilitar Let’s Encrypt/Traefik y forzar HTTPS.
 - **Datos oficiales FACE §7**: carreras, tipos de ingresante, requisitos por convocatoria, importes/fechas reales, política de conservación, número WhatsApp habilitado.
 
@@ -29,7 +45,7 @@ Este documento resume lo que falta para pasar de demo a producción y los pasos 
 
 - CORS configurable por `CORS_ORIGINS`.
 - Headers de seguridad básicos: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS en HTTPS.
-- Rate limit en memoria para `/auth/request-otp`, `/auth/verify-otp`, `/auth/admin/login` (si se escala a más de una instancia, complementar en Traefik/WAF).
+- Rate limit en memoria para `/auth/request-otp`, `/auth/verify-otp`, `/auth/admin/login` y `/auth/google` (si se escala a más de una instancia, complementar en Traefik/WAF).
 - El backend deriva la identidad del auditor del token JWT; ignora `auditor_id` enviado por el cliente.
 - `/documentos/{version_id}/validar` exige rol auditor/admin.
 - Docs OpenAPI deshabilitables con `EXPOSE_DOCS=false`.
@@ -75,6 +91,8 @@ Usar `mc mirror` o versión/replicación del bucket. Probar restauración de un 
 - [ ] SMTP real probado con OTP y notificación.
 - [ ] Secretos rotados y fuera de git/chat.
 - [ ] `SEED_DEMO=false` en producción y usuarios reales creados.
+- [ ] `GOOGLE_CLIENT_ID` configurado igual en API/frontend y orígenes OAuth autorizados.
+- [ ] Acceso Google probado con cuentas habilitada, no habilitada y desactivada.
 - [ ] Dominios oficiales + HTTPS válido.
 - [ ] Backups automáticos + restore probado.
 - [ ] Monitoreo/alertas activos.

@@ -118,6 +118,7 @@ Base: `infra/.env.example`.
 | `SMTP_FROM` | Remitente | `preinscripcion@face.unt.edu.ar` |
 | `SMTP_TLS` / `SMTP_SSL` | Seguridad SMTP | Gmail: `TLS=true`, `SSL=false` |
 | `SECRET_KEY` | Secreto JWT/app | valor largo aleatorio |
+| `GOOGLE_CLIENT_ID` | OAuth Client ID Web usado por API y frontend para el acceso administrativo con Google | `123456.apps.googleusercontent.com` |
 | `OTP_TTL_SECONDS` | Vigencia OTP | `600` |
 | `OTP_MAX_INTENTOS` | Intentos OTP | `5` |
 | `UPLOAD_URL_TTL` | Presigned PUT | `900` |
@@ -176,7 +177,42 @@ No commitear credenciales SMTP. Cargarlas solo en el Environment de Dokploy o en
 
 ### Gestión de usuarios admin/auditor
 
-La imagen de la API incluye una CLI para crear/rotar usuarios sin tocar seeds:
+Los usuarios habilitados desde **Administración → Usuarios** pueden ingresar
+con **Continuar con Google**. Google comprueba la identidad y FACE conserva la
+decisión de acceso, el estado y el rol (`admin` o `auditor`). Una cuenta Google
+que no figure activa en FACE no puede ingresar.
+
+#### Configuración de Google Identity Services
+
+1. En Google Cloud Console, crear o seleccionar un proyecto y configurar la
+   pantalla de consentimiento.
+2. En **APIs y servicios → Credenciales**, crear un **ID de cliente OAuth 2.0**
+   de tipo **Aplicación web**.
+3. Agregar en **Orígenes autorizados de JavaScript** cada origen frontend
+   exacto, sin rutas:
+   - local: `http://localhost:4200`;
+   - producción: `https://<dominio-frontend>`.
+4. Configurar el mismo valor público en backend y frontend:
+   ```env
+   GOOGLE_CLIENT_ID=123456.apps.googleusercontent.com
+   ```
+   - La API lo recibe como variable de entorno.
+   - El frontend lo recibe como argumento de build `GOOGLE_CLIENT_ID`; el
+     `docker-compose.dokploy.yml` conecta ambos usos con la misma variable.
+   - Para desarrollo sin Docker, copiar el valor en
+     `frontend/src/environments/environment.ts`.
+5. Redeployar tanto `api` como `frontend`; cambiar solo la variable de la API no
+   actualiza un frontend ya compilado.
+
+Este flujo usa únicamente ID tokens para iniciar sesión: **no requiere Client
+Secret** ni acceso a Gmail, Drive u otras APIs. El OAuth Client ID no es una
+contraseña, pero los secretos restantes deben mantenerse fuera de Git.
+
+#### Alta inicial y recuperación
+
+Antes de depender de Google, crear el primer administrador mediante la CLI,
+ingresar y habilitar desde Administración los correos y roles restantes. La
+CLI se conserva como vía de recuperación:
 
 ```bash
 # Listar
@@ -195,7 +231,9 @@ docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 \
   python -m app.auth.cli desactivar --email auditor@face.unt.edu.ar
 ```
 
-Para producción: crear las cuentas reales, verificar acceso y recién entonces desactivar las demo y/o poner `SEED_DEMO=false`.
+Para producción: crear las cuentas reales, verificar el acceso Google y recién
+entonces desactivar desde Administración o CLI las cuentas demo y/o poner
+`SEED_DEMO=false`.
 
 ## Verificación
 

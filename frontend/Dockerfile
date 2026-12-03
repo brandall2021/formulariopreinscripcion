@@ -4,7 +4,8 @@ COPY package*.json ./
 RUN npm ci
 COPY . .
 ARG API_URL=http://localhost:8000
-RUN printf 'export const environment = { apiUrl: "%s" };\n' "$API_URL" > src/environments/environment.ts \
+ARG GOOGLE_CLIENT_ID=
+RUN printf 'export const environment = { apiUrl: "%s", googleClientId: "%s" };\n' "$API_URL" "$GOOGLE_CLIENT_ID" > src/environments/environment.ts \
  && npm run build
 FROM nginx:1.27-alpine
 COPY --from=build /src/dist/frontend/browser /usr/share/nginx/html
