@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from app.alumnos.models import Alumno
 from app.auditorias.legajo import crear_legajo, leer_legajo
@@ -38,18 +39,37 @@ class AuditoriaIn(BaseModel):
     auditor_id: int | None = None
     decisiones: list[Decision]
 
+ARGENTINA = ZoneInfo("America/Argentina/Buenos_Aires")
+
+
 @router.get("/aprobaciones")
-def aprobaciones(db: Session = Depends(get_db),
+def aprobaciones(resultado: str | None = None, carrera_id: int | None = None,
+                 desde: date | None = None, hasta: date | None = None,
+                 q: str | None = None,
+                 db: Session = Depends(get_db),
                  claims: dict = Depends(require_roles("auditor", "admin"))):
     auditor_actual = db.query(Usuario).filter_by(email=claims.get("sub"), activo=True).first()
     if auditor_actual is None or auditor_actual.rol not in ("auditor", "admin"):
         raise HTTPException(403, "auditor no autorizado")
+    if resultado and resultado not in ("APROBADO", "RECHAZADO"):
+        raise HTTPException(422, "Resultado inválido.")
+    if desde and hasta and desde > hasta:
+        raise HTTPException(422, "La fecha desde debe ser anterior o igual a la fecha hasta.")
 
-    auditorias = (db.query(Auditoria, Solicitud, Alumno, Usuario)
-                  .join(Solicitud, Solicitud.id == Auditoria.solicitud_id)
-                  .join(Alumno, Alumno.id == Solicitud.alumno_id)
-                  .join(Usuario, Usuario.id == Auditoria.auditor_id)
-                  .order_by(Auditoria.fecha.desc(), Auditoria.id.desc()).all())
+    consulta = (db.query(Auditoria, Solicitud, Alumno, Usuario)
+                .join(Solicitud, Solicitud.id == Auditoria.solicitud_id)
+                .join(Alumno, Alumno.id == Solicitud.alumno_id)
+                .join(Usuario, Usuario.id == Auditoria.auditor_id))
+    if carrera_id:
+        consulta = consulta.filter(Solicitud.carrera_id == carrera_id)
+    if desde:
+        inicio = datetime.combine(desde, time.min, ARGENTINA).astimezone(timezone.utc).replace(tzinfo=None)
+        consulta = consulta.filter(Auditoria.fecha >= inicio)
+    if hasta:
+        fin = datetime.combine(hasta, time.max, ARGENTINA).astimezone(timezone.utc).replace(tzinfo=None)
+        consulta = consulta.filter(Auditoria.fecha <= fin)
+    auditorias = consulta.order_by(Auditoria.fecha.desc(), Auditoria.id.desc()).all()
+    texto = (q or "").strip().lower()
     observados = set(db.query(Observacion.auditoria_id, Observacion.documento_id).all())
     nombres = {(sol_id, doc_id): nombre for sol_id, doc_id, nombre in
                db.query(Documento.solicitud_id, Documento.id, TipoDocumento.nombre)
@@ -66,25 +86,29 @@ def aprobaciones(db: Session = Depends(get_db),
             if not isinstance(decision, dict):
                 continue
             doc_id = decision.get("documento_id")
-            resultado = decision.get("resultado") or (
+            resultado_decision = decision.get("resultado") or (
                 "OBSERVADO" if isinstance(doc_id, int) and (audit.id, doc_id) in observados else "APROBADO"
             )
-            if not isinstance(doc_id, int) or resultado not in ("APROBADO", "RECHAZADO"):
+            if not isinstance(doc_id, int) or resultado_decision not in ("APROBADO", "RECHAZADO"):
                 continue
             nombre = nombres.get((sol.id, doc_id))
             if nombre is None:
                 continue
-            filas.append({
+            fila = {
                 "auditoria_id": audit.id, "documento_id": doc_id,
                 "solicitud": sol.numero, "alumno": f"{alumno.apellido}, {alumno.nombres}",
                 "documento": nombre, "version": decision.get("version"),
-                "resultado": resultado, "motivo": decision.get("motivo"),
+                "resultado": resultado_decision, "motivo": decision.get("motivo"),
                 "auditor": auditor.email, "fecha": audit.fecha.replace(tzinfo=timezone.utc),
-            })
+            }
+            if resultado and fila["resultado"] != resultado:
+                continue
+            if texto and texto not in " ".join(str(valor or "") for valor in (
+                    fila["solicitud"], fila["alumno"], fila["documento"],
+                    fila["auditor"])).lower():
+                continue
+            filas.append(fila)
     return filas
-
-
-ARGENTINA = ZoneInfo("America/Argentina/Buenos_Aires")
 
 
 def celda_csv(valor):
@@ -97,6 +121,7 @@ def celda_csv(valor):
 @router.get("/listado.csv")
 def listado(resultado: str | None = None, desde: date | None = None,
             hasta: date | None = None, carrera_id: int | None = None,
+            q: str | None = None,
             db: Session = Depends(get_db),
             claims: dict = Depends(require_roles("auditor", "admin"))):
     usuario = db.query(Usuario).filter_by(email=claims.get("sub"), activo=True).first()
@@ -134,6 +159,12 @@ def listado(resultado: str | None = None, desde: date | None = None,
     if hasta:
         fin = datetime.combine(hasta, time.max, ARGENTINA).astimezone(timezone.utc).replace(tzinfo=None)
         consulta = consulta.filter(HistorialEstado.fecha <= fin)
+    if q and q.strip():
+        patron = f"%{q.strip()}%"
+        consulta = consulta.filter(or_(
+            Alumno.apellido.ilike(patron), Alumno.nombres.ilike(patron),
+            Alumno.email.ilike(patron), Alumno.dni.ilike(patron),
+            Solicitud.numero.ilike(patron)))
 
     salida = io.StringIO(newline="")
     escritor = csv.writer(salida, delimiter=";")

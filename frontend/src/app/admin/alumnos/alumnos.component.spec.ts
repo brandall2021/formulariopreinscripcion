@@ -48,9 +48,9 @@ describe('AdminAlumnosComponent', () => {
     fixture.detectChanges();
   }
 
-  function buscar(dni = '30.123.456') {
-    const input = fixture.nativeElement.querySelector('input[formcontrolname="dni"]') as HTMLInputElement;
-    input.value = dni;
+  function buscar(texto = '30.123.456') {
+    const input = fixture.nativeElement.querySelector('input[formcontrolname="q"]') as HTMLInputElement;
+    input.value = texto;
     input.dispatchEvent(new Event('input'));
     fixture.nativeElement.querySelector('form[role="search"]')
       .dispatchEvent(new Event('submit'));
@@ -63,11 +63,11 @@ describe('AdminAlumnosComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('busca por DNI y muestra ficha, solicitudes y notificaciones', async () => {
+  it('busca por DNI, nombre o correo y muestra ficha, solicitudes y notificaciones', async () => {
     await crear();
-    buscar();
+    buscar('Pérez');
 
-    const req = http.expectOne(r => r.url.endsWith('/alumnos') && r.params.get('dni') === '30.123.456');
+    const req = http.expectOne(r => r.url.endsWith('/alumnos') && r.params.get('q') === 'Pérez');
     expect(req.request.method).toBe('GET');
     req.flush([ficha]);
     fixture.detectChanges();

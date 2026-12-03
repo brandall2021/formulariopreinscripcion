@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '../auditoria.service';
 
 @Component({
@@ -6,6 +6,11 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
   standalone: true,
   styles: [`
     .acciones { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .buscador { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: end; }
+    .tabla { width: 100%; border-collapse: collapse; }
+    .tabla th, .tabla td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; }
+    .tabla th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    .tabla tr:last-child td { border-bottom: 0; }
   `],
   template: `
     <h1>Auditoría documental</h1>
@@ -15,25 +20,51 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
     <section class="card">
       <h2>Exportar legajo del alumno</h2>
       <p>El ZIP incluye los datos del alumno, sus solicitudes y todas las versiones disponibles de los documentos. El archivo legajo.json identifica las versiones faltantes.</p>
-      <label>Seleccioná una solicitud del alumno
-        <select [value]="solicitudSeleccionada()" (change)="solicitudSeleccionada.set($any($event.target).value)">
-          <option value="">Seleccioná una solicitud</option>
-          @for (sol of solicitudes(); track sol.id) {
-            <option [value]="sol.id">{{ sol.numero || ('Borrador ' + sol.id) }} · DNI {{ sol.dni }}</option>
-          }
-        </select>
-      </label>
-      <div class="acciones">
-        <button type="button" (click)="exportarLegajo()" [disabled]="exportandoLegajo()">
-          {{ exportandoLegajo() ? 'Preparando legajo…' : 'Exportar legajo ZIP' }}
-        </button>
+      <div class="buscador">
+        <label>Buscar alumno
+          <input type="search" [value]="busquedaLegajo()" (input)="busquedaLegajo.set($any($event.target).value)"
+                 placeholder="DNI, nombre, apellido o número de solicitud" autocomplete="off">
+        </label>
+        <label>Carrera
+          <select [value]="carreraLegajo()" (change)="carreraLegajo.set($any($event.target).value)">
+            <option value="">Todas las carreras</option>
+            @for (opcion of carreras(); track opcion.id) {
+              <option [value]="opcion.nombre">{{ opcion.nombre }}</option>
+            }
+          </select>
+        </label>
       </div>
+      @if (solicitudesFiltradas().length) {
+        <table class="tabla" aria-label="Solicitudes disponibles para exportar el legajo">
+          <thead>
+            <tr><th scope="col">Solicitud</th><th scope="col">DNI</th><th scope="col">Carrera</th><th scope="col">Acción</th></tr>
+          </thead>
+          <tbody>
+            @for (sol of solicitudesFiltradas(); track sol.id) {
+              <tr>
+                <td>{{ sol.numero || ('Borrador ' + sol.id) }}</td>
+                <td>{{ sol.dni }}</td>
+                <td>{{ sol.carrera }}</td>
+                <td>
+                  <button type="button" class="button button-ghost button-small"
+                          [disabled]="exportandoLegajo() === sol.id"
+                          (click)="exportarLegajo(sol)">
+                    {{ exportandoLegajo() === sol.id ? 'Preparando…' : 'Exportar legajo ZIP' }}
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <p>No hay solicitudes que coincidan con la búsqueda.</p>
+      }
       @if (errorLegajo()) { <p role="alert">{{ errorLegajo() }}</p> }
     </section>
 
     <section class="card">
       <h2>Listado de alumnos</h2>
-      <p>Las fechas filtran por la última resolución de auditoría o rechazo administrativo.</p>
+      <p>Exporta el listado de solicitudes con su estado actual y la última resolución de auditoría.</p>
       <div class="grid-2">
         <label>Resultado
           <select [value]="resultado()" (change)="resultado.set($any($event.target).value)">
@@ -51,12 +82,6 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
             }
           </select>
         </label>
-        <label>Desde
-          <input type="date" [value]="desde()" (change)="desde.set($any($event.target).value)">
-        </label>
-        <label>Hasta
-          <input type="date" [value]="hasta()" (change)="hasta.set($any($event.target).value)">
-        </label>
       </div>
       <div class="acciones">
         <button type="button" (click)="exportarListado()" [disabled]="exportandoListado()">
@@ -72,16 +97,26 @@ export class ExportacionesComponent implements OnInit {
 
   readonly solicitudes = signal<SolicitudAuditoria[]>([]);
   readonly carreras = signal<Carrera[]>([]);
-  readonly solicitudSeleccionada = signal('');
+  readonly busquedaLegajo = signal('');
+  readonly carreraLegajo = signal('');
   readonly resultado = signal('');
   readonly carrera = signal('');
-  readonly desde = signal('');
-  readonly hasta = signal('');
-  readonly exportandoLegajo = signal(false);
+  readonly exportandoLegajo = signal<number | null>(null);
   readonly exportandoListado = signal(false);
   readonly errorLegajo = signal('');
   readonly errorListado = signal('');
   readonly errorCarga = signal('');
+
+  readonly solicitudesFiltradas = computed(() => {
+    const texto = this.busquedaLegajo().trim().toLowerCase();
+    const carrera = this.carreraLegajo();
+    return this.solicitudes().filter(sol => {
+      const coincideCarrera = !carrera || sol.carrera === carrera;
+      const coincideTexto = !texto || [sol.numero, sol.dni, sol.carrera, sol.estado]
+        .some(valor => (valor || '').toString().toLowerCase().includes(texto));
+      return coincideCarrera && coincideTexto;
+    });
+  });
 
   ngOnInit() {
     this.auditoria.solicitudes().subscribe({
@@ -94,22 +129,17 @@ export class ExportacionesComponent implements OnInit {
     });
   }
 
-  exportarLegajo() {
-    const solicitud = this.solicitudSeleccionada();
-    if (this.exportandoLegajo()) return;
-    if (!solicitud) {
-      this.errorLegajo.set('Seleccioná una solicitud para exportar el legajo.');
-      return;
-    }
-    this.exportandoLegajo.set(true);
+  exportarLegajo(sol: SolicitudAuditoria) {
+    if (this.exportandoLegajo() !== null) return;
+    this.exportandoLegajo.set(sol.id);
     this.errorLegajo.set('');
-    this.auditoria.legajo(Number(solicitud)).subscribe({
+    this.auditoria.legajo(sol.id).subscribe({
       next: archivo => {
-        guardarArchivo(archivo, `legajo-solicitud-${solicitud}.zip`);
-        this.exportandoLegajo.set(false);
+        guardarArchivo(archivo, `legajo-solicitud-${sol.id}.zip`);
+        this.exportandoLegajo.set(null);
       },
       error: () => {
-        this.exportandoLegajo.set(false);
+        this.exportandoLegajo.set(null);
         this.errorLegajo.set('No se pudo exportar el legajo. Intentá nuevamente.');
       },
     });
@@ -118,16 +148,8 @@ export class ExportacionesComponent implements OnInit {
   exportarListado() {
     if (this.exportandoListado()) return;
     this.errorListado.set('');
-    const desde = this.desde();
-    const hasta = this.hasta();
-    if (desde && hasta && desde > hasta) {
-      this.errorListado.set('La fecha desde debe ser anterior o igual a la fecha hasta.');
-      return;
-    }
     this.exportandoListado.set(true);
-    this.auditoria.listado({
-      resultado: this.resultado(), carrera: this.carrera(), desde, hasta,
-    }).subscribe({
+    this.auditoria.listado({ resultado: this.resultado(), carrera: this.carrera() }).subscribe({
       next: archivo => {
         guardarArchivo(archivo, 'listado-auditoria.csv');
         this.exportandoListado.set(false);

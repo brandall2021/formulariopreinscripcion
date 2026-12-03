@@ -44,8 +44,8 @@ export type EventoNotificacion = 'OBSERVADA' | 'APROBADA' | 'RECHAZADA';
 export class AdminAlumnosService {
   private api = inject(ApiService);
 
-  buscar(dni: string) {
-    return this.api.get<AlumnoFicha[]>('/alumnos', { dni });
+  buscar(texto: string) {
+    return this.api.get<AlumnoFicha[]>('/alumnos', { q: texto });
   }
 
   actualizar(alumnoId: number, cambios: CambiosContacto) {

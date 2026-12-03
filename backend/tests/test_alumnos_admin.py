@@ -102,6 +102,17 @@ async def test_busqueda_valida_dni_y_devuelve_vacio_sin_coincidencias(client, es
 
 
 @pytest.mark.asyncio
+async def test_busqueda_por_nombre_apellido_correo_y_dni_parcial(client, escenario):
+    alumno, _, _ = escenario
+    for consulta in ("Pérez", "ana", "ana@example", "1234"):
+        r = await client.get(f"/alumnos?q={consulta}", headers=_headers())
+        assert r.status_code == 200, consulta
+        assert [ficha["id"] for ficha in r.json()] == [alumno.id], consulta
+    assert (await client.get("/alumnos?q=a", headers=_headers())).status_code == 422
+    assert (await client.get("/alumnos?q=12", headers=_headers())).status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_patch_alumno_solo_admin_y_email_unico(client, db, escenario):
     alumno, _, _ = escenario
     otro = Alumno(apellido="Gómez", nombres="Luis", dni="28999888", email="luis@example.com")

@@ -8,6 +8,11 @@ describe('HistorialComponent', () => {
   let fixture: ComponentFixture<HistorialComponent>;
   let httpMock: HttpTestingController;
   const base = environment.apiUrl;
+  const fila = {
+    auditoria_id: 1, documento_id: 7, solicitud: 'FACE-2026-1', alumno: 'Ana Pérez',
+    documento: 'DNI', version: 2, auditor: 'auditor@face.unt.edu.ar',
+    resultado: 'RECHAZADO' as const, motivo: 'Ilegible', fecha: '2026-12-03T12:00:00Z',
+  };
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -17,22 +22,69 @@ describe('HistorialComponent', () => {
     fixture = TestBed.createComponent(HistorialComponent);
     httpMock = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
+    httpMock.expectOne(`${base}/catalogos/carreras`).flush([{ id: 1, nombre: 'Sistemas' }]);
   });
 
   afterEach(() => httpMock.verify());
 
   it('lista las aprobaciones y rechazos con su motivo', () => {
-    httpMock.expectOne(`${base}/auditorias/aprobaciones`).flush([
-      { auditoria_id: 1, documento_id: 7, solicitud: 'FACE-2026-1', alumno: 'Ana Pérez',
-        documento: 'DNI', version: 2, auditor: 'auditor@face.unt.edu.ar',
-        resultado: 'RECHAZADO', motivo: 'Ilegible', fecha: '2026-12-03T12:00:00Z' },
-    ]);
+    httpMock.expectOne(`${base}/auditorias/aprobaciones`).flush([fila]);
     fixture.detectChanges();
     const texto = fixture.nativeElement.textContent;
     expect(texto).toContain('FACE-2026-1');
     expect(texto).toContain('Ana Pérez');
     expect(texto).toContain('RECHAZADO · Ilegible');
     expect(texto).toContain('auditor@face.unt.edu.ar');
+    expect(texto).toContain('1 decisiones encontradas.');
+  });
+
+  it('envía los filtros elegidos al historial y valida el rango de fechas', () => {
+    httpMock.expectOne(`${base}/auditorias/aprobaciones`).flush([]);
+    fixture.detectChanges();
+
+    const component = fixture.componentInstance;
+    component.desde.set('2026-12-10');
+    component.hasta.set('2026-12-01');
+    component.cargar();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent)
+      .toContain('La fecha desde debe ser anterior o igual a la fecha hasta.');
+
+    component.desde.set('2026-12-01');
+    component.hasta.set('2026-12-03');
+    component.resultado.set('RECHAZADO');
+    component.carreraId.set('1');
+    component.texto.set(' ana ');
+    component.cargar();
+
+    const req = httpMock.expectOne(r => r.url.split('?')[0].endsWith('/auditorias/aprobaciones'));
+    const url = req.request.urlWithParams;
+    expect(url).toContain('resultado=RECHAZADO');
+    expect(url).toContain('carrera_id=1');
+    expect(url).toContain('desde=2026-12-01');
+    expect(url).toContain('hasta=2026-12-03');
+    expect(url).toContain('q=ana');
+    req.flush([fila]);
+    fixture.detectChanges();
+  });
+
+  it('exporta el CSV con los mismos filtros del historial', () => {
+    httpMock.expectOne(`${base}/auditorias/aprobaciones`).flush([fila]);
+    fixture.detectChanges();
+
+    const component = fixture.componentInstance;
+    component.resultado.set('RECHAZADO');
+    component.carreraId.set('1');
+    component.texto.set('ana');
+    component.exportar();
+
+    const req = httpMock.expectOne(r => r.url.split('?')[0].endsWith('/auditorias/listado.csv'));
+    const url = req.request.urlWithParams;
+    expect(url).toContain('resultado=RECHAZADA');
+    expect(url).toContain('carrera=1');
+    expect(url).toContain('q=ana');
+    req.flush(new Blob(['csv'], { type: 'text/csv' }));
+    expect(component.exportando()).toBeFalse();
   });
 
   it('permite reintentar cuando falla la carga', () => {
@@ -41,11 +93,13 @@ describe('HistorialComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('No se pudo cargar el historial de aprobaciones.');
 
-    const boton: HTMLButtonElement = fixture.nativeElement.querySelector('button');
+    const boton = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((b: any) => b.textContent.trim() === 'Reintentar') as HTMLButtonElement;
     boton.click();
     fixture.detectChanges();
     httpMock.expectOne(`${base}/auditorias/aprobaciones`).flush([]);
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('No hay aprobaciones ni rechazos registrados.');
+    expect(fixture.nativeElement.textContent)
+      .toContain('No hay aprobaciones ni rechazos para los filtros elegidos.');
   });
 });

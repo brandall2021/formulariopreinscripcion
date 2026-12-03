@@ -47,6 +47,23 @@ export interface FiltrosListado {
   carrera?: string;
   desde?: string;
   hasta?: string;
+  q?: string;
+}
+
+export interface FiltrosAprobaciones {
+  resultado?: string;
+  carrera_id?: string;
+  desde?: string;
+  hasta?: string;
+  q?: string;
+}
+
+function armarQuery(filtros: object) {
+  const query = new URLSearchParams();
+  for (const [campo, valor] of Object.entries(filtros) as [string, string | undefined][]) {
+    if (valor) query.set(campo, valor);
+  }
+  return query.toString();
 }
 
 @Injectable({ providedIn: 'root' })
@@ -73,8 +90,10 @@ export class AuditoriaService {
     return this.api.post<void>(`/auditorias/solicitudes/${solicitudId}`, { decisiones });
   }
 
-  aprobaciones() {
-    return this.api.get<AprobacionAuditoria[]>('/auditorias/aprobaciones');
+  aprobaciones(filtros: FiltrosAprobaciones = {}) {
+    const query = armarQuery(filtros);
+    return this.api.get<AprobacionAuditoria[]>(
+      `/auditorias/aprobaciones${query ? '?' + query : ''}`);
   }
 
   legajo(solicitudId: number) {
@@ -82,11 +101,7 @@ export class AuditoriaService {
   }
 
   listado(filtros: FiltrosListado) {
-    const query = new URLSearchParams();
-    for (const [campo, valor] of Object.entries(filtros)) {
-      if (valor) query.set(campo, valor);
-    }
-    return this.api.descargar(`/auditorias/listado.csv?${query}`);
+    return this.api.descargar(`/auditorias/listado.csv?${armarQuery(filtros)}`);
   }
 }
 

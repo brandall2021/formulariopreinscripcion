@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.auth.deps import require_roles
+from app.catalogos.models import Carrera
 from app.documentos.models import Documento
 from app.infra.db import get_db
 from app.notificaciones.models import Notificacion
@@ -16,9 +17,18 @@ router = APIRouter(prefix="/reportes", tags=["reportes"], dependencies=[Depends(
 def resumen(db: Session = Depends(get_db)):
     filas = db.query(Solicitud.estado, func.count(Solicitud.id)).group_by(Solicitud.estado).all()
     por_estado = {estado: total for estado, total in filas}
+    por_carrera = [
+        {"carrera": nombre, "total": total}
+        for nombre, total in (db.query(Carrera.nombre, func.count(Solicitud.id))
+                              .select_from(Solicitud)
+                              .join(Carrera, Carrera.id == Solicitud.carrera_id)
+                              .group_by(Carrera.nombre)
+                              .order_by(func.count(Solicitud.id).desc(), Carrera.nombre).all())
+    ]
     return {
         "total": sum(por_estado.values()),
         "por_estado": por_estado,
+        "por_carrera": por_carrera,
         "notificaciones_enviadas": db.query(Notificacion).filter_by(estado="ENVIADA").count(),
         "notificaciones_fallidas": db.query(Notificacion).filter_by(estado="FALLIDA").count(),
     }

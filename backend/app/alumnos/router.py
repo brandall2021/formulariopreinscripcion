@@ -2,8 +2,9 @@ import re
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.alumnos.models import Alumno
@@ -84,10 +85,29 @@ def _ficha(db: Session, alumno: Alumno) -> dict:
 
 
 @router.get("")
-def buscar(dni: str = Query(...), db: Session = Depends(get_db)):
-    alumno_dni = _normalizar_dni(dni)
-    alumnos = (db.query(Alumno).filter(Alumno.dni == alumno_dni)
-               .order_by(Alumno.apellido.asc(), Alumno.nombres.asc()).all())
+def buscar(q: str | None = None, dni: str | None = None,
+           db: Session = Depends(get_db)):
+    if dni:
+        alumno_dni = _normalizar_dni(dni)
+        filtro = Alumno.dni == alumno_dni
+    else:
+        texto = (q or "").strip()
+        if len(texto) < 2:
+            raise HTTPException(422, "Ingresá al menos 2 caracteres para buscar.")
+        solo_digitos = "".join(ch for ch in texto if ch.isdigit())
+        if solo_digitos and all(ch in "0123456789. " for ch in texto):
+            if len(solo_digitos) < 3:
+                raise HTTPException(422, "Ingresá al menos 3 dígitos del DNI.")
+            filtro = Alumno.dni.like(f"%{solo_digitos}%")
+        else:
+            patron = f"%{texto}%"
+            condiciones = [Alumno.apellido.ilike(patron), Alumno.nombres.ilike(patron),
+                           Alumno.email.ilike(patron)]
+            if len(solo_digitos) >= 3:
+                condiciones.append(Alumno.dni.like(f"%{solo_digitos}%"))
+            filtro = or_(*condiciones)
+    alumnos = (db.query(Alumno).filter(filtro)
+               .order_by(Alumno.apellido.asc(), Alumno.nombres.asc()).limit(20).all())
     return [_ficha(db, alumno) for alumno in alumnos]
 
 

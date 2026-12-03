@@ -41,16 +41,16 @@ import {
       <header>
         <p class="muted">Administración</p>
         <h2 id="alumnos-title">Alumnos</h2>
-        <p>Buscá por documento para ver la ficha, sus inscripciones y las últimas notificaciones.</p>
+        <p>Buscá por DNI, nombre, apellido o correo para ver la ficha, sus inscripciones y las últimas notificaciones.</p>
       </header>
 
       <form [formGroup]="form" role="search" (ngSubmit)="buscar()">
         <label>
-          Documento (DNI)
-          <input formControlName="dni" type="text" inputmode="numeric" autocomplete="off"
-                 placeholder="30123456" aria-describedby="dni-ayuda">
+          DNI, nombre, apellido o correo
+          <input formControlName="q" type="search" autocomplete="off"
+                 placeholder="30123456, Pérez o ana@example.com" aria-describedby="busqueda-ayuda">
         </label>
-        <p id="dni-ayuda" class="muted">Acepta puntos; se usan sólo los dígitos (6 a 8).</p>
+        <p id="busqueda-ayuda" class="muted">Por DNI acepta puntos y busca desde 3 dígitos; por nombre, apellido o correo desde 2 letras.</p>
         <button type="submit" [disabled]="form.invalid || buscando()">
           {{ buscando() ? 'Buscando…' : 'Buscar alumno' }}
         </button>
@@ -62,7 +62,7 @@ import {
 
       @if (resultados(); as fichas) {
         @if (fichas.length === 0) {
-          <p role="status">No encontramos alumnos con ese documento.</p>
+          <p role="status">No encontramos alumnos con ese dato.</p>
         }
         @for (ficha of fichas; track ficha.id) {
           <article class="card ficha" [attr.aria-labelledby]="'ficha-' + ficha.id">
@@ -169,7 +169,7 @@ export class AdminAlumnosComponent {
   private destroyRef = inject(DestroyRef);
 
   protected readonly form = this.fb.nonNullable.group({
-    dni: ['', [Validators.required, Validators.pattern(/^[\d.\s]{6,12}$/)]],
+    q: ['', [Validators.required, Validators.minLength(2)]],
   });
   protected readonly contacto = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
@@ -194,11 +194,11 @@ export class AdminAlumnosComponent {
     this.error.set('');
     this.mensaje.set('');
     this.resultados.set(null);
-    this.service.buscar(this.form.controls.dni.value)
+    this.service.buscar(this.form.controls.q.value)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (fichas) => { this.resultados.set(fichas); this.buscando.set(false); },
-        error: () => { this.error.set('No pudimos buscar el documento. Reintentá en unos segundos.'); this.buscando.set(false); },
+        error: () => { this.error.set('No pudimos buscar alumnos. Reintentá en unos segundos.'); this.buscando.set(false); },
       });
   }
 

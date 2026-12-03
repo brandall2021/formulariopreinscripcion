@@ -46,6 +46,7 @@ def test_resumen(db: Session):
     data = client.get("/reportes/resumen", headers=_admin_headers()).json()
     assert data["por_estado"]["EN_AUDITORIA"] == 1
     assert data["total"] >= 1
+    assert data["por_carrera"] == [{"carrera": "Economía", "total": 1}]
 
 
 def test_cierre_administrativo(db: Session):

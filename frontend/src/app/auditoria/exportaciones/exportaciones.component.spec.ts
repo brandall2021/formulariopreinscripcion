@@ -18,46 +18,49 @@ describe('ExportacionesComponent', () => {
     httpMock = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
     httpMock.expectOne(`${base}/auditorias/solicitudes`).flush([
-      { id: 3, numero: 'FACE-3', dni: '333', carrera: 'A', estado: 'FINALIZADA' },
+      { id: 3, numero: 'FACE-3', dni: '30123456', carrera: 'Sistemas', estado: 'FINALIZADA' },
+      { id: 4, numero: 'FACE-4', dni: '32123456', carrera: 'Economía', estado: 'RECHAZADA' },
     ]);
-    httpMock.expectOne(`${base}/catalogos/carreras`).flush([{ id: 1, nombre: 'Sistemas' }]);
+    httpMock.expectOne(`${base}/catalogos/carreras`).flush([
+      { id: 1, nombre: 'Sistemas' }, { id: 2, nombre: 'Economía' },
+    ]);
     fixture.detectChanges();
   });
 
   afterEach(() => httpMock.verify());
 
-  it('exige elegir una solicitud antes de exportar el legajo', () => {
-    fixture.componentInstance.exportarLegajo();
+  it('filtra las solicitudes para exportar el legajo por texto y carrera', () => {
+    const component = fixture.componentInstance;
+    expect(component.solicitudesFiltradas().length).toBe(2);
+
+    component.busquedaLegajo.set('3212');
+    expect(component.solicitudesFiltradas().map(sol => sol.id)).toEqual([4]);
+
+    component.busquedaLegajo.set('');
+    component.carreraLegajo.set('Sistemas');
+    expect(component.solicitudesFiltradas().map(sol => sol.id)).toEqual([3]);
+
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Seleccioná una solicitud para exportar el legajo.');
-    httpMock.expectNone(`${base}/auditorias/solicitudes/0/legajo`);
+    expect(fixture.nativeElement.textContent).toContain('FACE-3');
+    expect(fixture.nativeElement.textContent).not.toContain('FACE-4');
   });
 
   it('descarga el legajo de la solicitud elegida', () => {
-    const component = fixture.componentInstance;
-    component.solicitudSeleccionada.set('3');
-    component.exportarLegajo();
+    const [solicitud] = fixture.componentInstance.solicitudesFiltradas();
+    fixture.componentInstance.exportarLegajo(solicitud);
+
     const req = httpMock.expectOne(`${base}/auditorias/solicitudes/3/legajo`);
     expect(req.request.method).toBe('GET');
     req.flush(new Blob(['zip'], { type: 'application/zip' }));
-    expect(component.exportandoLegajo()).toBeFalse();
+    expect(fixture.componentInstance.exportandoLegajo()).toBeNull();
   });
 
-  it('valida el rango de fechas del listado', () => {
-    const component = fixture.componentInstance;
-    component.desde.set('2026-12-10');
-    component.hasta.set('2026-12-01');
-    component.exportarListado();
-    fixture.detectChanges();
-    expect(fixture.nativeElement.textContent)
-      .toContain('La fecha desde debe ser anterior o igual a la fecha hasta.');
-  });
-
-  it('envía los filtros elegidos al exportar el listado', () => {
+  it('envía los filtros elegidos al exportar el listado sin fechas', () => {
     const component = fixture.componentInstance;
     component.resultado.set('APROBADA');
     component.carrera.set('1');
     component.exportarListado();
+
     const req = httpMock.expectOne(
       `${base}/auditorias/listado.csv?resultado=APROBADA&carrera=1`);
     expect(req.request.method).toBe('GET');

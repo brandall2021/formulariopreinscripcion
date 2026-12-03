@@ -16,7 +16,8 @@ describe('DashboardComponent', () => {
           total: 3,
           notificaciones_enviadas: 2,
           notificaciones_fallidas: 1,
-          por_estado: { EN_AUDITORIA: 3 },
+          por_estado: { EN_AUDITORIA: 2, RECHAZADA: 1 },
+          por_carrera: [{ carrera: 'Sistemas', total: 2 }],
         });
       }
       return of([]);
@@ -32,7 +33,10 @@ describe('DashboardComponent', () => {
     fixture.detectChanges();
 
     expect(api.get).toHaveBeenCalledWith('/reportes/resumen');
-    expect(fixture.nativeElement.textContent).toContain('3');
-    expect(fixture.nativeElement.textContent).toContain('EN_AUDITORIA');
+    expect(fixture.nativeElement.textContent).toContain('En auditoría: 2');
+    expect(fixture.nativeElement.textContent).toContain('Rechazada: 1');
+    expect(fixture.nativeElement.textContent).toContain('Sistemas');
+    const torta = fixture.nativeElement.querySelector('svg[role="img"]') as SVGElement;
+    expect(torta.getAttribute('aria-label')).toContain('En auditoría 2 (67%)');
   });
 });
