@@ -89,6 +89,6 @@ export class AdminLoginComponent implements AfterViewInit {
   private completeLogin(accessToken: string) {
     this.auth.setToken(accessToken);
     const rol = this.auth.role();
-    this.router.navigateByUrl(rol === 'auditor' ? '/admin/inscripciones' : '/admin/tablero');
+    this.router.navigateByUrl(rol === 'auditor' ? '/admin/auditoria/pendientes' : '/admin/tablero');
   }
 }

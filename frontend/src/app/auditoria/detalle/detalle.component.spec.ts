@@ -1,0 +1,84 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { environment } from '../../../environments/environment';
+import { DetalleComponent } from './detalle.component';
+
+describe('DetalleComponent', () => {
+  let fixture: ComponentFixture<DetalleComponent>;
+  let httpMock: HttpTestingController;
+  const base = environment.apiUrl;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [DetalleComponent],
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '2' }) } } },
+      ],
+    }).compileComponents();
+    fixture = TestBed.createComponent(DetalleComponent);
+    httpMock = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => httpMock.verify());
+
+  function cargarSolicitud(estado = 'EN_REAUDITORIA') {
+    httpMock.expectOne(`${base}/auditorias/solicitudes`).flush([
+      { id: 2, numero: 'FACE-2', dni: '222', carrera: 'B', estado },
+    ]);
+    fixture.detectChanges();
+    return httpMock.expectOne(`${base}/auditorias/solicitudes/2/documentos`);
+  }
+
+  it('en reauditoría solo exige y muestra documentos pendientes', () => {
+    cargarSolicitud().flush([
+      { documento_id: 21, version: 1, estado: 'APROBADO', object_key: null, observaciones: [] },
+      { documento_id: 22, version: 2, estado: 'EN_REVISION', object_key: null,
+        observaciones: ['Sigue ilegible'] },
+    ]);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+
+    expect(component.pendientes().map(doc => doc.documento_id)).toEqual([22]);
+    expect(component.puedeRegistrar()).toBeFalse();
+
+    component.aprobar(component.pendientes()[0]);
+    expect(component.puedeRegistrar()).toBeTrue();
+  });
+
+  it('registra un único lote con todas las decisiones y vuelve a pendientes', () => {
+    cargarSolicitud('EN_AUDITORIA').flush([
+      { documento_id: 11, version: 1, estado: 'EN_REVISION', object_key: null, observaciones: [] },
+      { documento_id: 12, version: 2, estado: 'EN_REVISION', object_key: null, observaciones: [] },
+    ]);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const router = TestBed.inject(Router);
+    spyOn(router, 'navigate').and.resolveTo(true);
+
+    component.aprobar(component.pendientes()[0]);
+    component.setMotivo(component.pendientes()[1], 'Ilegible');
+    component.observar(component.pendientes()[1]);
+    expect(component.puedeRegistrar()).toBeTrue();
+
+    component.registrar();
+    const post = httpMock.expectOne(`${base}/auditorias/solicitudes/2`);
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body.decisiones).toEqual([
+      { documento_id: 11, version: 1, resultado: 'APROBADO' },
+      { documento_id: 12, version: 2, resultado: 'OBSERVADO', motivo: 'Ilegible' },
+    ]);
+    post.flush({});
+    expect(router.navigate).toHaveBeenCalledWith(['/admin/auditoria/pendientes']);
+  });
+
+  it('muestra un aviso si la solicitud ya no está pendiente', () => {
+    httpMock.expectOne(`${base}/auditorias/solicitudes`).flush([]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent)
+      .toContain('No se encontró la solicitud o ya no está pendiente de auditoría.');
+  });
+});

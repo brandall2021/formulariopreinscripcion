@@ -1,0 +1,85 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AuditoriaService, SolicitudAuditoria } from '../auditoria.service';
+
+@Component({
+  selector: 'app-auditoria-pendientes',
+  standalone: true,
+  imports: [RouterLink],
+  styles: [`
+    .tabla-solicitudes { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid var(--line); }
+    th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    @media (max-width: 720px) {
+      thead { display: none; }
+      table, tbody, tr, td { display: block; width: 100%; }
+      tr { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; padding: 6px 10px; }
+      td { display: flex; justify-content: space-between; gap: 12px; border-bottom: 0; padding: 6px 0; }
+      td::before { content: attr(data-label); font-weight: 700; color: var(--muted); }
+    }
+  `],
+  template: `
+    <h1>Auditoría documental</h1>
+    <p class="muted">Solicitudes en auditoría o reauditoría pendientes de resolución.</p>
+    @if (cargando()) {
+      <p role="status">Cargando solicitudes…</p>
+    } @else if (error()) {
+      <p role="alert">{{ error() }}</p>
+      <button type="button" (click)="cargar()">Reintentar</button>
+    } @else if (filas().length) {
+      <div class="tabla-solicitudes">
+        <table aria-label="Solicitudes pendientes de auditoría">
+          <thead>
+            <tr>
+              <th scope="col">Solicitud</th>
+              <th scope="col">DNI</th>
+              <th scope="col">Carrera</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (fila of filas(); track fila.id) {
+              <tr>
+                <td data-label="Solicitud">{{ fila.numero }}</td>
+                <td data-label="DNI">{{ fila.dni }}</td>
+                <td data-label="Carrera">{{ fila.carrera }}</td>
+                <td data-label="Estado"><span class="status">{{ fila.estado }}</span></td>
+                <td data-label="Acciones">
+                  <a class="button button-small" [routerLink]="['/admin/auditoria', fila.id]">Auditar</a>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p>No hay solicitudes pendientes de auditoría.</p>
+    }
+  `,
+})
+export class PendientesComponent implements OnInit {
+  private auditoria = inject(AuditoriaService);
+
+  readonly filas = signal<SolicitudAuditoria[]>([]);
+  readonly cargando = signal(true);
+  readonly error = signal('');
+
+  ngOnInit() { this.cargar(); }
+
+  cargar() {
+    this.cargando.set(true);
+    this.error.set('');
+    this.auditoria.solicitudes().subscribe({
+      next: filas => {
+        this.filas.set(filas.filter(f => f.estado === 'EN_AUDITORIA' || f.estado === 'EN_REAUDITORIA'));
+        this.cargando.set(false);
+      },
+      error: () => {
+        this.error.set('No se pudieron cargar las solicitudes.');
+        this.cargando.set(false);
+      },
+    });
+  }
+}

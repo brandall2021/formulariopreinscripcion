@@ -31,7 +31,10 @@ describe('AdminLayoutComponent', () => {
     const nav = fixture.nativeElement.querySelector('nav[aria-label="Administración"]');
     expect(nav).toBeTruthy();
     const texto = nav.textContent as string;
-    expect(texto).toContain('Inscripciones');
+    expect(texto).toContain('Auditoría documental');
+    expect(texto).toContain('Pendientes');
+    expect(texto).toContain('Historial');
+    expect(texto).toContain('Exportaciones');
     expect(texto).toContain('Tablero');
     expect(texto).toContain('Usuarios');
     expect(fixture.nativeElement.textContent).toContain('admin@face.unt.edu.ar');
@@ -41,7 +44,8 @@ describe('AdminLayoutComponent', () => {
     await crear('auditor');
     const nav = fixture.nativeElement.querySelector('nav[aria-label="Administración"]');
     const texto = nav.textContent as string;
-    expect(texto).toContain('Inscripciones');
+    expect(texto).toContain('Auditoría documental');
+    expect(texto).toContain('Pendientes');
     expect(texto).toContain('Alumnos');
     expect(texto).not.toContain('Tablero');
     expect(texto).not.toContain('Usuarios');

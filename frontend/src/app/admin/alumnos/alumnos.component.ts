@@ -79,7 +79,7 @@ import {
             </dl>
 
             <div class="acciones">
-              <a class="button button-ghost button-small" routerLink="/admin/inscripciones">Ver inscripciones</a>
+              <a class="button button-ghost button-small" routerLink="/admin/auditoria/pendientes">Ver inscripciones</a>
               @if (esAdmin()) {
                 <button type="button" class="button button-ghost button-small"
                         (click)="editar(ficha)">Editar contacto</button>

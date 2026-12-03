@@ -6,6 +6,7 @@ interface ItemMenu {
   path: string;
   label: string;
   roles: string[];
+  hijos?: ItemMenu[];
 }
 
 @Component({
@@ -45,6 +46,11 @@ interface ItemMenu {
       background: rgba(255, 255, 255, .12); border-left-color: var(--gold);
       color: #fff;
     }
+    .submenu {
+      display: grid; gap: 2px; margin: 2px 0 8px 12px; padding-left: 10px;
+      border-left: 1px solid rgba(255, 255, 255, .22);
+    }
+    .submenu a { min-height: 38px; padding: 6px 10px; font-size: .88rem; font-weight: 550; }
     .sidebar-foot {
       display: grid; gap: 8px; padding-top: 14px;
       border-top: 1px solid rgba(255, 255, 255, .18);
@@ -79,6 +85,16 @@ interface ItemMenu {
           @for (item of itemsVisibles(); track item.path) {
             <a [routerLink]="item.path" routerLinkActive="is-active"
                ariaCurrentWhenActive="page" (click)="menuAbierto.set(false)">{{ item.label }}</a>
+            @if (hijosVisibles(item); as hijos) {
+              @if (hijos.length) {
+                <div class="submenu">
+                  @for (hijo of hijos; track hijo.path) {
+                    <a [routerLink]="hijo.path" routerLinkActive="is-active"
+                       ariaCurrentWhenActive="page" (click)="menuAbierto.set(false)">{{ hijo.label }}</a>
+                  }
+                </div>
+              }
+            }
           }
         </nav>
         <div class="sidebar-foot">
@@ -98,7 +114,14 @@ export class AdminLayoutComponent {
   protected readonly menuAbierto = signal(false);
 
   private readonly items: ItemMenu[] = [
-    { path: '/admin/inscripciones', label: 'Inscripciones', roles: ['admin', 'auditor'] },
+    {
+      path: '/admin/auditoria', label: 'Auditoría documental', roles: ['admin', 'auditor'],
+      hijos: [
+        { path: '/admin/auditoria/pendientes', label: 'Pendientes', roles: ['admin', 'auditor'] },
+        { path: '/admin/auditoria/historial', label: 'Historial', roles: ['admin', 'auditor'] },
+        { path: '/admin/auditoria/exportaciones', label: 'Exportaciones', roles: ['admin', 'auditor'] },
+      ],
+    },
     { path: '/admin/alumnos', label: 'Alumnos', roles: ['admin', 'auditor'] },
     { path: '/admin/tablero', label: 'Tablero', roles: ['admin'] },
     { path: '/admin/plantillas', label: 'Plantillas', roles: ['admin'] },
@@ -110,6 +133,11 @@ export class AdminLayoutComponent {
   itemsVisibles(): ItemMenu[] {
     const rol = this.auth.role();
     return this.items.filter(item => !!rol && item.roles.includes(rol));
+  }
+
+  hijosVisibles(item: ItemMenu): ItemMenu[] {
+    const rol = this.auth.role();
+    return (item.hijos ?? []).filter(hijo => !!rol && hijo.roles.includes(rol));
   }
 
   alternarMenu() { this.menuAbierto.update(abierto => !abierto); }

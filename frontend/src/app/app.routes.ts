@@ -24,9 +24,17 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./admin/layout/admin-layout.component').then(m => m.AdminLayoutComponent),
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'inscripciones' },
-      { path: 'inscripciones', canActivate: [roleGuard('admin', 'auditor')], loadComponent: () =>
-          import('./auditoria/panel/panel.component').then(m => m.PanelComponent) },
+      { path: '', pathMatch: 'full', redirectTo: 'auditoria/pendientes' },
+      { path: 'inscripciones', pathMatch: 'full', redirectTo: 'auditoria/pendientes' },
+      { path: 'auditoria', pathMatch: 'full', redirectTo: 'auditoria/pendientes' },
+      { path: 'auditoria/pendientes', canActivate: [roleGuard('admin', 'auditor')], loadComponent: () =>
+          import('./auditoria/pendientes/pendientes.component').then(m => m.PendientesComponent) },
+      { path: 'auditoria/historial', canActivate: [roleGuard('admin', 'auditor')], loadComponent: () =>
+          import('./auditoria/historial/historial.component').then(m => m.HistorialComponent) },
+      { path: 'auditoria/exportaciones', canActivate: [roleGuard('admin', 'auditor')], loadComponent: () =>
+          import('./auditoria/exportaciones/exportaciones.component').then(m => m.ExportacionesComponent) },
+      { path: 'auditoria/:id', canActivate: [roleGuard('admin', 'auditor')], loadComponent: () =>
+          import('./auditoria/detalle/detalle.component').then(m => m.DetalleComponent) },
       { path: 'alumnos', canActivate: [roleGuard('admin', 'auditor')], loadComponent: () =>
           import('./admin/alumnos/alumnos.component').then(m => m.AdminAlumnosComponent) },
       { path: 'tablero', canActivate: [roleGuard('admin')], loadComponent: () =>
@@ -37,6 +45,6 @@ export const routes: Routes = [
           import('./admin/users/admin-users.component').then(m => m.AdminUsersComponent) },
     ],
   },
-  { path: 'auditoria', redirectTo: 'admin/inscripciones', pathMatch: 'full' },
+  { path: 'auditoria', redirectTo: 'admin/auditoria/pendientes', pathMatch: 'full' },
   { path: '', pathMatch: 'full', redirectTo: 'login' },
 ];
