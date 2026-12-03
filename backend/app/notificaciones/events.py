@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.alumnos.models import Alumno
 from app.consentimientos.models import Consentimiento
 from app.notificaciones.models import Notificacion
-from app.notificaciones.templates import plantilla_observaciones, plantilla_aprobada, plantilla_rechazada
+from app.notificaciones.plantillas import construir_mensaje
 from app.solicitudes.models import Solicitud
 
 def publicar_evento(db: Session, solicitud_id: int, evento: str,
@@ -13,12 +13,7 @@ def publicar_evento(db: Session, solicitud_id: int, evento: str,
     alumno = db.get(Alumno, sol.alumno_id) if sol else None
     nombre = alumno.nombres if alumno else "estudiante"
     numero = sol.numero if sol else str(solicitud_id)
-    if evento == "OBSERVADA":
-        asunto, cuerpo = plantilla_observaciones(nombre, numero, datos["observaciones"])
-    elif evento == "RECHAZADA":
-        asunto, cuerpo = plantilla_rechazada(nombre, numero, datos["rechazados"])
-    else:
-        asunto, cuerpo = plantilla_aprobada(nombre, numero)
+    asunto, cuerpo = construir_mensaje(db, evento, nombre, numero, datos)
     canales = ["email"]
     if alumno and db.query(Consentimiento).filter_by(
             alumno_id=alumno.id, canal="whatsapp", aceptado=True).first():

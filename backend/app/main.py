@@ -17,6 +17,7 @@ from app.catalogos.seed import seed_catalogos, seed_usuarios
 from app.documentos.router import router as documentos_router
 from app.infra.config import get_settings
 from app.infra.db import SessionLocal
+from app.notificaciones.admin_router import router as plantillas_router
 from app.notificaciones.router import router as consentimientos_router
 from app.reportes.router import router as reportes_router, admin_router
 from app.solicitudes.router import router as solicitudes_router
@@ -79,6 +80,7 @@ app.include_router(documentos_router)
 app.include_router(solicitudes_router)
 app.include_router(auditorias_router)
 app.include_router(consentimientos_router)
+app.include_router(plantillas_router)
 app.include_router(reportes_router)
 app.include_router(admin_router)
 

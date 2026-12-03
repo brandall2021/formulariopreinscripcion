@@ -31,6 +31,8 @@ export const routes: Routes = [
           import('./admin/alumnos/alumnos.component').then(m => m.AdminAlumnosComponent) },
       { path: 'tablero', canActivate: [roleGuard('admin')], loadComponent: () =>
           import('./admin/dashboard/dashboard.component').then(m => m.DashboardComponent) },
+      { path: 'plantillas', canActivate: [roleGuard('admin')], loadComponent: () =>
+          import('./admin/plantillas/plantillas.component').then(m => m.AdminPlantillasComponent) },
       { path: 'usuarios', canActivate: [roleGuard('admin')], loadComponent: () =>
           import('./admin/users/admin-users.component').then(m => m.AdminUsersComponent) },
     ],

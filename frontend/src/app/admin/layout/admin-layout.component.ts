@@ -101,6 +101,7 @@ export class AdminLayoutComponent {
     { path: '/admin/inscripciones', label: 'Inscripciones', roles: ['admin', 'auditor'] },
     { path: '/admin/alumnos', label: 'Alumnos', roles: ['admin', 'auditor'] },
     { path: '/admin/tablero', label: 'Tablero', roles: ['admin'] },
+    { path: '/admin/plantillas', label: 'Plantillas', roles: ['admin'] },
     { path: '/admin/usuarios', label: 'Usuarios', roles: ['admin'] },
   ];
 

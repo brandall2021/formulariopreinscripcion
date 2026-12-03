@@ -17,3 +17,13 @@ class Notificacion(Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     idempotency_key: Mapped[str] = mapped_column(String(255), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+class PlantillaEmail(Base):
+    __tablename__ = "plantillas_email"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    evento: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    asunto: Mapped[str] = mapped_column(String(200))
+    cuerpo: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_by: Mapped[str] = mapped_column(String(255))
