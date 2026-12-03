@@ -67,7 +67,7 @@ describe('AdminLoginComponent', () => {
       { credential: 'google-id-token' },
     );
     expect(auth.setToken).toHaveBeenCalledWith('face-token');
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/admin');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/admin/tablero');
   });
 
   it('muestra un error genérico cuando Google no autoriza el acceso', async () => {

@@ -28,13 +28,11 @@ describe('DashboardComponent', () => {
     fixture = TestBed.createComponent(DashboardComponent);
   });
 
-  it('mantiene los indicadores e integra la gestión de usuarios', () => {
+  it('muestra los indicadores del tablero', () => {
     fixture.detectChanges();
 
     expect(api.get).toHaveBeenCalledWith('/reportes/resumen');
-    expect(api.get).toHaveBeenCalledWith('/admin/usuarios');
     expect(fixture.nativeElement.textContent).toContain('3');
-    expect(fixture.nativeElement.textContent).toContain('Usuarios');
-    expect(fixture.nativeElement.querySelector('app-admin-users')).toBeTruthy();
+    expect(fixture.nativeElement.textContent).toContain('EN_AUDITORIA');
   });
 });

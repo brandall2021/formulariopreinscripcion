@@ -18,9 +18,21 @@ export const routes: Routes = [
   { path: 'portal/seguimiento/:id', canActivate: [roleGuard('alumno')], loadComponent: () =>
       import('./portal/seguimiento/seguimiento.component')
         .then(m => m.SeguimientoComponent) },
-  { path: 'auditoria', canActivate: [roleGuard('auditor', 'admin')], loadComponent: () =>
-      import('./auditoria/panel/panel.component').then(m => m.PanelComponent) },
-  { path: 'admin', canActivate: [roleGuard('admin')], loadComponent: () =>
-      import('./admin/dashboard/dashboard.component').then(m => m.DashboardComponent) },
+  {
+    path: 'admin',
+    canActivate: [roleGuard('admin', 'auditor')],
+    loadComponent: () =>
+      import('./admin/layout/admin-layout.component').then(m => m.AdminLayoutComponent),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'inscripciones' },
+      { path: 'inscripciones', canActivate: [roleGuard('admin', 'auditor')], loadComponent: () =>
+          import('./auditoria/panel/panel.component').then(m => m.PanelComponent) },
+      { path: 'tablero', canActivate: [roleGuard('admin')], loadComponent: () =>
+          import('./admin/dashboard/dashboard.component').then(m => m.DashboardComponent) },
+      { path: 'usuarios', canActivate: [roleGuard('admin')], loadComponent: () =>
+          import('./admin/users/admin-users.component').then(m => m.AdminUsersComponent) },
+    ],
+  },
+  { path: 'auditoria', redirectTo: 'admin/inscripciones', pathMatch: 'full' },
   { path: '', pathMatch: 'full', redirectTo: 'login' },
 ];

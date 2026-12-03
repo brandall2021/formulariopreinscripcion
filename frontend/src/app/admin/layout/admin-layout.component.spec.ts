@@ -1,0 +1,58 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AdminLayoutComponent } from './admin-layout.component';
+
+function token(rol: 'admin' | 'auditor'): string {
+  const payload = btoa(JSON.stringify({ sub: `${rol}@face.unt.edu.ar`, rol }))
+    .replace(/=+$/, '');
+  return `x.${payload}.y`;
+}
+
+describe('AdminLayoutComponent', () => {
+  let fixture: ComponentFixture<AdminLayoutComponent>;
+
+  async function crear(rol: 'admin' | 'auditor') {
+    localStorage.setItem('face_token', token(rol));
+    await TestBed.configureTestingModule({
+      imports: [AdminLayoutComponent],
+      providers: [provideRouter([])],
+    }).compileComponents();
+    fixture = TestBed.createComponent(AdminLayoutComponent);
+    fixture.detectChanges();
+  }
+
+  afterEach(() => {
+    localStorage.removeItem('face_token');
+    TestBed.resetTestingModule();
+  });
+
+  it('muestra el menú completo al admin y marca el correo de la sesión', async () => {
+    await crear('admin');
+    const nav = fixture.nativeElement.querySelector('nav[aria-label="Administración"]');
+    expect(nav).toBeTruthy();
+    const texto = nav.textContent as string;
+    expect(texto).toContain('Inscripciones');
+    expect(texto).toContain('Tablero');
+    expect(texto).toContain('Usuarios');
+    expect(fixture.nativeElement.textContent).toContain('admin@face.unt.edu.ar');
+  });
+
+  it('limita el menú del auditor a las secciones permitidas', async () => {
+    await crear('auditor');
+    const nav = fixture.nativeElement.querySelector('nav[aria-label="Administración"]');
+    const texto = nav.textContent as string;
+    expect(texto).toContain('Inscripciones');
+    expect(texto).not.toContain('Tablero');
+    expect(texto).not.toContain('Usuarios');
+  });
+
+  it('permite plegar el menú en pantallas chicas', async () => {
+    await crear('admin');
+    const toggle: HTMLButtonElement = fixture.nativeElement.querySelector('.menu-toggle');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(fixture.nativeElement.querySelector('#admin-nav').classList).toContain('is-open');
+  });
+});

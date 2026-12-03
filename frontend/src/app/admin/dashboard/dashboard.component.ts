@@ -1,11 +1,10 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { ApiService } from '../../core/api.service';
-import { AdminUsersComponent } from '../users/admin-users.component';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [AdminUsersComponent],
+  imports: [],
   template: `
     <div class="stack">
       <header>
@@ -31,7 +30,6 @@ import { AdminUsersComponent } from '../users/admin-users.component';
           </article>
         </div>
       }
-      <app-admin-users />
     </div>
   `,
 })
