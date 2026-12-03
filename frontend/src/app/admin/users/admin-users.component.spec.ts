@@ -1,0 +1,124 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { of, Subject, throwError } from 'rxjs';
+import { ApiService } from '../../core/api.service';
+import { AdminUser, AdminUsersComponent } from './admin-users.component';
+
+
+const USERS: AdminUser[] = [
+  {
+    id: 1,
+    email: 'admin@gmail.com',
+    rol: 'admin',
+    activo: true,
+    tiene_password: true,
+  },
+  {
+    id: 2,
+    email: 'auditoria@gmail.com',
+    rol: 'auditor',
+    activo: false,
+    tiene_password: false,
+  },
+];
+
+
+describe('AdminUsersComponent', () => {
+  let fixture: ComponentFixture<AdminUsersComponent>;
+  let component: AdminUsersComponent;
+  let api: jasmine.SpyObj<ApiService>;
+
+  beforeEach(async () => {
+    api = jasmine.createSpyObj<ApiService>('ApiService', ['get', 'post']);
+    api.get.and.returnValue(of(USERS));
+    await TestBed.configureTestingModule({
+      imports: [AdminUsersComponent],
+      providers: [{ provide: ApiService, useValue: api }],
+    }).compileComponents();
+    fixture = TestBed.createComponent(AdminUsersComponent);
+    component = fixture.componentInstance;
+  });
+
+  it('carga y muestra correo, rol, estado y método de acceso', () => {
+    fixture.detectChanges();
+
+    expect(api.get).toHaveBeenCalledWith('/admin/usuarios');
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('admin@gmail.com');
+    expect(text).toContain('auditor');
+    expect(text).toContain('Activo');
+    expect(text).toContain('Inactivo');
+    expect(text).toContain('Google + contraseña');
+    expect(text).toContain('Google');
+  });
+
+  it('exige un correo válido y un rol administrativo', () => {
+    fixture.detectChanges();
+    component.form.setValue({ email: 'no-es-email', rol: 'auditor' });
+    expect(component.form.invalid).toBeTrue();
+
+    component.form.setValue({ email: 'persona@gmail.com', rol: 'auditor' });
+    expect(component.form.valid).toBeTrue();
+  });
+
+  it('crea el usuario, lo agrega al listado y limpia el correo', () => {
+    const creado: AdminUser = {
+      id: 3, email: 'nuevo@gmail.com', rol: 'auditor',
+      activo: true, tiene_password: false,
+    };
+    api.post.and.returnValue(of(creado));
+    fixture.detectChanges();
+    component.form.setValue({ email: 'nuevo@gmail.com', rol: 'auditor' });
+
+    component.crear();
+
+    expect(api.post).toHaveBeenCalledWith('/admin/usuarios', {
+      email: 'nuevo@gmail.com',
+      rol: 'auditor',
+    });
+    expect(component.usuarios.some(user => user.id === 3)).toBeTrue();
+    expect(component.form.controls.email.value).toBe('');
+  });
+
+  it('activa y desactiva actualizando únicamente el usuario elegido', () => {
+    api.post.and.returnValues(
+      of({ ...USERS[0], activo: false }),
+      of({ ...USERS[1], activo: true }),
+    );
+    fixture.detectChanges();
+
+    component.cambiarEstado(USERS[0]);
+    component.cambiarEstado(USERS[1]);
+
+    expect(api.post).toHaveBeenCalledWith('/admin/usuarios/1/desactivar', {});
+    expect(api.post).toHaveBeenCalledWith('/admin/usuarios/2/activar', {});
+    expect(component.usuarios.find(user => user.id === 1)?.activo).toBeFalse();
+    expect(component.usuarios.find(user => user.id === 2)?.activo).toBeTrue();
+  });
+
+  it('deshabilita solo la operación en curso y muestra errores de API', () => {
+    const pendiente = new Subject<AdminUser>();
+    api.post.and.returnValue(pendiente);
+    fixture.detectChanges();
+
+    component.cambiarEstado(USERS[0]);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const botones = Array.from(
+      host.querySelectorAll<HTMLButtonElement>('[data-user-action]'),
+    );
+    expect(botones[0].disabled).toBeTrue();
+    expect(botones[1].disabled).toBeFalse();
+
+    pendiente.error({ status: 409, error: { detail: 'usuario duplicado' } });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('usuario duplicado');
+
+    api.get.and.returnValue(throwError(() => ({ status: 500 })));
+    component.cargar();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'No se pudieron cargar los usuarios.',
+    );
+  });
+});
