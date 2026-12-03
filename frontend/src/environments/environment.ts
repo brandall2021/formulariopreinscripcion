@@ -1,1 +1,4 @@
-export const environment = { apiUrl: 'http://localhost:8000' };
+export const environment = {
+  apiUrl: 'http://localhost:8000',
+  googleClientId: '',
+};
