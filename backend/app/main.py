@@ -10,6 +10,7 @@ from starlette.responses import JSONResponse
 from app import alumnos, auditorias, auth, catalogos, consentimientos, documentos, historial, notificaciones, solicitudes  # noqa: F401
 from app.auditorias.router import router as auditorias_router
 from app.auth.router import router as auth_router
+from app.auth.users_router import router as users_router
 from app.catalogos.router import router as catalogos_router
 from app.catalogos.seed import seed_catalogos, seed_usuarios
 from app.documentos.router import router as documentos_router
@@ -64,6 +65,7 @@ async def security_and_rate_limit(request: Request, call_next):
     return response
 
 app.include_router(auth_router)
+app.include_router(users_router)
 app.include_router(catalogos_router)
 app.include_router(documentos_router)
 app.include_router(solicitudes_router)
