@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 import jwt
 from passlib.context import CryptContext
+from app.auth.google import GoogleIdentity, verify_google_id_token
 from app.auth.models import OtpCodigo, Usuario
 from app.infra.config import get_settings
 
@@ -43,13 +44,35 @@ def verify_otp(db: Session, email: str, code: str) -> str:
     exp = int(time.time()) + OTP_SESSION_TTL_SECONDS
     return jwt.encode({"sub": email, "exp": exp}, s.secret_key, algorithm="HS256")
 
+def _issue_admin_token(email: str, rol: str) -> str:
+    s = get_settings()
+    exp = int(time.time()) + ADMIN_TOKEN_TTL_SECONDS
+    return jwt.encode({"sub": email, "rol": rol, "exp": exp},
+                      s.secret_key, algorithm="HS256")
+
+
 def authenticate_admin(db: Session, email: str, password: str) -> str:
     email = email.strip().lower()
     user = db.query(Usuario).filter_by(email=email, activo=True).first()
     if user is None or user.rol not in ("admin", "auditor") \
             or user.password_hash is None or not crypt.verify(password, user.password_hash):
         raise ValueError("credenciales inválidas")
-    s = get_settings()
-    exp = int(time.time()) + ADMIN_TOKEN_TTL_SECONDS
-    return jwt.encode({"sub": email, "rol": user.rol, "exp": exp},
-                      s.secret_key, algorithm="HS256")
+    return _issue_admin_token(email, user.rol)
+
+
+def authenticate_google(db: Session, credential: str, verifier=None) -> str:
+    settings = get_settings()
+    if not settings.google_client_id:
+        raise ValueError("acceso no autorizado")
+    verifier = verifier or verify_google_id_token
+    try:
+        identity: GoogleIdentity = verifier(credential, settings.google_client_id)
+    except Exception as exc:
+        raise ValueError("acceso no autorizado") from exc
+    if not identity.email_verified:
+        raise ValueError("acceso no autorizado")
+    email = identity.email.strip().lower()
+    user = db.query(Usuario).filter_by(email=email, activo=True).first()
+    if user is None or user.rol not in ("admin", "auditor"):
+        raise ValueError("acceso no autorizado")
+    return _issue_admin_token(email, user.rol)

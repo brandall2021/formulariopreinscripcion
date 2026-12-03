@@ -18,6 +18,10 @@ class AdminLogin(BaseModel):
     email: EmailStr
     password: str
 
+
+class GoogleLogin(BaseModel):
+    credential: str
+
 @router.post("/request-otp", status_code=202)
 def request_otp(data: OtpRequest, db: Session = Depends(get_db)):
     service.request_otp(db, data.email, EmailSender(get_settings()))
@@ -37,4 +41,13 @@ def admin_login(data: AdminLogin, db: Session = Depends(get_db)):
         token = service.authenticate_admin(db, data.email, data.password)
     except ValueError as exc:
         raise HTTPException(401, str(exc)) from exc
+    return {"access_token": token, "token_type": "bearer"}
+
+
+@router.post("/google")
+def google_login(data: GoogleLogin, db: Session = Depends(get_db)):
+    try:
+        token = service.authenticate_google(db, data.credential)
+    except ValueError as exc:
+        raise HTTPException(401, "acceso no autorizado") from exc
     return {"access_token": token, "token_type": "bearer"}

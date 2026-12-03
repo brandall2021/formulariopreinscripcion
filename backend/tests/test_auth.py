@@ -5,7 +5,13 @@ import jwt
 import pytest
 from sqlalchemy.orm import Session
 from app.auth.models import OtpCodigo, Usuario
-from app.auth.service import request_otp, verify_otp, authenticate_admin
+from app.auth.google import GoogleIdentity
+from app.auth.service import (
+    authenticate_admin,
+    authenticate_google,
+    request_otp,
+    verify_otp,
+)
 from app.infra.config import get_settings
 
 class FakeSender:
@@ -103,3 +109,55 @@ def test_usuario_google_sin_password_no_autentica_por_clave(db: Session):
 
     with pytest.raises(ValueError, match="credenciales inválidas"):
         authenticate_admin(db, "google@example.com", "cualquier-clave")
+
+
+def test_google_auth_emite_jwt_para_usuario_habilitado(db: Session, monkeypatch):
+    monkeypatch.setattr(get_settings(), "google_client_id", "cliente-google")
+    db.add(Usuario(email="persona@gmail.com", password_hash=None,
+                   rol="auditor", activo=True))
+    db.commit()
+
+    def verifier(credential: str, client_id: str) -> GoogleIdentity:
+        assert credential == "id-token"
+        assert client_id == "cliente-google"
+        return GoogleIdentity(email=" PERSONA@GMAIL.COM ", email_verified=True)
+
+    token = authenticate_google(db, "id-token", verifier)
+    payload = jwt.decode(token, get_settings().secret_key, algorithms=["HS256"])
+    assert payload["sub"] == "persona@gmail.com"
+    assert payload["rol"] == "auditor"
+
+
+def test_google_auth_rechaza_email_no_verificado(db: Session, monkeypatch):
+    monkeypatch.setattr(get_settings(), "google_client_id", "cliente-google")
+
+    def verifier(_credential: str, _client_id: str) -> GoogleIdentity:
+        return GoogleIdentity(email="persona@gmail.com", email_verified=False)
+
+    with pytest.raises(ValueError, match="acceso no autorizado"):
+        authenticate_google(db, "id-token", verifier)
+
+
+def test_google_auth_rechaza_usuario_inexistente_e_inactivo(db: Session, monkeypatch):
+    monkeypatch.setattr(get_settings(), "google_client_id", "cliente-google")
+
+    def verifier(credential: str, _client_id: str) -> GoogleIdentity:
+        return GoogleIdentity(email=f"{credential}@gmail.com", email_verified=True)
+
+    db.add(Usuario(email="inactivo@gmail.com", password_hash=None,
+                   rol="admin", activo=False))
+    db.commit()
+
+    for credential in ("inexistente", "inactivo"):
+        with pytest.raises(ValueError, match="acceso no autorizado"):
+            authenticate_google(db, credential, verifier)
+
+
+def test_google_auth_rechaza_audiencia_incorrecta(db: Session, monkeypatch):
+    monkeypatch.setattr(get_settings(), "google_client_id", "cliente-google")
+
+    def verifier(_credential: str, _client_id: str) -> GoogleIdentity:
+        raise ValueError("audiencia incorrecta")
+
+    with pytest.raises(ValueError, match="acceso no autorizado"):
+        authenticate_google(db, "id-token", verifier)

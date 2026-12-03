@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     smtp_tls: bool = False
     smtp_ssl: bool = False
     secret_key: str = "dev-secret-change-me-please-use-32-bytes-minimum"
+    google_client_id: str = ""
     otp_ttl_seconds: int = 600
     otp_max_intentos: int = 5
     upload_url_ttl: int = 900
