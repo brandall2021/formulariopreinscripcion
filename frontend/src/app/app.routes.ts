@@ -27,6 +27,8 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', redirectTo: 'inscripciones' },
       { path: 'inscripciones', canActivate: [roleGuard('admin', 'auditor')], loadComponent: () =>
           import('./auditoria/panel/panel.component').then(m => m.PanelComponent) },
+      { path: 'alumnos', canActivate: [roleGuard('admin', 'auditor')], loadComponent: () =>
+          import('./admin/alumnos/alumnos.component').then(m => m.AdminAlumnosComponent) },
       { path: 'tablero', canActivate: [roleGuard('admin')], loadComponent: () =>
           import('./admin/dashboard/dashboard.component').then(m => m.DashboardComponent) },
       { path: 'usuarios', canActivate: [roleGuard('admin')], loadComponent: () =>

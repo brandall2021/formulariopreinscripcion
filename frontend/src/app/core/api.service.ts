@@ -20,4 +20,8 @@ export class ApiService {
   post<T>(path: string, body: unknown) {
     return this.http.post<T>(`${this.base}${path}`, body);
   }
+
+  patch<T>(path: string, body: unknown) {
+    return this.http.patch<T>(`${this.base}${path}`, body);
+  }
 }

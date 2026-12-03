@@ -99,6 +99,7 @@ export class AdminLayoutComponent {
 
   private readonly items: ItemMenu[] = [
     { path: '/admin/inscripciones', label: 'Inscripciones', roles: ['admin', 'auditor'] },
+    { path: '/admin/alumnos', label: 'Alumnos', roles: ['admin', 'auditor'] },
     { path: '/admin/tablero', label: 'Tablero', roles: ['admin'] },
     { path: '/admin/usuarios', label: 'Usuarios', roles: ['admin'] },
   ];

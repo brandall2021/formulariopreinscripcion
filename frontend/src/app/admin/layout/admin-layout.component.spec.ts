@@ -42,6 +42,7 @@ describe('AdminLayoutComponent', () => {
     const nav = fixture.nativeElement.querySelector('nav[aria-label="Administración"]');
     const texto = nav.textContent as string;
     expect(texto).toContain('Inscripciones');
+    expect(texto).toContain('Alumnos');
     expect(texto).not.toContain('Tablero');
     expect(texto).not.toContain('Usuarios');
   });
