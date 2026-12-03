@@ -20,14 +20,18 @@ def test_migracion_crea_todas_las_tablas(test_engine):
     with test_engine.connect() as conn:
         conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
         conn.commit()
-    alembic = Path(sys.executable).with_name("alembic")
     subprocess.run(
-        [str(alembic), "upgrade", "head"],
-        cwd=".", check=True,
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+            cwd=Path(__file__).resolve().parents[1], check=True,
         env={**os.environ, "DATABASE_URL": get_settings().test_database_url},
         capture_output=True,
     )
     tablas = set(inspect(test_engine).get_table_names())
     assert TABLAS <= tablas
+    password_hash = next(
+        column for column in inspect(test_engine).get_columns("usuarios")
+        if column["name"] == "password_hash"
+    )
+    assert password_hash["nullable"] is True
     with test_engine.connect() as conn:
         assert conn.execute(text("SELECT 1 FROM alembic_version")).scalar() is not None

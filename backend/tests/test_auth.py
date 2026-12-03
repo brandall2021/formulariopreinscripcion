@@ -94,3 +94,12 @@ def test_login_admin_valida_rol_clave_y_estado(db: Session):
     db.commit()
     with pytest.raises(ValueError, match="credenciales inválidas"):
         authenticate_admin(db, "admin@face.unt.edu.ar", "clave-secreta")
+
+
+def test_usuario_google_sin_password_no_autentica_por_clave(db: Session):
+    db.add(Usuario(email="google@example.com", password_hash=None,
+                   rol="auditor", activo=True))
+    db.commit()
+
+    with pytest.raises(ValueError, match="credenciales inválidas"):
+        authenticate_admin(db, "google@example.com", "cualquier-clave")
