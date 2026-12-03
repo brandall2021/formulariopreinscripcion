@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 import jwt
 from app.alumnos.models import Alumno
+from app.auth.models import Usuario
 from app.catalogos.models import Carrera, Convocatoria
 from app.infra.config import get_settings
 from app.infra.db import get_db
@@ -15,7 +16,18 @@ def _admin_headers():
                        get_settings().secret_key, algorithm="HS256")
     return {"Authorization": f"Bearer {token}"}
 
+
+def _agregar_admin(db: Session):
+    db.add(Usuario(
+        email="admin@face.unt.edu.ar",
+        password_hash=None,
+        rol="admin",
+        activo=True,
+    ))
+
+
 def test_resumen(db: Session):
+    _agregar_admin(db)
     conv = Convocatoria(nombre="2026-rep", anio=2026, activa=True)
     car = Carrera(nombre="Economía", codigo="ECOREP", activa=True)
     alumno = Alumno(apellido="Pérez", nombres="Ana", dni="30123456",
@@ -37,6 +49,7 @@ def test_resumen(db: Session):
 
 
 def test_cierre_administrativo(db: Session):
+    _agregar_admin(db)
     conv = Convocatoria(nombre="2026-cierre", anio=2026, activa=True)
     car = Carrera(nombre="Economía", codigo="ECOCI", activa=True)
     alumno = Alumno(apellido="López", nombres="Luis", dni="32123456",
@@ -61,6 +74,7 @@ def test_cierre_administrativo(db: Session):
 
 
 def test_rechazo_valida_motivo_y_estado_terminal(db: Session):
+    _agregar_admin(db)
     conv = Convocatoria(nombre="2026-rechazo", anio=2026, activa=True)
     car = Carrera(nombre="Economía", codigo="ECORCH", activa=True)
     alumno = Alumno(apellido="López", nombres="Luis", dni="33123456",

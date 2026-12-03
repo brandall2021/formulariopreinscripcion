@@ -25,6 +25,14 @@ def _headers(email: str = "admin@face.unt.edu.ar", rol: str = "admin") -> dict[s
 
 @pytest.fixture
 async def client(db):
+    db.add(Usuario(
+        email="admin@face.unt.edu.ar",
+        password_hash=None,
+        rol="admin",
+        activo=True,
+    ))
+    db.commit()
+
     async def _get_db():
         yield db
 
@@ -44,7 +52,7 @@ async def test_solo_admin_puede_listar_y_crear_usuarios(client):
 
     listado = await client.get("/admin/usuarios", headers=_headers())
     assert listado.status_code == 200
-    assert listado.json() == []
+    assert [user["email"] for user in listado.json()] == ["admin@face.unt.edu.ar"]
 
     creado = await client.post(
         "/admin/usuarios",
@@ -107,11 +115,7 @@ async def test_admin_activa_y_desactiva_otro_usuario(client, db):
 
 @pytest.mark.asyncio
 async def test_admin_no_puede_desactivarse_a_si_mismo(client, db):
-    admin = Usuario(
-        email="admin@face.unt.edu.ar", password_hash=None, rol="admin", activo=True
-    )
-    db.add(admin)
-    db.commit()
+    admin = db.query(Usuario).filter_by(email="admin@face.unt.edu.ar").one()
 
     response = await client.post(
         f"/admin/usuarios/{admin.id}/desactivar", headers=_headers(admin.email)

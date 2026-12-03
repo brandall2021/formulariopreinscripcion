@@ -127,3 +127,27 @@ async def test_validar_documento_requiere_autenticacion(client, escenario):
     _sol, _doc, version, _autenticado, _otro = escenario
     resp = await client.post(f"/documentos/{version.id}/validar")
     assert resp.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_usuario_desactivado_con_token_vigente_es_rechazado(
+    client, db, escenario
+):
+    sol, doc, _version, autenticado, _otro = escenario
+    autenticado.activo = False
+    db.commit()
+
+    resp = await client.post(
+        f"/auditorias/solicitudes/{sol.id}",
+        json={
+            "decisiones": [{
+                "documento_id": doc.id,
+                "version": doc.version,
+                "resultado": "APROBADO",
+            }],
+        },
+        headers={"Authorization": f"Bearer {_token(autenticado.email)}"},
+    )
+
+    assert resp.status_code == 401
+    assert resp.json() == {"detail": "usuario inactivo o no autorizado"}

@@ -121,4 +121,20 @@ describe('AdminUsersComponent', () => {
       'No se pudieron cargar los usuarios.',
     );
   });
+
+  it('permite actualizar otro usuario mientras una operación sigue pendiente', () => {
+    const primera = new Subject<AdminUser>();
+    api.post.and.returnValues(
+      primera,
+      of({ ...USERS[1], activo: true }),
+    );
+    fixture.detectChanges();
+
+    component.cambiarEstado(USERS[0]);
+    component.cambiarEstado(USERS[1]);
+
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect(api.post).toHaveBeenCalledWith('/admin/usuarios/2/activar', {});
+    expect(component.usuarios.find(user => user.id === 2)?.activo).toBeTrue();
+  });
 });

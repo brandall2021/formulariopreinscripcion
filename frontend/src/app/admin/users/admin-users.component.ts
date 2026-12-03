@@ -81,9 +81,9 @@ export interface AdminUser {
                       type="button"
                       class="button-small"
                       data-user-action
-                      [disabled]="busyId === user.id"
+                      [disabled]="busyIds.has(user.id)"
                       (click)="cambiarEstado(user)">
-                      {{ busyId === user.id
+                      {{ busyIds.has(user.id)
                         ? 'Guardando…'
                         : (user.activo ? 'Desactivar' : 'Activar') }}
                     </button>
@@ -105,7 +105,7 @@ export class AdminUsersComponent implements OnInit {
   usuarios: AdminUser[] = [];
   loading = true;
   creating = false;
-  busyId: number | null = null;
+  busyIds = new Set<number>();
   error = '';
   success = '';
   form = this.fb.nonNullable.group({
@@ -154,8 +154,8 @@ export class AdminUsersComponent implements OnInit {
   }
 
   cambiarEstado(user: AdminUser) {
-    if (this.busyId !== null) return;
-    this.busyId = user.id;
+    if (this.busyIds.has(user.id)) return;
+    this.busyIds.add(user.id);
     this.error = '';
     this.success = '';
     const accion = user.activo ? 'desactivar' : 'activar';
@@ -164,12 +164,12 @@ export class AdminUsersComponent implements OnInit {
         this.usuarios = this.usuarios.map(current =>
           current.id === actualizado.id ? actualizado : current
         );
-        this.busyId = null;
+        this.busyIds.delete(user.id);
         this.success = 'Estado actualizado.';
       },
       error: response => {
         this.error = this.errorMessage(response, 'No se pudo actualizar el usuario.');
-        this.busyId = null;
+        this.busyIds.delete(user.id);
       },
     });
   }
