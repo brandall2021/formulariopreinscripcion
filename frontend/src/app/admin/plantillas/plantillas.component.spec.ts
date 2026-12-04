@@ -75,11 +75,11 @@ describe('AdminPlantillasComponent', () => {
     window.getSelection()?.addRange(range);
     document.dispatchEvent(new Event('selectionchange'));
     const chip = Array.from(card.querySelectorAll('button.variable'))
-      .find(b => b.textContent?.includes('alumno_nombre')) as HTMLButtonElement;
+      .find(b => b.textContent?.includes('solicitud_numero')) as HTMLButtonElement;
     expect(chip.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))).toBeFalse();
     chip.click();
     fixture.detectChanges();
-    expect(editor.innerHTML).toContain('{{alumno_nombre}}');
+    expect(editor.innerHTML).toBe('<p>{{solicitud_numero}} {{alumno_nombre}}</p>');
 
     const form = card.querySelector('form') as HTMLFormElement;
     form.dispatchEvent(new Event('submit'));
@@ -87,7 +87,7 @@ describe('AdminPlantillasComponent', () => {
 
     const put = http.expectOne(r => r.url.endsWith('/admin/plantillas/OBSERVADA') && r.method === 'PUT');
     expect(put.request.body.cuerpo).toBe('Hola {{alumno_nombre}}');
-    expect(put.request.body.cuerpo_html).toContain('{{alumno_nombre}}');
+    expect(put.request.body.cuerpo_html).toBe('<p>{{solicitud_numero}} {{alumno_nombre}}</p>');
     put.flush({ ...respuesta.plantillas[0], cuerpo_html: put.request.body.cuerpo_html, updated_by: 'admin@face.unt.edu.ar' });
     fixture.detectChanges();
 
