@@ -32,7 +32,10 @@ def test_email_html_es_multipart_con_alternativa_plana_y_contenedor_instituciona
     assert "Preinscripciones FACE UNT" in html
     assert "Facultad de Ciencias Económicas" in html
     assert "Aprobada &lt;2026&gt;" in html
-    assert any(part.get_content_type() == "image/png" for part in message.walk())
+    logos = [part for part in message.walk() if part.get_content_type() == "image/png"]
+    assert len(logos) == 1
+    cid = logos[0]["Content-ID"]
+    assert cid and f"cid:{cid[1:-1]}" in html
 
 
 def test_email_sin_html_escapa_etiquetas_como_texto(monkeypatch):

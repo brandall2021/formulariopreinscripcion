@@ -7,12 +7,14 @@ from httpx import ASGITransport, AsyncClient
 from app.alumnos.models import Alumno
 from app.auth.models import Usuario
 from app.catalogos.models import Carrera, Convocatoria
-from app.infra.config import get_settings
+from app.infra import email as email_module
+from app.infra.config import Settings, get_settings
 from app.infra.db import get_db
 from app.main import app
 from app.notificaciones import templates
 from app.notificaciones.events import publicar_evento
-from app.notificaciones.models import PlantillaEmail
+from app.notificaciones.models import Notificacion, PlantillaEmail
+from app.notificaciones.service import enviar_notificacion
 from app.notificaciones.plantillas import (
     construir_mensaje, construir_mensaje_completo, placeholders_desconocidos,
     renderizar_mensaje,
@@ -223,6 +225,10 @@ async def test_preview_es_admin_y_no_guarda_cambios(client, db):
     {"asunto": "Asunto", "cuerpo": "Texto",
      "cuerpo_html": '<p><a href="javascript:alert(1)">Click</a></p>'},
     {"asunto": "Asunto", "cuerpo": "Texto",
+     "cuerpo_html": '<p><a href="data:text/html,alert(1)">Click</a></p>'},
+    {"asunto": "Asunto", "cuerpo": "Texto",
+     "cuerpo_html": '<p><a href="{{url_portal}}">Portal</a></p>'},
+    {"asunto": "Asunto", "cuerpo": "Texto",
      "cuerpo_html": "<p>{{variable_inexistente}}</p>"},
     {"asunto": "Asunto", "cuerpo": "Texto", "cuerpo_html": ""},
     {"asunto": "Asunto", "cuerpo": "Texto", "cuerpo_html": "<p><br></p>"},
@@ -277,3 +283,81 @@ async def test_put_legacy_borra_html_anterior_y_preview_sigue_sin_html(client, d
     assert previa.status_code == 200
     assert previa.json()["cuerpo_html"] is None
     assert previa.json()["cuerpo"] == "Hola Ana Pérez"
+
+
+@pytest.mark.asyncio
+async def test_html_hostil_se_sanea_desde_api_hasta_snapshot_y_mime(
+    client, db, escenario, monkeypatch,
+):
+    _, sol = escenario
+    entrada = {
+        "asunto": "Aviso",
+        "cuerpo": "no confiar en el texto enviado",
+        "cuerpo_html": (
+            '<p onclick="alert(1)">Hola <strong>{{alumno_nombre}}</strong>'
+            '<script>alert("xss")</script>'
+            '<img src="x" onerror="alert(1)">'
+            '<a href="https://face.unt.edu.ar" onclick="alert(2)">Portal</a></p>'
+        ),
+    }
+    previa = await client.post(
+        "/admin/plantillas/APROBADA/preview", json=entrada, headers=_headers(),
+    )
+    assert previa.status_code == 200
+    assert db.query(PlantillaEmail).count() == 0
+    html_esperado = (
+        '<p>Hola <strong>Ana</strong>'
+        '<a href="https://face.unt.edu.ar" rel="noopener noreferrer">Portal</a></p>'
+    )
+    html_preview = previa.json()["cuerpo_html"]
+    assert html_preview == html_esperado.replace("Ana", "Ana Pérez")
+    assert '<script' not in html_preview
+    assert '<img' not in html_preview
+    assert 'onerror' not in html_preview
+    assert 'onclick' not in html_preview
+
+    respuesta = await client.put(
+        "/admin/plantillas/APROBADA", json=entrada, headers=_headers(),
+    )
+    assert respuesta.status_code == 200
+    fila = db.query(PlantillaEmail).filter_by(evento="APROBADA").one()
+    assert fila.cuerpo_html == respuesta.json()["cuerpo_html"]
+    assert fila.cuerpo == respuesta.json()["cuerpo"]
+    assert "no confiar" not in fila.cuerpo
+    assert "<script" not in fila.cuerpo_html
+    assert "<img" not in fila.cuerpo_html
+    assert "onclick" not in fila.cuerpo_html
+    assert "onerror" not in fila.cuerpo_html
+
+    ids = publicar_evento(db, sol.id, "APROBADA", {})
+    notificacion = db.get(Notificacion, ids[0])
+    assert notificacion.canal == "email"
+    assert notificacion.cuerpo_html == html_esperado
+    assert notificacion.cuerpo == previa.json()["cuerpo"].replace("Ana Pérez", "Ana")
+
+    mensajes = []
+
+    class SMTP:
+        def __init__(self, host, port, timeout):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def send_message(self, message):
+            mensajes.append(message)
+
+    monkeypatch.setattr(email_module.smtplib, "SMTP", SMTP)
+    sender = email_module.EmailSender(Settings(smtp_ssl=False, smtp_tls=False))
+    enviar_notificacion(notificacion.id, sender, None, db)
+    assert len(mensajes) == 1
+    mime = mensajes[0]
+    assert mime.get_body(preferencelist=("plain",)).get_content().strip() == notificacion.cuerpo
+    html_mime = mime.get_body(preferencelist=("html",)).get_content()
+    assert html_esperado in html_mime
+    assert "Preinscripciones FACE UNT" in html_mime
+    for atacante in ("<script", "<img src=\"x\"", "onerror", "onclick", "alert("):
+        assert atacante not in html_mime
