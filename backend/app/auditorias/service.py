@@ -27,6 +27,8 @@ def registrar_auditoria(db: Session, solicitud_id: int, auditor_id: int,
         doc = db.get(Documento, doc_id) if doc_id is not None else None
         if doc is None or doc.solicitud_id != solicitud_id:
             raise ValueError("el documento no pertenece a la solicitud")
+        if doc.estado == "REEMPLAZADO":
+            raise ValueError("el documento fue quitado por el alumno")
         if doc.id in vistos:
             raise ValueError("documento duplicado en la auditoría")
         vistos.add(doc.id)
@@ -40,7 +42,9 @@ def registrar_auditoria(db: Session, solicitud_id: int, auditor_id: int,
             raise ValueError(f"resultado inválido: {resultado}")
         if resultado in ("OBSERVADO", "RECHAZADO") and not (decision.get("motivo") or "").strip():
             raise ValueError("motivo obligatorio al observar o rechazar")
-    esperados_query = db.query(Documento).filter_by(solicitud_id=solicitud_id)
+    esperados_query = db.query(Documento).filter(
+        Documento.solicitud_id == solicitud_id,
+        Documento.estado != "REEMPLAZADO")
     if sol.estado == "EN_REAUDITORIA":
         # En una reauditoría solo se revisan los documentos que el alumno
         # reenvió; los ya aprobados conservan su estado.

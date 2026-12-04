@@ -9,7 +9,7 @@ import { EventoTimeline, TimelineComponent } from '../../shared/timeline/timelin
 interface DetalleAlumno {
   solicitud: { id: number; numero: string | null; estado: string; tipo_ingresante: string; convocatoria: string | null; anio: number | null; carrera: string | null };
   alumno: { apellido: string | null; nombres: string | null; dni: string; email: string | null; celular: string | null };
-  documentos: { documento_id: number; tipo_documento_id: number; nombre: string; estado: string; version_vigente: number | null; object_key: string | null; mime: string | null }[];
+  documentos: { documento_id: number; tipo_documento_id: number; orden: number; nombre: string; estado: string; version_vigente: number | null; object_key: string | null; mime: string | null }[];
 }
 
 const estados: Record<string, [string, string, string]> = {
@@ -126,22 +126,25 @@ const estados: Record<string, [string, string, string]> = {
                 </button>
               </div>
               <h3>Archivos subidos</h3>
-              <ul class="doc-list">
-                @for (doc of detalle.documentos; track doc.documento_id) {
-                  <li class="doc-item">
-                    <div class="doc-meta">
-                      <strong>{{ doc.nombre }}</strong>
-                      <span class="muted">{{ doc.estado }}{{ doc.version_vigente ? ' · versión ' + doc.version_vigente : '' }}</span>
-                    </div>
-                    @if (doc.object_key) {
-                      <button type="button" class="secondary" (click)="descargarArchivo(doc.documento_id, doc.nombre)"
-                              [disabled]="descargandoDocId === doc.documento_id">
-                        {{ descargandoDocId === doc.documento_id ? 'Descargando…' : 'Descargar archivo' }}
-                      </button>
-                    }
-                  </li>
-                }
-              </ul>
+               @for (grupo of documentosAgrupados; track grupo.tipo_documento_id) {
+                 <h4>{{ grupo.nombre }}</h4>
+                 <ul class="doc-list">
+                   @for (doc of grupo.archivos; track doc.documento_id) {
+                     <li class="doc-item">
+                       <div class="doc-meta">
+                         <strong>Archivo {{ doc.orden }}</strong>
+                         <span class="muted">{{ doc.estado }}{{ doc.version_vigente ? ' · versión ' + doc.version_vigente : '' }}</span>
+                       </div>
+                       @if (doc.object_key) {
+                         <button type="button" class="secondary" (click)="descargarArchivo(doc.documento_id, doc.nombre)"
+                                 [disabled]="descargandoDocId === doc.documento_id">
+                           {{ descargandoDocId === doc.documento_id ? 'Descargando…' : 'Descargar archivo' }}
+                         </button>
+                       }
+                     </li>
+                   }
+                 </ul>
+               }
             } @else {
               <p class="muted" role="status">Cargando constancia y archivos…</p>
             }
@@ -180,6 +183,17 @@ export class SeguimientoComponent implements OnInit {
 
   get puedeVerConstancia() {
     return this.solicitud?.estado === 'DOCUMENTACION_APROBADA' || this.solicitud?.estado === 'FINALIZADA';
+  }
+
+  get documentosAgrupados() {
+    const grupos = new Map<number, { tipo_documento_id: number; nombre: string; archivos: DetalleAlumno['documentos'] }>();
+    for (const doc of this.detalle?.documentos ?? []) {
+      if (!grupos.has(doc.tipo_documento_id)) {
+        grupos.set(doc.tipo_documento_id, { tipo_documento_id: doc.tipo_documento_id, nombre: doc.nombre, archivos: [] });
+      }
+      grupos.get(doc.tipo_documento_id)!.archivos.push(doc);
+    }
+    return [...grupos.values()];
   }
 
   ngOnInit() {

@@ -22,6 +22,10 @@ export interface TipoDocumento {
   id: number; codigo: string; nombre: string; descripcion?: string;
   formatos: string; tamano_maximo_bytes: number;
 }
+export interface ArchivoCargado {
+  documento_id: number; tipo_documento_id: number; orden: number;
+  version: number; estado: string; nombre: string; mime: string;
+}
 
 @Injectable({ providedIn: 'root' })
 export class SolicitudService {
@@ -53,7 +57,8 @@ export class SolicitudService {
     return this.api.get<{
       convocatoria_id: number; carrera_id: number; tipo_ingresante: string;
       estado: string; version: number; discapacidad: boolean; cargados: number[];
-      observaciones: { tipo_documento_id: number; motivo: string }[];
+      archivos: ArchivoCargado[];
+      observaciones: { documento_id: number; tipo_documento_id: number; motivo: string }[];
     }>(`/solicitudes/${id}/carga`);
   }
 
@@ -79,7 +84,7 @@ export class SolicitudService {
     return this.api.get<{
       solicitud: { id: number; numero: string | null; estado: string; tipo_ingresante: string; convocatoria: string | null; anio: number | null; carrera: string | null };
       alumno: { apellido: string | null; nombres: string | null; dni: string; email: string | null; celular: string | null };
-      documentos: { documento_id: number; tipo_documento_id: number; nombre: string; estado: string; version_vigente: number | null; object_key: string | null; mime: string | null }[];
+      documentos: { documento_id: number; tipo_documento_id: number; orden: number; nombre: string; estado: string; version_vigente: number | null; object_key: string | null; mime: string | null }[];
     }>(`/solicitudes/${id}/detalle-alumno`);
   }
 
@@ -99,12 +104,17 @@ export class SolicitudService {
     return this.api.get<{ url: string; expires_in: number }>(`/documentos/${documentoId}/download-url`);
   }
 
-  subirDocumento(solicitudId: number, tipoDocumentoId: number, archivo: File) {
+  subirDocumento(solicitudId: number, tipoDocumentoId: number, archivo: File, orden?: number) {
     const datos = new FormData();
     datos.set('solicitud_id', String(solicitudId));
     datos.set('tipo_documento_id', String(tipoDocumentoId));
     datos.set('archivo', archivo);
-    return this.api.post<{ documento_id: number }>('/documentos/upload', datos);
+    if (orden !== undefined) datos.set('orden', String(orden));
+    return this.api.post<{ documento_id: number; orden: number }>('/documentos/upload', datos);
+  }
+
+  quitarDocumento(documentoId: number) {
+    return this.api.post<{ documento_id: number; estado: string }>(`/documentos/${documentoId}/quitar`, {});
   }
 
   pedirUrlSubida(body: Record<string, unknown>) {

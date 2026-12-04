@@ -1,11 +1,12 @@
 import { Component, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin, Observable } from 'rxjs';
-import { SolicitudService } from '../solicitud.service';
+import { ArchivoCargado, SolicitudService } from '../solicitud.service';
 import { validateDocument } from './document-validation';
 import { comprimirImagen } from './imagen';
 
-type RequisitoVista = { tipo_documento_id: number; nombre: string };
+type RequisitoVista = { tipo_documento_id: number; nombre: string; tamano_maximo_bytes: number };
+const MAX_ARCHIVOS_POR_REQUISITO = 3;
 
 @Component({
   selector: 'app-documentos',
@@ -17,6 +18,9 @@ type RequisitoVista = { tipo_documento_id: number; nombre: string };
     .confirmacion button:disabled { opacity: 1; color: #34445c; background: #e2e8f0; }
     .solo-movil { display: none; }
     .solo-movil input { margin-top: 6px; }
+    .archivo { border-top: 1px solid var(--line); padding-block: 12px; }
+    .archivo p { margin: 0 0 8px; }
+    .archivo button { margin-bottom: 8px; }
     @media (max-width: 680px) {
       .confirmacion button { width: 100%; }
       .solo-movil { display: block; margin-bottom: 8px; }
@@ -27,7 +31,7 @@ type RequisitoVista = { tipo_documento_id: number; nombre: string };
       <header>
         <p class="muted">Paso 2 de 3 · Documentación</p>
         <h1>{{ corrigiendo ? 'Corregí tus documentos' : 'Subí tus documentos' }}</h1>
-        <p>Se aceptan PDF, JPG y PNG de hasta 10 MB. Subí archivos legibles y en buen estado (sin recortes ni borrosidades).</p>
+        <p>Se aceptan PDF, JPG y PNG. Subí archivos legibles y en buen estado (sin recortes ni borrosidades).</p>
         <p class="muted">Desde el celular podés sacar la foto en el momento: la comprimimos automáticamente antes de subirla.</p>
         @if (corrigiendo) {
           <p class="muted">En corrección, solo necesitás subir una nueva versión de los documentos observados. Los aprobados no se vuelven a pedir.</p>
@@ -38,27 +42,43 @@ type RequisitoVista = { tipo_documento_id: number; nombre: string };
           <div style="display:flex;justify-content:space-between;gap:12px;align-items:start">
             <div>
               <h2>{{ req.nombre }}</h2>
-              <p class="muted">Archivo obligatorio · PDF, JPG o PNG · hasta 10 MB</p>
+              <p class="muted">Hasta 3 archivos · PDF, JPG o PNG · {{ req.tamano_maximo_bytes / 1048576 }} MB cada uno</p>
             </div>
-            <span class="status">{{ estados[req.tipo_documento_id] || 'Pendiente' }}</span>
+            <span class="status">{{ archivosDe(req.tipo_documento_id).length ? 'Cargado' : 'Pendiente' }}</span>
           </div>
-          @for (motivo of motivos[req.tipo_documento_id] ?? []; track $index) {
-            <p class="error">Observación: {{ motivo }}</p>
+          @for (doc of archivosDe(req.tipo_documento_id); track doc.documento_id) {
+            <div class="archivo">
+              <p><strong>Archivo {{ doc.orden }}</strong> · versión {{ doc.version }} · {{ doc.estado }}</p>
+              @for (motivo of motivosArchivo[doc.documento_id] ?? []; track $index) {
+                <p class="error">Observación: {{ motivo }}</p>
+              }
+              <label class="solo-movil" [for]="'doc-cam-' + req.tipo_documento_id + '-' + doc.orden">Tomar foto para reemplazar
+                <input [id]="'doc-cam-' + req.tipo_documento_id + '-' + doc.orden" type="file" accept="image/*" capture="environment"
+                       [disabled]="ocupado(req.tipo_documento_id)" (change)="subir(req.tipo_documento_id, doc.orden, $event)">
+              </label>
+              <label [for]="'doc-' + req.tipo_documento_id + '-' + doc.orden">Reemplazar archivo
+                <input [id]="'doc-' + req.tipo_documento_id + '-' + doc.orden" type="file" accept=".pdf,.jpg,.jpeg,.png"
+                       [disabled]="ocupado(req.tipo_documento_id)" (change)="subir(req.tipo_documento_id, doc.orden, $event)">
+              </label>
+              @if (!corrigiendo) {
+                <button type="button" class="secondary" [disabled]="ocupado(req.tipo_documento_id)"
+                        (click)="quitar(doc.documento_id)">Quitar archivo {{ doc.orden }}</button>
+              }
+            </div>
           }
-          <label class="solo-movil" [for]="'doc-cam-' + req.tipo_documento_id">Tomar foto
-            <input [id]="'doc-cam-' + req.tipo_documento_id" type="file" accept="image/*" capture="environment"
-                   [disabled]="ocupado(req.tipo_documento_id)"
-                   (change)="subir(req.tipo_documento_id, $event)">
-          </label>
-          <label [for]="'doc-' + req.tipo_documento_id">{{ corrigiendo ? 'Subir nueva versión' : 'Seleccionar archivo' }}
-            <input [id]="'doc-' + req.tipo_documento_id" type="file" accept=".pdf,.jpg,.jpeg,.png"
-                   [attr.aria-describedby]="'doc-ayuda-' + req.tipo_documento_id"
-                   [disabled]="ocupado(req.tipo_documento_id)"
-                   (change)="subir(req.tipo_documento_id, $event)">
-            <small [id]="'doc-ayuda-' + req.tipo_documento_id" class="muted">
-              {{ corrigiendo ? 'Subí una nueva versión que corrija la observación indicada.' : 'Elegí un archivo legible. Podrás reemplazarlo antes de confirmar.' }}
-            </small>
-          </label>
+          @if (archivosDe(req.tipo_documento_id).length < maxArchivos) {
+            <label class="solo-movil" [for]="'doc-cam-' + req.tipo_documento_id">Tomar foto
+              <input [id]="'doc-cam-' + req.tipo_documento_id" type="file" accept="image/*" capture="environment"
+                     [disabled]="ocupado(req.tipo_documento_id)"
+                     (change)="subir(req.tipo_documento_id, siguienteOrden(req.tipo_documento_id), $event)">
+            </label>
+            <label [for]="'doc-' + req.tipo_documento_id">{{ archivosDe(req.tipo_documento_id).length ? 'Agregar otro archivo' : 'Seleccionar archivo' }}
+              <input [id]="'doc-' + req.tipo_documento_id" type="file" accept=".pdf,.jpg,.jpeg,.png"
+                     [disabled]="ocupado(req.tipo_documento_id)"
+                     (change)="subir(req.tipo_documento_id, siguienteOrden(req.tipo_documento_id), $event)">
+            </label>
+          }
+          @if (estados[req.tipo_documento_id]) { <p role="status">{{ estados[req.tipo_documento_id] }}</p> }
           @if (errores[req.tipo_documento_id]) { <p class="error" role="alert">{{ errores[req.tipo_documento_id] }}</p> }
         </section>
       } @empty {
@@ -97,6 +117,10 @@ export class DocumentosComponent {
   private service = inject(SolicitudService);
   private router = inject(Router);
   requisitos: RequisitoVista[] = [];
+  readonly maxArchivos = MAX_ARCHIVOS_POR_REQUISITO;
+  archivos: ArchivoCargado[] = [];
+  motivosArchivo: Partial<Record<number, string[]>> = {};
+  observadosIds: number[] = [];
   estados: Record<number, string> = {};
   errores: Record<number, string> = {};
   mensaje = '';
@@ -122,9 +146,11 @@ export class DocumentosComponent {
         }
         this.version = contexto.version;
         this.corrigiendo = contexto.estado === 'PENDIENTE_ALUMNO';
-        for (const id of contexto.cargados) this.estados[id] = 'Cargado';
+        this.archivos = contexto.archivos ?? [];
         for (const obs of contexto.observaciones) {
           (this.motivos[obs.tipo_documento_id] ??= []).push(obs.motivo);
+          (this.motivosArchivo[obs.documento_id] ??= []).push(obs.motivo);
+          if (!this.observadosIds.includes(obs.documento_id)) this.observadosIds.push(obs.documento_id);
         }
         forkJoin({
           tipos: this.service.tiposDocumentos(),
@@ -146,6 +172,7 @@ export class DocumentosComponent {
             this.requisitos = tiposRequeridos.map(id => ({
               tipo_documento_id: id,
               nombre: porId.get(id)?.nombre ?? 'Documento requerido',
+              tamano_maximo_bytes: porId.get(id)?.tamano_maximo_bytes ?? 10485760,
             }));
             this.cargandoRequisitos = false;
           },
@@ -165,11 +192,28 @@ export class DocumentosComponent {
     return this.confirmando || this.confirmado || estado === 'Subiendo…' || estado === 'Optimizando…';
   }
 
-  get documentosCargados() {
-    return this.requisitos.filter(req => this.estados[req.tipo_documento_id] === 'Cargado').length;
+  archivosDe(tipoDocumentoId: number) {
+    return this.archivos.filter(a => a.tipo_documento_id === tipoDocumentoId).sort((a, b) => a.orden - b.orden);
   }
 
-  async subir(tipoDocumentoId: number, event: Event) {
+  siguienteOrden(tipoDocumentoId: number) {
+    const usados = new Set(this.archivosDe(tipoDocumentoId).map(a => a.orden));
+    for (let orden = 1; orden <= MAX_ARCHIVOS_POR_REQUISITO; orden++) {
+      if (!usados.has(orden)) return orden;
+    }
+    return MAX_ARCHIVOS_POR_REQUISITO + 1;
+  }
+
+  get documentosCargados() {
+    if (this.corrigiendo) {
+      return this.requisitos.filter(req => this.observadosIds
+        .filter(id => this.archivos.some(a => a.documento_id === id && a.tipo_documento_id === req.tipo_documento_id))
+        .every(id => this.archivos.some(a => a.documento_id === id && a.estado === 'RECIBIDO'))).length;
+    }
+    return this.requisitos.filter(req => this.archivosDe(req.tipo_documento_id).length > 0).length;
+  }
+
+  async subir(tipoDocumentoId: number, orden: number, event: Event) {
     const entrada = event.target as HTMLInputElement;
     const original = entrada.files?.[0];
     if (!original) return;
@@ -181,17 +225,29 @@ export class DocumentosComponent {
     } finally {
       if (this.estados[tipoDocumentoId] === 'Optimizando…') this.estados[tipoDocumentoId] = '';
     }
-    const validation = validateDocument(archivo);
+    const limite = this.requisitos.find(req => req.tipo_documento_id === tipoDocumentoId)?.tamano_maximo_bytes;
+    const validation = validateDocument(archivo, limite);
     if (!validation.valid) {
       this.errores[tipoDocumentoId] = validation.error;
       entrada.value = '';
       return;
     }
     this.estados[tipoDocumentoId] = 'Subiendo…';
-    this.service.subirDocumento(this.solicitudId, tipoDocumentoId, archivo).subscribe({
-      next: () => {
+    this.service.subirDocumento(this.solicitudId, tipoDocumentoId, archivo, orden).subscribe({
+      next: ({ documento_id }) => {
+        const anterior = this.archivos.find(a => a.documento_id === documento_id);
+        if (anterior) {
+          anterior.version++;
+          anterior.estado = 'RECIBIDO';
+          anterior.mime = archivo.type;
+        } else {
+          this.archivos = [...this.archivos, { documento_id, tipo_documento_id: tipoDocumentoId,
+            orden, version: 1, estado: 'RECIBIDO', nombre: this.requisitos.find(req => req.tipo_documento_id === tipoDocumentoId)?.nombre ?? '',
+            mime: archivo.type }];
+        }
         this.estados[tipoDocumentoId] = 'Cargado';
         this.mensaje = this.corrigiendo ? 'Nueva versión cargada correctamente.' : 'Documento cargado correctamente.';
+        entrada.value = '';
       },
       error: ({ status, error }) => {
         this.estados[tipoDocumentoId] = 'Error';
@@ -201,6 +257,24 @@ export class DocumentosComponent {
             ? error.detail
             : 'No se pudo subir el archivo. Intentá nuevamente.';
         entrada.value = '';
+      },
+    });
+  }
+
+  quitar(documentoId: number) {
+    const archivo = this.archivos.find(a => a.documento_id === documentoId);
+    if (!archivo || this.ocupado(archivo.tipo_documento_id)) return;
+    this.estados[archivo.tipo_documento_id] = 'Subiendo…';
+    this.service.quitarDocumento(documentoId).subscribe({
+      next: () => {
+        this.archivos = this.archivos.filter(a => a.documento_id !== documentoId);
+        this.estados[archivo.tipo_documento_id] = '';
+        this.mensaje = 'Archivo quitado.';
+      },
+      error: ({ error }) => {
+        this.estados[archivo.tipo_documento_id] = '';
+        this.errores[archivo.tipo_documento_id] =
+          typeof error?.detail === 'string' ? error.detail : 'No se pudo quitar el archivo.';
       },
     });
   }

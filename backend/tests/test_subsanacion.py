@@ -79,7 +79,7 @@ def test_reemplazo_conserva_versiones(db: Session):
 
     registrar_transicion(db, sol, "EN_REAUDITORIA", "worker")
     assert db.query(DocumentoVersion).filter_by(documento_id=doc.id).count() == 2
-    assert db.get(Documento, doc.id).estado == "REEMPLAZADO"
+    assert db.get(Documento, doc.id).estado == "RECIBIDO"
     assert sol.estado == "EN_REAUDITORIA"
     assert ("validar", sol.id) in llamados
     assert any(n[0] == "notificar" for n in llamados)

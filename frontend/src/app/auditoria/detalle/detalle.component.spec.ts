@@ -81,4 +81,22 @@ describe('DetalleComponent', () => {
     expect(fixture.nativeElement.textContent)
       .toContain('No se encontró la solicitud o ya no está pendiente de auditoría.');
   });
+
+  it('identifica dos archivos del mismo requisito y exige decisión por cada uno', () => {
+    cargarSolicitud('EN_AUDITORIA').flush([
+      { documento_id: 11, tipo_documento_id: 3, tipo_nombre: 'DNI', orden: 1,
+        version: 1, estado: 'EN_REVISION', object_key: 'frente.pdf', observaciones: [] },
+      { documento_id: 12, tipo_documento_id: 3, tipo_nombre: 'DNI', orden: 2,
+        version: 1, estado: 'EN_REVISION', object_key: 'dorso.pdf', observaciones: [] },
+    ]);
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('DNI · Archivo 1');
+    expect(text).toContain('DNI · Archivo 2');
+    const component = fixture.componentInstance;
+    component.aprobar(component.pendientes()[0]);
+    expect(component.puedeRegistrar()).toBeFalse();
+    component.aprobar(component.pendientes()[1]);
+    expect(component.puedeRegistrar()).toBeTrue();
+  });
 });

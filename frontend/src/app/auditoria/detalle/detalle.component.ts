@@ -40,7 +40,8 @@ type VistaPrevia = { id: number; url: string; pdf: SafeResourceUrl | null };
           <ul class="documentos">
             @for (doc of pendientes(); track doc.documento_id) {
               <li>
-                <p>Documento {{ doc.documento_id }} v{{ doc.version }} ({{ doc.estado }})</p>
+                 <p>{{ doc.tipo_nombre || ('Documento ' + doc.documento_id) }} · Archivo {{ doc.orden || 1 }}
+                   · v{{ doc.version }} ({{ doc.estado }})</p>
                 @for (motivo of doc.observaciones; track motivo) { <p><em>{{ motivo }}</em></p> }
                 <button type="button" (click)="previsualizar(doc)" [disabled]="cargandoArchivo() > 0"
                   [attr.aria-expanded]="vista()?.id === doc.documento_id">

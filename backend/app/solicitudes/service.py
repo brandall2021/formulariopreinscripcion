@@ -76,7 +76,7 @@ def confirmar(db: Session, solicitud_id: int, version: int,
             raise ValueError("El certificado CUD no está configurado. Contactá a la Facultad.")
         ids.add(cud.id)
     cargados = {d.tipo_documento_id for d in db.query(Documento).filter_by(
-        solicitud_id=sol.id).all() if d.estado != "PENDIENTE"}
+        solicitud_id=sol.id).all() if d.estado not in ("PENDIENTE", "REEMPLAZADO")}
     if ids - cargados:
         raise ValueError(f"requisitos pendientes: {sorted(ids - cargados)}")
     conv = db.get(Convocatoria, sol.convocatoria_id)

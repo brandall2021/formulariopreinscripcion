@@ -149,15 +149,25 @@ def contexto_carga(solicitud_id: int, db: Session = Depends(get_db),
     _assert_solicitud_access(sol, claims, db)
     alumno = db.get(Alumno, sol.alumno_id)
     observaciones = documentos_observados(solicitud_id, db, claims)
-    filas = (db.query(Documento, DocumentoVersion)
-             .join(DocumentoVersion, (Documento.id == DocumentoVersion.documento_id)
-                   & (Documento.version == DocumentoVersion.numero))
-             .filter(Documento.solicitud_id == solicitud_id).all())
-    cargados = [doc.tipo_documento_id for doc, version in filas
-                if doc.estado in ("RECIBIDO", "REEMPLAZADO") and store.exists(version.object_key)]
+    filas = (db.query(Documento, DocumentoVersion, TipoDocumento)
+             .join(TipoDocumento, Documento.tipo_documento_id == TipoDocumento.id)
+              .join(DocumentoVersion, (Documento.id == DocumentoVersion.documento_id)
+                    & (Documento.version == DocumentoVersion.numero))
+              .filter(Documento.solicitud_id == solicitud_id,
+                      Documento.estado != "REEMPLAZADO")
+              .order_by(TipoDocumento.nombre.asc(), Documento.orden.asc(),
+                        Documento.id.asc()).all())
+    cargados = sorted({doc.tipo_documento_id for doc, version, _ in filas
+                       if doc.estado == "RECIBIDO" and store.exists(version.object_key)})
+    archivos = [{"documento_id": doc.id, "tipo_documento_id": doc.tipo_documento_id,
+                 "orden": doc.orden, "version": version.numero, "estado": doc.estado,
+                 "nombre": tipo.nombre, "mime": version.mime}
+                for doc, version, tipo in filas]
     return {"convocatoria_id": sol.convocatoria_id, "carrera_id": sol.carrera_id,
             "tipo_ingresante": sol.tipo_ingresante, "estado": sol.estado,
-            "discapacidad": alumno.discapacidad, "version": sol.version, "cargados": cargados, "observaciones": observaciones}
+            "discapacidad": alumno.discapacidad, "version": sol.version,
+            "cargados": cargados, "archivos": archivos,
+            "observaciones": observaciones}
 
 
 @router.post("/{solicitud_id}/reenviar")
@@ -174,6 +184,7 @@ def reenviar(solicitud_id: int, payload: ReenviarIn, db: Session = Depends(get_d
     pendientes = (db.query(Observacion.id).join(Documento)
                   .filter(Documento.solicitud_id == solicitud_id,
                           Documento.estado != "REEMPLAZADO",
+                          Documento.version_vigente_id.is_not(None),
                           Observacion.resuelta_en.is_(None)).first())
     if pendientes is not None:
         raise HTTPException(409, "Subí una nueva versión de cada documento observado antes de reenviar.")
@@ -199,14 +210,17 @@ def _detalle_alumno(db: Session, sol: Solicitud) -> dict:
     filas = (db.query(Documento, DocumentoVersion, TipoDocumento)
              .join(TipoDocumento, Documento.tipo_documento_id == TipoDocumento.id)
              .outerjoin(DocumentoVersion, Documento.version_vigente_id == DocumentoVersion.id)
-             .filter(Documento.solicitud_id == sol.id)
-             .order_by(TipoDocumento.nombre.asc(), Documento.id.asc()).all())
+             .filter(Documento.solicitud_id == sol.id,
+                     Documento.estado != "REEMPLAZADO")
+             .order_by(TipoDocumento.nombre.asc(), Documento.orden.asc(),
+                       Documento.id.asc()).all())
     documentos = []
     for doc, version, tipo in filas:
         documentos.append({
             "documento_id": doc.id,
             "tipo_documento_id": doc.tipo_documento_id,
             "nombre": tipo.nombre,
+            "orden": doc.orden,
             "estado": doc.estado,
             "version_vigente": version.numero if version else None,
             "object_key": version.object_key if version else None,

@@ -217,16 +217,24 @@ def exportar_legajo(solicitud_id: int, db: Session = Depends(get_db),
 
 @router.get("/solicitudes/{solicitud_id}/documentos")
 def documentos(solicitud_id: int, db: Session = Depends(get_db)):
-    filas = (db.query(Documento, DocumentoVersion)
+    filas = (db.query(Documento, DocumentoVersion, TipoDocumento)
+             .join(TipoDocumento, Documento.tipo_documento_id == TipoDocumento.id)
              .outerjoin(DocumentoVersion,
                         Documento.version_vigente_id == DocumentoVersion.id)
-             .filter(Documento.solicitud_id == solicitud_id).all())
-    return [{"documento_id": doc.id, "version": doc.version,
+             .filter(Documento.solicitud_id == solicitud_id,
+                     Documento.estado != "REEMPLAZADO")
+             .order_by(TipoDocumento.nombre.asc(), Documento.orden.asc(),
+                       Documento.id.asc()).all())
+    return [{"documento_id": doc.id,
+             "tipo_documento_id": doc.tipo_documento_id,
+             "tipo_nombre": tipo.nombre,
+             "orden": doc.orden,
+             "version": doc.version,
              "estado": doc.estado,
              "object_key": version.object_key if version else None,
              "observaciones": [o.motivo for o in db.query(Observacion).filter_by(
                  documento_id=doc.id, resuelta_en=None).all()]}
-            for doc, version in filas]
+            for doc, version, tipo in filas]
 
 @router.post("/solicitudes/{solicitud_id}")
 def auditar(solicitud_id: int, data: AuditoriaIn, db: Session = Depends(get_db),

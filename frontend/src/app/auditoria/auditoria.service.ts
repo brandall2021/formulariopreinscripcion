@@ -11,6 +11,9 @@ export interface SolicitudAuditoria {
 
 export interface DocumentoAuditoria {
   documento_id: number;
+  tipo_documento_id?: number;
+  tipo_nombre?: string;
+  orden?: number;
   version: number;
   estado: string;
   object_key: string | null;
@@ -107,8 +110,8 @@ export class AuditoriaService {
 
 /** En reauditoría solo se revisan los documentos que no quedaron aprobados. */
 export function documentosPendientes(estado: string, documentos: DocumentoAuditoria[]) {
-  if (estado !== 'EN_REAUDITORIA') return documentos;
-  return documentos.filter(doc => doc.estado !== 'APROBADO');
+  return documentos.filter(doc => doc.estado !== 'REEMPLAZADO'
+    && (estado !== 'EN_REAUDITORIA' || doc.estado !== 'APROBADO'));
 }
 
 export function guardarArchivo(archivo: Blob, nombre: string) {

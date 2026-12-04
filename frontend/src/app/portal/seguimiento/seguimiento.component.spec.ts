@@ -58,4 +58,30 @@ describe('SeguimientoComponent', () => {
     const textos = [...fixture.nativeElement.querySelectorAll('button')].map((b: HTMLElement) => b.textContent);
     expect(textos.some((t: string | null) => t?.includes('comprobante'))).toBeFalse();
   });
+
+  it('distingue los archivos de un mismo requisito al descargar', () => {
+    fixture.componentInstance.cargar();
+    http.expectOne(r => r.url.endsWith('/solicitudes/7')).flush({ ...solicitud, estado: 'DOCUMENTACION_APROBADA' });
+    http.expectOne(r => r.url.endsWith('/solicitudes/7/documentos-observados')).flush([]);
+    http.expectOne(r => r.url.endsWith('/solicitudes/7/historial')).flush([]);
+    fixture.detectChanges();
+    http.expectOne(r => r.url.endsWith('/solicitudes/7/detalle-alumno')).flush({
+      solicitud: { ...solicitud, estado: 'DOCUMENTACION_APROBADA' },
+      alumno: { apellido: 'Paz', nombres: 'Ana', dni: '30123456', email: null, celular: null },
+      documentos: [
+        { documento_id: 11, tipo_documento_id: 3, orden: 1, nombre: 'DNI', estado: 'APROBADO',
+          version_vigente: 1, object_key: 'frente.pdf', mime: 'application/pdf' },
+        { documento_id: 12, tipo_documento_id: 3, orden: 2, nombre: 'DNI', estado: 'APROBADO',
+          version_vigente: 1, object_key: 'dorso.pdf', mime: 'application/pdf' },
+      ],
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Archivo 1');
+    expect(fixture.nativeElement.textContent).toContain('Archivo 2');
+    const botones = [...fixture.nativeElement.querySelectorAll('button')].filter(
+      (button: HTMLButtonElement) => button.textContent!.includes('Descargar archivo'));
+    expect(botones.length).toBe(2);
+    (botones[1] as HTMLButtonElement).click();
+    http.expectOne(r => r.url.endsWith('/documentos/12/download-url')).flush({ url: 'https://example.org/doc', expires_in: 60 });
+  });
 });

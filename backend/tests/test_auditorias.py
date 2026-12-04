@@ -55,6 +55,41 @@ def test_aprobacion_total(solicitud_en_auditoria, db: Session):
     assert eventos == ["DOCUMENTACION_APROBADA"]
 
 
+def test_auditoria_revisa_cada_archivo_del_mismo_requisito(solicitud_en_auditoria, db: Session):
+    import jwt
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.auditorias.router import router as auditorias_router
+    from app.infra.config import get_settings
+    from app.infra.db import get_db
+
+    sol, primero, auditor_id = solicitud_en_auditoria
+    segundo = Documento(solicitud_id=sol.id, tipo_documento_id=primero.tipo_documento_id,
+                        orden=2, estado="EN_REVISION", version=1, version_vigente_id=2)
+    db.add(segundo)
+    db.commit()
+    app = FastAPI()
+    app.include_router(auditorias_router)
+    app.dependency_overrides[get_db] = lambda: db
+    client = TestClient(app)
+    token = jwt.encode(
+        {"sub": db.get(Usuario, auditor_id).email, "rol": "auditor", "exp": 9999999999},
+        get_settings().secret_key, algorithm="HS256")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    respuesta = client.get(f"/auditorias/solicitudes/{sol.id}/documentos",
+                           headers=headers)
+    assert respuesta.status_code == 200
+    assert [(row["documento_id"], row["tipo_nombre"], row["orden"])
+            for row in respuesta.json()] == [
+                (primero.id, "DNI", 1), (segundo.id, "DNI", 2)]
+
+    with pytest.raises(ValueError, match="todos los documentos"):
+        registrar_auditoria(db, sol.id, auditor_id, [
+            {"documento_id": primero.id, "version": 1, "resultado": "APROBADO"},
+        ])
+
+
 def test_motivo_none_y_documento_inexistente_no_mutantan(solicitud_en_auditoria,
                                                          db: Session):
     sol, doc, auditor_id = solicitud_en_auditoria
