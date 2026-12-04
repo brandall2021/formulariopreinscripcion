@@ -67,6 +67,11 @@ def test_renderizar_html_escapa_variables_solo_en_texto():
     assert 'rel="noopener noreferrer"' in resultado
 
 
+def test_renderizar_html_rechaza_variable_ausente_en_contexto():
+    with pytest.raises(ValueError, match="alumno_nombre"):
+        renderizar_html("<p>Hola {{alumno_nombre}}</p>", {})
+
+
 def test_renderizar_html_no_sustituye_placeholders_en_atributos():
     with pytest.raises(ValueError, match="enlace"):
         renderizar_html('<a href="https://face.unt.edu.ar/{{slug}}">Portal</a>', {"slug": "x"})

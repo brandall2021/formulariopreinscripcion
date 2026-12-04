@@ -63,7 +63,7 @@ class _SerializarHTML(HTMLParser):
         def sustituir(match: re.Match[str]) -> str:
             clave = match.group(1)
             if clave not in self.contexto:
-                return match.group(0)
+                raise ValueError(f"variable sin valor: {clave}")
             return html.escape(self.contexto[clave]).replace("\n", "<br>")
 
         ultimo = 0
