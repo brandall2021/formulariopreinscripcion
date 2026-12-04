@@ -29,6 +29,10 @@ app = FastAPI(
     docs_url="/docs" if settings.expose_docs else None,
     redoc_url="/redoc" if settings.expose_docs else None,
     openapi_url="/openapi.json" if settings.expose_docs else None,
+    # La telemetría nativa de FastAPI se activa sola si detecta un provider de
+    # OpenTelemetry; en 0.165.1 con opentelemetry-api 1.46 rompía todas las
+    # requests (get_logger() con firma nueva). No usamos OTel: apagado explícito.
+    telemetry={"tracing": False, "metrics": False, "logs": False},
 )
 origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:4200").split(",") if o.strip()]
 app.add_middleware(
