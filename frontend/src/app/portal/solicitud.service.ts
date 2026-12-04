@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiService } from '../core/api.service';
+import { EventoTimeline } from '../shared/timeline/timeline.component';
 
 export interface Solicitud {
   id: number;
@@ -84,6 +85,14 @@ export class SolicitudService {
 
   descargarConstancia(id: number) {
     return this.api.descargar(`/solicitudes/${id}/constancia`);
+  }
+
+  descargarComprobante(id: number) {
+    return this.api.descargar(`/solicitudes/${id}/comprobante`);
+  }
+
+  historial(id: number) {
+    return this.api.get<EventoTimeline[]>(`/solicitudes/${id}/historial`);
   }
 
   downloadUrlDocumento(documentoId: number) {

@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { Solicitud, SolicitudService } from '../solicitud.service';
+import { EventoTimeline, TimelineComponent } from '../../shared/timeline/timeline.component';
 
 interface DetalleAlumno {
   solicitud: { id: number; numero: string | null; estado: string; tipo_ingresante: string; convocatoria: string | null; anio: number | null; carrera: string | null };
@@ -28,7 +29,7 @@ const estados: Record<string, [string, string, string]> = {
 @Component({
   selector: 'app-seguimiento',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, TimelineComponent],
   styles: [`
     :host { display: block; max-width: 800px; margin-inline: auto; }
     .tracking-header { padding: clamp(24px, 5vw, 48px); border-radius: var(--radius);
@@ -40,6 +41,9 @@ const estados: Record<string, [string, string, string]> = {
     .observations li { padding-block: 8px; overflow-wrap: anywhere; }
     .button { text-decoration: none; }
     .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+    .secondary { background: white; color: var(--navy); border: 1px solid var(--navy); }
+    .secondary:hover { background: #eef4fa; }
+    @media (max-width: 640px) { .actions button { width: 100%; } }
     .doc-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
     .doc-item { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
     .doc-meta { min-width: 0; }
@@ -78,7 +82,20 @@ const estados: Record<string, [string, string, string]> = {
               {{ solicitud.estado === 'BORRADOR' ? 'Continuar con la documentación' : 'Corregir documentos' }}
             </a>
           }
+          @if (solicitud.estado !== 'BORRADOR') {
+            <div class="actions">
+              <button type="button" class="secondary" (click)="descargarComprobante()" [disabled]="descargandoComprobante">
+                {{ descargandoComprobante ? 'Generando comprobante…' : 'Descargar comprobante (PDF)' }}
+              </button>
+            </div>
+          }
         </section>
+        @if (historial.length) {
+          <section aria-labelledby="recorrido-titulo" class="card">
+            <h2 id="recorrido-titulo">Recorrido de tu solicitud</h2>
+            <app-timeline [eventos]="historial" />
+          </section>
+        }
         @if (observados.length) {
           <section aria-labelledby="observaciones-titulo">
             <h2 id="observaciones-titulo">Observaciones de documentos</h2>
@@ -144,9 +161,11 @@ export class SeguimientoComponent implements OnInit {
   solicitud: Solicitud | null = null;
   observados: { documento_id: number; motivo: string }[] = [];
   detalle: DetalleAlumno | null = null;
+  historial: EventoTimeline[] = [];
   cargando = false;
   error = '';
   descargandoConstancia = false;
+  descargandoComprobante = false;
   descargandoDocId: number | null = null;
   errorConstancia = '';
 
@@ -178,10 +197,12 @@ export class SeguimientoComponent implements OnInit {
     forkJoin({
       solicitud: this.service.obtener(this.id),
       observados: this.service.observados(this.id),
+      historial: this.service.historial(this.id).pipe(catchError(() => of([]))),
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: ({ solicitud, observados }) => {
+      next: ({ solicitud, observados, historial }) => {
         this.solicitud = solicitud;
         this.observados = observados;
+        this.historial = historial;
         this.cargando = false;
         if (this.puedeVerConstancia) this.cargarDetalle();
       },
@@ -208,6 +229,22 @@ export class SeguimientoComponent implements OnInit {
     this.service.descargarConstancia(this.solicitud.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (blob) => { this.guardarBlob(blob, `constancia-${this.solicitud?.numero || this.solicitud?.id}.pdf`); this.descargandoConstancia = false; },
       error: () => { this.errorConstancia = 'No pudimos descargar la constancia.'; this.descargandoConstancia = false; },
+    });
+  }
+
+  descargarComprobante() {
+    if (!this.solicitud) return;
+    this.descargandoComprobante = true;
+    this.errorConstancia = '';
+    this.service.descargarComprobante(this.solicitud.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (blob) => {
+        this.guardarBlob(blob, `comprobante-${this.solicitud?.numero || this.solicitud?.id}.pdf`);
+        this.descargandoComprobante = false;
+      },
+      error: () => {
+        this.errorConstancia = 'No pudimos descargar el comprobante.';
+        this.descargandoComprobante = false;
+      },
     });
   }
 

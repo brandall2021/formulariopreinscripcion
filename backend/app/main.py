@@ -7,13 +7,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from starlette.responses import JSONResponse
 
-from app import alumnos, auditorias, auth, catalogos, consentimientos, documentos, historial, notificaciones, solicitudes  # noqa: F401
+from app import alumnos, auditorias, auth, catalogos, consentimientos, consulta, documentos, historial, notificaciones, solicitudes  # noqa: F401
 from app.auditorias.router import router as auditorias_router
 from app.alumnos.router import router as alumnos_router, solicitudes_router as alumnos_solicitudes_router
 from app.auth.router import router as auth_router
 from app.auth.users_router import router as users_router
 from app.catalogos.router import router as catalogos_router
 from app.catalogos.seed import seed_catalogos, seed_usuarios
+from app.consulta.router import router as consulta_router
 from app.documentos.router import router as documentos_router
 from app.infra.config import get_settings
 from app.infra.db import SessionLocal
@@ -43,6 +44,7 @@ _RATE_LIMITS = {
     "/auth/verify-otp": (10, 60),
     "/auth/admin/login": (10, 60),
     "/auth/google": (10, 60),
+    "/consulta": (10, 60),
 }
 _rate_hits: dict[str, deque[float]] = defaultdict(deque)
 
@@ -78,6 +80,7 @@ app.include_router(alumnos_solicitudes_router)
 app.include_router(catalogos_router)
 app.include_router(documentos_router)
 app.include_router(solicitudes_router)
+app.include_router(consulta_router)
 app.include_router(auditorias_router)
 app.include_router(consentimientos_router)
 app.include_router(plantillas_router)

@@ -1,6 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { SolicitudService } from '../portal/solicitud.service';
 import { AuthService } from '../core/auth.service';
@@ -8,7 +8,7 @@ import { AuthService } from '../core/auth.service';
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, RouterLink],
   styles: [`
     .intro { background: white; border-bottom: 1px solid var(--line); }
     .intro-inner, .login-content { width: min(100%, 1152px); margin-inline: auto;
@@ -52,6 +52,10 @@ import { AuthService } from '../core/auth.service';
       </form>
     }
     @if (error) { <p class="error">{{ error }}</p> }
+    <p class="muted">
+      ¿Ya te preinscribiste? <a routerLink="/consulta">Consultá el estado sin ingresar</a>
+      con tu número de solicitud y DNI.
+    </p>
     </div>
   `,
 })

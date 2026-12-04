@@ -6,6 +6,8 @@ export const routes: Routes = [
       import('./login/login.component').then(m => m.LoginComponent) },
   { path: 'login/admin', loadComponent: () =>
       import('./login/admin-login.component').then(m => m.AdminLoginComponent) },
+  { path: 'consulta', loadComponent: () =>
+      import('./consulta/consulta.component').then(m => m.ConsultaComponent) },
   { path: 'portal/datos', canActivate: [roleGuard('alumno')], loadComponent: () =>
       import('./portal/datos-personales/datos-personales.component')
         .then(m => m.DatosPersonalesComponent) },

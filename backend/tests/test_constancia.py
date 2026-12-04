@@ -8,6 +8,7 @@ from app.alumnos.models import Alumno
 from app.auth.deps import get_current_claims
 from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
 from app.documentos.models import Documento, DocumentoVersion
+from app.historial.models import HistorialEstado
 from app.infra.config import get_settings
 from app.infra.db import get_db
 from app.solicitudes.models import Solicitud
@@ -106,3 +107,45 @@ def test_detalle_alumno_rechaza_otro_alumno(db: Session):
     client = TestClient(_app(db))
     r = client.get(f"/solicitudes/{sol.id}/detalle-alumno", headers=_alumno_headers("otro@example.com"))
     assert r.status_code == 403
+
+
+def test_comprobante_pdf_desde_recibida(db: Session):
+    sol, _ = _escenario(db, estado="RECIBIDA", email="com@example.com", dni="30123461")
+    client = TestClient(_app(db))
+    r = client.get(f"/solicitudes/{sol.id}/comprobante", headers=_alumno_headers("com@example.com"))
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/pdf")
+    assert r.content.startswith(b"%PDF")
+    assert "comprobante-FACE-2026-99001" in r.headers.get("content-disposition", "")
+
+
+def test_comprobante_rechaza_borrador(db: Session):
+    sol, _ = _escenario(db, estado="BORRADOR", email="bor@example.com", dni="30123462")
+    client = TestClient(_app(db))
+    r = client.get(f"/solicitudes/{sol.id}/comprobante", headers=_alumno_headers("bor@example.com"))
+    assert r.status_code == 409
+
+
+def test_comprobante_rechaza_otro_alumno(db: Session):
+    sol, _ = _escenario(db, estado="RECIBIDA", email="com2@example.com", dni="30123463")
+    client = TestClient(_app(db))
+    r = client.get(f"/solicitudes/{sol.id}/comprobante", headers=_alumno_headers("otro@example.com"))
+    assert r.status_code == 403
+
+
+def test_historial_devuelve_eventos_ordenados(db: Session):
+    sol, _ = _escenario(db, email="his@example.com", dni="30123464")
+    db.add_all([
+        HistorialEstado(solicitud_id=sol.id, estado_anterior=None,
+                        estado_nuevo="RECIBIDA", actor="alumno"),
+        HistorialEstado(solicitud_id=sol.id, estado_anterior="RECIBIDA",
+                        estado_nuevo="EN_VALIDACION", actor="sistema"),
+    ])
+    db.commit()
+    client = TestClient(_app(db))
+    r = client.get(f"/solicitudes/{sol.id}/historial", headers=_alumno_headers("his@example.com"))
+    assert r.status_code == 200
+    eventos = r.json()
+    assert [e["estado_nuevo"] for e in eventos] == ["RECIBIDA", "EN_VALIDACION"]
+    assert eventos[0]["etiqueta"] == "Solicitud recibida"
+    assert eventos[1]["actor"] == "Sistema"

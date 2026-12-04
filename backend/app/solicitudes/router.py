@@ -1,10 +1,6 @@
 from datetime import date, datetime
-import io
 
-import qrcode
 from fastapi import APIRouter, Depends, HTTPException, Response
-from fpdf import FPDF
-from fpdf.enums import XPos, YPos
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -16,12 +12,15 @@ from app.auth.deps import get_current_claims, require_roles
 from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
 from app.documentos.models import Documento, DocumentoVersion
 from app.documentos.router import get_store
+from app.historial.models import HistorialEstado
+from app.historial.service import eventos as eventos_historial
 from app.infra.config import get_settings
 from app.infra.db import get_db
 from app.infra.storage import ObjectStore
 from app.notificaciones.models import Notificacion
 from app.solicitudes import service
 from app.solicitudes.models import Solicitud
+from app.solicitudes.pdf import generar_comprobante_pdf, generar_constancia_pdf
 from app.solicitudes.schemas import ConfirmacionOut, SolicitudOut
 from app.solicitudes.service import registrar_transicion
 from worker.tasks import validar_documentos_solicitud
@@ -243,68 +242,48 @@ def detalle_alumno(solicitud_id: int, db: Session = Depends(get_db), claims: dic
     return _detalle_alumno(db, sol)
 
 
-def _generar_constancia_pdf(detalle: dict, seguimiento_url: str) -> bytes:
-    sol = detalle["solicitud"]
-    alumno = detalle["alumno"]
-    qr_img = qrcode.make(seguimiento_url)
-    qr_buf = io.BytesIO()
-    qr_img.save(qr_buf, format="PNG")
-    qr_buf.seek(0)
+@router.get("/{solicitud_id}/historial")
+def historial(solicitud_id: int, db: Session = Depends(get_db),
+              claims: dict = Depends(get_current_claims)):
+    sol = db.get(Solicitud, solicitud_id)
+    if sol is None:
+        raise HTTPException(404, "Solicitud no encontrada.")
+    _assert_solicitud_access(sol, claims, db)
+    publico = claims.get("rol", "alumno") not in ("admin", "auditor")
+    return eventos_historial(db, solicitud_id, publico=publico)
 
-    pdf = FPDF()
-    pdf.set_auto_page_break(auto=True, margin=15)
-    pdf.add_page()
-    pdf.set_font("Helvetica", "B", 16)
-    pdf.cell(0, 10, "Constancia de Preinscripción", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-    pdf.set_font("Helvetica", "", 11)
-    pdf.cell(0, 8, "Facultad de Ciencias Económicas - UNT", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-    pdf.ln(2)
-    campos = [
-        ("Número de solicitud", sol.get("numero") or "-"),
-        ("Estado", sol.get("estado") or "-"),
-        ("Apellido y nombres", f"{alumno.get('apellido', '')}, {alumno.get('nombres', '')}".strip(", ")),
-        ("DNI", alumno.get("dni") or "-"),
-        ("Email", alumno.get("email") or "-"),
-        ("Carrera", sol.get("carrera") or "-"),
-        ("Convocatoria", f"{sol.get('convocatoria') or '-'} ({sol.get('anio') or '-'})"),
-        ("Tipo de ingresante", sol.get("tipo_ingresante") or "-"),
-        ("Fecha de emisión", datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")),
-    ]
-    label_w = 55
-    value_w = pdf.epw - label_w
-    for label, value in campos:
-        pdf.set_x(pdf.l_margin)
-        pdf.set_font("Helvetica", "B", 10)
-        pdf.cell(label_w, 7, f"{label}:", border=0)
-        pdf.set_font("Helvetica", "", 10)
-        pdf.multi_cell(value_w, 7, str(value), border=0, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
-    pdf.ln(2)
-    pdf.set_font("Helvetica", "B", 11)
-    pdf.cell(0, 8, "Documentos", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-    pdf.set_font("Helvetica", "", 9)
-    for doc in detalle.get("documentos", []):
-        nombre = doc.get("nombre") or "Documento"
-        estado = doc.get("estado") or "-"
-        version = doc.get("version_vigente")
-        vtxt = f"v{version}" if version else "sin versión"
-        pdf.set_x(pdf.l_margin)
-        pdf.multi_cell(pdf.epw, 6, f"- {nombre}: {estado} ({vtxt})", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-
-    pdf.ln(4)
-    y = pdf.get_y()
-    if y > 230:
-        pdf.add_page()
-        y = pdf.get_y()
-    pdf.image(qr_buf, x=pdf.l_margin, y=y, w=35)
-    pdf.set_xy(pdf.l_margin + 40, y + 4)
-    pdf.set_font("Helvetica", "", 9)
-    pdf.multi_cell(pdf.epw - 40, 5, f"QR de seguimiento (requiere ingreso):\n{seguimiento_url}", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-    return bytes(pdf.output())
+@router.get("/{solicitud_id}/comprobante")
+def comprobante(solicitud_id: int, db: Session = Depends(get_db),
+                claims: dict = Depends(require_roles("alumno"))):
+    sol = db.get(Solicitud, solicitud_id)
+    if sol is None:
+        raise HTTPException(404, "Solicitud no encontrada.")
+    _assert_solicitud_access(sol, claims, db)
+    if sol.estado == "BORRADOR":
+        raise HTTPException(409, "Confirmá la preinscripción para descargar el comprobante.")
+    detalle = _detalle_alumno(db, sol)
+    base = get_settings().app_base_url.rstrip("/")
+    presentada = (db.query(HistorialEstado.fecha)
+                  .filter(HistorialEstado.solicitud_id == sol.id,
+                          HistorialEstado.estado_nuevo == "RECIBIDA")
+                  .order_by(HistorialEstado.fecha.asc()).first())
+    fecha_presentacion = presentada[0] if presentada else sol.created_at
+    pdf = generar_comprobante_pdf(detalle, f"{base}/consulta", fecha_presentacion)
+    filename = f"comprobante-{sol.numero or sol.id}.pdf"
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": f'attachment; filename="{filename}"',
+        },
+    )
 
 
 @router.get("/{solicitud_id}/constancia")
-def constancia(solicitud_id: int, db: Session = Depends(get_db), claims: dict = Depends(require_roles("alumno"))):
+def constancia(solicitud_id: int, db: Session = Depends(get_db),
+               claims: dict = Depends(require_roles("alumno"))):
     sol = db.get(Solicitud, solicitud_id)
     if sol is None:
         raise HTTPException(404, "Solicitud no encontrada.")
@@ -314,7 +293,7 @@ def constancia(solicitud_id: int, db: Session = Depends(get_db), claims: dict = 
     detalle = _detalle_alumno(db, sol)
     base = get_settings().app_base_url.rstrip("/")
     seguimiento_url = f"{base}/portal/seguimiento/{sol.id}"
-    pdf = _generar_constancia_pdf(detalle, seguimiento_url)
+    pdf = generar_constancia_pdf(detalle, seguimiento_url)
     filename = f"constancia-{sol.numero or sol.id}.pdf"
     return Response(
         content=pdf,
