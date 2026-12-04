@@ -62,6 +62,19 @@ services:
       - default
       - dokploy-network
 
+  beat:
+    image: face-preinscripciones-worker:${TAG:-latest}
+    build:
+      context: ./backend
+    restart: unless-stopped
+    command: celery -A app.infra.celery_app:celery_app beat --loglevel=info
+    environment:
+      REDIS_URL: redis://:DtezV3H3guXrDgOIzS3y9K6R0KHNpbXgFozYVhzP@metadataia-redis-rghty5:6379/1
+      TZ: America/Argentina/Buenos_Aires
+    networks:
+      - default
+      - dokploy-network
+
   frontend:
     image: face-preinscripciones-frontend:${TAG:-latest}
     build:

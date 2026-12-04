@@ -23,3 +23,9 @@ def enviar_notificacion(self, notificacion_id: int):
         except Exception as exc:
             row = db.get(Notificacion, notificacion_id)
             raise self.retry(exc=exc, countdown=60 * (row.intentos + 1))
+
+@celery_app.task(name="notificaciones.recordar_observaciones")
+def recordar_observaciones():
+    from app.notificaciones.recordatorios import enviar_recordatorios
+    with SessionLocal() as db:
+        return enviar_recordatorios(db, on_enqueue=enviar_notificacion.delay)
