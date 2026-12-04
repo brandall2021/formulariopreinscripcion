@@ -3,7 +3,7 @@ from app.alumnos.models import Alumno
 from app.catalogos.models import Carrera, Convocatoria
 from app.notificaciones.events import publicar_evento
 from app.consentimientos.models import Consentimiento
-from app.notificaciones.models import Notificacion
+from app.notificaciones.models import Notificacion, PlantillaEmail
 from app.notificaciones.service import enviar_notificacion
 from app.solicitudes.models import Solicitud
 from app.solicitudes.service import registrar_transicion
@@ -11,6 +11,11 @@ from app.solicitudes.service import registrar_transicion
 class FakeSender:
     def __init__(self): self.enviados = []
     def send(self, to, subject, body): self.enviados.append((to, subject, body))
+
+class FakeHtmlSender:
+    def __init__(self): self.enviados = []
+    def send(self, to, subject, body, body_html=None):
+        self.enviados.append((to, subject, body, body_html))
 
 class FakeWhatsApp:
     def __init__(self): self.enviados = []
@@ -102,3 +107,73 @@ def test_clave_incluye_solicitud_y_version(db: Session):
     id_c = publicar_evento(db, sol.id, "OBSERVADA", datos)
     assert id_c != id_a
     assert db.query(Notificacion).count() == 3
+
+
+def test_snapshots_preservan_html_y_whatsapp_plano(db: Session):
+    sol = _solicitud_notificable(db, "39123456", "ana-snapshot@example.com", "SNAP")
+    alumno = db.get(Alumno, sol.alumno_id)
+    db.add(Consentimiento(alumno_id=alumno.id, canal="whatsapp", aceptado=True))
+    plantilla = PlantillaEmail(
+        evento="APROBADA", asunto="Aprobada",
+        cuerpo="Hola {{alumno_nombre}}",
+        cuerpo_html="<p>Hola <strong>{{alumno_nombre}}</strong></p>",
+        updated_by="admin@face.unt.edu.ar",
+    )
+    db.add(plantilla)
+    db.commit()
+
+    encolados = []
+    ids = publicar_evento(db, sol.id, "APROBADA", {}, on_enqueue=encolados.append)
+    por_canal = {db.get(Notificacion, i).canal: db.get(Notificacion, i) for i in ids}
+    assert set(por_canal) == {"email", "whatsapp"}
+    assert por_canal["email"].cuerpo_html == "<p>Hola <strong>Ana</strong></p>"
+    assert por_canal["email"].cuerpo == "Hola Ana"
+    assert por_canal["whatsapp"].cuerpo_html is None
+    assert por_canal["whatsapp"].cuerpo == "Hola Ana"
+    assert publicar_evento(db, sol.id, "APROBADA", {}, on_enqueue=encolados.append) == ids
+    assert len(encolados) == 2
+
+    plantilla.cuerpo = "Texto actualizado"
+    plantilla.cuerpo_html = "<p>Texto actualizado</p>"
+    db.commit()
+    db.expire_all()
+    assert db.get(Notificacion, por_canal["email"].id).cuerpo_html == (
+        "<p>Hola <strong>Ana</strong></p>"
+    )
+    assert db.get(Notificacion, por_canal["whatsapp"].id).cuerpo == "Hola Ana"
+
+    # Cambiar solo el formato crea una nueva instantánea email, no otro WhatsApp.
+    plantilla.cuerpo = "Hola {{alumno_nombre}}"
+    plantilla.cuerpo_html = "<p>Hola <em>{{alumno_nombre}}</em></p>"
+    db.commit()
+    nuevos_ids = publicar_evento(db, sol.id, "APROBADA", {})
+    nuevos = {db.get(Notificacion, i).canal: i for i in nuevos_ids}
+    assert nuevos["email"] != por_canal["email"].id
+    assert nuevos["whatsapp"] == por_canal["whatsapp"].id
+    assert db.get(Notificacion, nuevos["email"]).cuerpo_html == "<p>Hola <em>Ana</em></p>"
+
+    sender, whatsapp = FakeHtmlSender(), FakeWhatsApp()
+    for notification_id in ids:
+        enviar_notificacion(notification_id, sender, whatsapp, db)
+    assert sender.enviados == [
+        ("ana-snapshot@example.com", "Aprobada", "Hola Ana",
+         "<p>Hola <strong>Ana</strong></p>")
+    ]
+    assert whatsapp.enviados == [(alumno.celular, "Hola Ana")]
+
+
+def test_email_historico_sin_html_acepta_sender_de_tres_argumentos(db: Session):
+    sol = _solicitud_notificable(db, "40123456", "viejo@example.com", "VIEJO")
+    row = Notificacion(
+        solicitud_id=sol.id, evento="APROBADA", canal="email",
+        destinatario="viejo@example.com", estado="PENDIENTE",
+        asunto="Anterior", cuerpo="Texto anterior", cuerpo_html=None,
+        idempotency_key="email-historico-viejo",
+    )
+    db.add(row)
+    db.commit()
+
+    sender = FakeSender()
+    enviar_notificacion(row.id, sender, FakeWhatsApp(), db)
+    assert sender.enviados == [("viejo@example.com", "Anterior", "Texto anterior")]
+    assert row.estado == "ENVIADA"

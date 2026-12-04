@@ -7,7 +7,10 @@ def enviar_notificacion(notificacion_id: int, sender, whatsapp, db: Session) -> 
         return row
     try:
         if row.canal == "email":
-            sender.send(row.destinatario, row.asunto, row.cuerpo)
+            if row.cuerpo_html is not None:
+                sender.send(row.destinatario, row.asunto, row.cuerpo, row.cuerpo_html)
+            else:
+                sender.send(row.destinatario, row.asunto, row.cuerpo)
         else:
             whatsapp.send(row.destinatario, row.cuerpo)
         row.estado = "ENVIADA"

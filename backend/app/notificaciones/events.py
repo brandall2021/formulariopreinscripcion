@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.alumnos.models import Alumno
 from app.consentimientos.models import Consentimiento
 from app.notificaciones.models import Notificacion
-from app.notificaciones.plantillas import construir_mensaje
+from app.notificaciones.plantillas import construir_mensaje_completo
 from app.solicitudes.models import Solicitud
 
 def publicar_evento(db: Session, solicitud_id: int, evento: str,
@@ -13,15 +13,20 @@ def publicar_evento(db: Session, solicitud_id: int, evento: str,
     alumno = db.get(Alumno, sol.alumno_id) if sol else None
     nombre = alumno.nombres if alumno else "estudiante"
     numero = sol.numero if sol else str(solicitud_id)
-    asunto, cuerpo = construir_mensaje(db, evento, nombre, numero, datos)
+    mensaje = construir_mensaje_completo(db, evento, nombre, numero, datos)
+    asunto, cuerpo = mensaje["asunto"], mensaje["cuerpo"]
     canales = ["email"]
     if alumno and db.query(Consentimiento).filter_by(
             alumno_id=alumno.id, canal="whatsapp", aceptado=True).first():
         canales.append("whatsapp")
     ids = []
     for canal in canales:
-        payload = json.dumps({"evento": evento, "asunto": asunto, "cuerpo": cuerpo},
-                             sort_keys=True)
+        cuerpo_html = mensaje["cuerpo_html"] if canal == "email" else None
+        datos_clave = {"evento": evento, "asunto": asunto, "cuerpo": cuerpo}
+        # Los mensajes planos conservan su clave histórica, también en WhatsApp.
+        if cuerpo_html is not None:
+            datos_clave["cuerpo_html"] = cuerpo_html
+        payload = json.dumps(datos_clave, sort_keys=True)
         # Solicitud y versión distinguen dos auditorías con el mismo motivo:
         # cada transición incrementa `version`, así que una observación nueva
         # no se suprime por una anterior idéntica.
@@ -37,7 +42,8 @@ def publicar_evento(db: Session, solicitud_id: int, evento: str,
                 destinatario = (alumno.celular or alumno.email) if alumno else "desconocido"
             row = Notificacion(solicitud_id=solicitud_id, evento=evento, canal=canal,
                                destinatario=destinatario, estado="PENDIENTE",
-                               asunto=asunto, cuerpo=cuerpo, idempotency_key=key)
+                               asunto=asunto, cuerpo=cuerpo, cuerpo_html=cuerpo_html,
+                               idempotency_key=key)
             db.add(row)
             db.commit()
             if on_enqueue is not None:

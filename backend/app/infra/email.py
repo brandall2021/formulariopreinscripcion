@@ -8,12 +8,15 @@ from app.infra.config import Settings
 LOGO = Path(__file__).with_name("logo-header-dark.png")
 
 
-def render_email(subject: str, body: str, logo_cid: str) -> str:
+def render_email(subject: str, body: str, logo_cid: str,
+                 body_html: str | None = None) -> str:
     paragraphs = "".join(
         '<p style="margin:0 0 16px;line-height:1.6">' +
         escape(block).replace("\n", "<br>") + "</p>"
         for block in body.strip().split("\n\n") if block.strip()
     )
+    if body_html is not None:
+        paragraphs = body_html
     return f"""<!doctype html>
 <html lang="es">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
@@ -43,14 +46,16 @@ class EmailSender:
     def __init__(self, settings: Settings):
         self.settings = settings
 
-    def send(self, to: str, subject: str, body: str) -> None:
+    def send(self, to: str, subject: str, body: str,
+             body_html: str | None = None) -> None:
         msg = EmailMessage()
         msg["From"] = self.settings.smtp_from
         msg["To"] = to
         msg["Subject"] = subject
         msg.set_content(body)
         logo_cid = make_msgid()
-        msg.add_alternative(render_email(subject, body, logo_cid[1:-1]), subtype="html")
+        msg.add_alternative(render_email(subject, body, logo_cid[1:-1], body_html),
+                            subtype="html")
         msg.get_body(preferencelist=("html",)).add_related(
             LOGO.read_bytes(), maintype="image", subtype="png", cid=logo_cid,
             disposition="inline", filename="face-unt.png")
