@@ -86,3 +86,56 @@ def test_migracion_conserva_documentos_reenviados(test_engine):
             SELECT id, orden, estado FROM documentos ORDER BY id
         """)).all()
         assert filas == [(9001, 1, "RECIBIDO"), (9002, 1, "EN_REVISION")]
+
+
+def test_migracion_html_preserva_cuerpo_antiguo(test_engine):
+    Base.metadata.drop_all(test_engine)
+    with test_engine.begin() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+
+    def migrar(revision):
+        subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", revision],
+            cwd=Path(__file__).resolve().parents[1], check=True,
+            env={**os.environ, "DATABASE_URL": get_settings().test_database_url},
+            capture_output=True,
+        )
+
+    migrar("0006")
+    with test_engine.begin() as conn:
+        conn.execute(text("""
+            INSERT INTO alumnos (id, apellido, nombres, dni, email, discapacidad, created_at)
+            VALUES (9001, 'Pérez', 'Ana', '30123456', 'migracion@example.com', false, now())
+        """))
+        conn.execute(text("""
+            INSERT INTO convocatorias (id, nombre, anio, activa)
+            VALUES (9001, 'Migración', 2026, true)
+        """))
+        conn.execute(text("""
+            INSERT INTO carreras (id, nombre, codigo, activa)
+            VALUES (9001, 'Migración', 'MIG', true)
+        """))
+        conn.execute(text("""
+            INSERT INTO solicitudes (id, alumno_id, convocatoria_id, carrera_id,
+                                     tipo_ingresante, dni, estado, version, created_at, updated_at)
+            VALUES (9001, 9001, 9001, 9001, 'nuevo', '30123456', 'PENDIENTE_ALUMNO', 1, now(), now())
+        """))
+        conn.execute(text("""
+            INSERT INTO notificaciones (solicitud_id, evento, canal, destinatario,
+                                        estado, asunto, cuerpo, intentos,
+                                        idempotency_key, created_at)
+            VALUES (9001, 'APROBADA', 'email', 'migracion@example.com',
+                    'PENDIENTE', 'Aprobada', 'Texto histórico', 0,
+                    'historica-html-0007', now())
+        """))
+
+    migrar("head")
+    with test_engine.connect() as conn:
+        asunto, cuerpo, html = conn.execute(text(
+            "SELECT asunto, cuerpo, cuerpo_html FROM plantillas_email WHERE evento='APROBADA'"
+        )).one()
+        assert asunto and cuerpo and html is None
+        cuerpo, html = conn.execute(text(
+            "SELECT cuerpo, cuerpo_html FROM notificaciones WHERE idempotency_key='historica-html-0007'"
+        )).one()
+        assert (cuerpo, html) == ("Texto histórico", None)

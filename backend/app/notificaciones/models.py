@@ -13,6 +13,7 @@ class Notificacion(Base):
     estado: Mapped[str] = mapped_column(String(20), default="PENDIENTE")
     asunto: Mapped[str] = mapped_column(String(200))
     cuerpo: Mapped[str] = mapped_column(Text)
+    cuerpo_html: Mapped[str | None] = mapped_column(Text, nullable=True)
     intentos: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     idempotency_key: Mapped[str] = mapped_column(String(255), unique=True)
@@ -24,6 +25,7 @@ class PlantillaEmail(Base):
     evento: Mapped[str] = mapped_column(String(40), unique=True, index=True)
     asunto: Mapped[str] = mapped_column(String(200))
     cuerpo: Mapped[str] = mapped_column(Text)
+    cuerpo_html: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     updated_by: Mapped[str] = mapped_column(String(255))
