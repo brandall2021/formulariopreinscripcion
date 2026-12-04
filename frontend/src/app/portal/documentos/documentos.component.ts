@@ -3,6 +3,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin, Observable } from 'rxjs';
 import { SolicitudService } from '../solicitud.service';
 import { validateDocument } from './document-validation';
+import { comprimirImagen } from './imagen';
 
 type RequisitoVista = { tipo_documento_id: number; nombre: string };
 
@@ -14,8 +15,11 @@ type RequisitoVista = { tipo_documento_id: number; nombre: string };
       border-top: 4px solid var(--navy); }
     .confirmacion h2, .confirmacion p { margin: 0; }
     .confirmacion button:disabled { opacity: 1; color: #34445c; background: #e2e8f0; }
+    .solo-movil { display: none; }
+    .solo-movil input { margin-top: 6px; }
     @media (max-width: 680px) {
       .confirmacion button { width: 100%; }
+      .solo-movil { display: block; margin-bottom: 8px; }
     }
   `],
   template: `
@@ -24,6 +28,7 @@ type RequisitoVista = { tipo_documento_id: number; nombre: string };
         <p class="muted">Paso 2 de 3 · Documentación</p>
         <h1>{{ corrigiendo ? 'Corregí tus documentos' : 'Subí tus documentos' }}</h1>
         <p>Se aceptan PDF, JPG y PNG de hasta 10 MB. Subí archivos legibles y en buen estado (sin recortes ni borrosidades).</p>
+        <p class="muted">Desde el celular podés sacar la foto en el momento: la comprimimos automáticamente antes de subirla.</p>
         @if (corrigiendo) {
           <p class="muted">En corrección, solo necesitás subir una nueva versión de los documentos observados. Los aprobados no se vuelven a pedir.</p>
         }
@@ -40,10 +45,15 @@ type RequisitoVista = { tipo_documento_id: number; nombre: string };
           @for (motivo of motivos[req.tipo_documento_id] ?? []; track $index) {
             <p class="error">Observación: {{ motivo }}</p>
           }
+          <label class="solo-movil" [for]="'doc-cam-' + req.tipo_documento_id">Tomar foto
+            <input [id]="'doc-cam-' + req.tipo_documento_id" type="file" accept="image/*" capture="environment"
+                   [disabled]="ocupado(req.tipo_documento_id)"
+                   (change)="subir(req.tipo_documento_id, $event)">
+          </label>
           <label [for]="'doc-' + req.tipo_documento_id">{{ corrigiendo ? 'Subir nueva versión' : 'Seleccionar archivo' }}
             <input [id]="'doc-' + req.tipo_documento_id" type="file" accept=".pdf,.jpg,.jpeg,.png"
                    [attr.aria-describedby]="'doc-ayuda-' + req.tipo_documento_id"
-                   [disabled]="confirmando || confirmado || estados[req.tipo_documento_id] === 'Subiendo…'"
+                   [disabled]="ocupado(req.tipo_documento_id)"
                    (change)="subir(req.tipo_documento_id, $event)">
             <small [id]="'doc-ayuda-' + req.tipo_documento_id" class="muted">
               {{ corrigiendo ? 'Subí una nueva versión que corrija la observación indicada.' : 'Elegí un archivo legible. Podrás reemplazarlo antes de confirmar.' }}
@@ -150,17 +160,31 @@ export class DocumentosComponent {
     this.cargandoRequisitos = false;
     this.errores[0] = 'No se pudo recuperar la documentación de tu solicitud.';
   }
+  ocupado(tipoDocumentoId: number) {
+    const estado = this.estados[tipoDocumentoId];
+    return this.confirmando || this.confirmado || estado === 'Subiendo…' || estado === 'Optimizando…';
+  }
+
   get documentosCargados() {
     return this.requisitos.filter(req => this.estados[req.tipo_documento_id] === 'Cargado').length;
   }
 
-  subir(tipoDocumentoId: number, event: Event) {
-    const archivo = (event.target as HTMLInputElement).files?.[0];
-    if (!archivo) return;
+  async subir(tipoDocumentoId: number, event: Event) {
+    const entrada = event.target as HTMLInputElement;
+    const original = entrada.files?.[0];
+    if (!original) return;
     this.errores[tipoDocumentoId] = '';
+    this.estados[tipoDocumentoId] = 'Optimizando…';
+    let archivo: File = original;
+    try {
+      archivo = await comprimirImagen(original);
+    } finally {
+      if (this.estados[tipoDocumentoId] === 'Optimizando…') this.estados[tipoDocumentoId] = '';
+    }
     const validation = validateDocument(archivo);
     if (!validation.valid) {
       this.errores[tipoDocumentoId] = validation.error;
+      entrada.value = '';
       return;
     }
     this.estados[tipoDocumentoId] = 'Subiendo…';
@@ -176,7 +200,7 @@ export class DocumentosComponent {
           : typeof error?.detail === 'string'
             ? error.detail
             : 'No se pudo subir el archivo. Intentá nuevamente.';
-        (event.target as HTMLInputElement).value = '';
+        entrada.value = '';
       },
     });
   }
