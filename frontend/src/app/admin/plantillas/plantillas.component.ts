@@ -1,10 +1,12 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, QueryList, ViewChildren, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
-  AdminPlantillasService, PlantillaEmail, VariablePlantilla,
+  AdminPlantillasService, ContenidoPlantilla, PlantillaEmail, VariablePlantilla,
 } from './admin-plantillas.service';
+import { EditorCorreoComponent } from './editor-correo.component';
+import { textoAHtml } from './texto-a-html';
 
 const ETIQUETAS: Record<string, string> = {
   OBSERVADA: 'Documentación observada',
@@ -12,18 +14,10 @@ const ETIQUETAS: Record<string, string> = {
   RECHAZADA: 'Solicitud rechazada',
 };
 
-const EJEMPLO: Record<string, string> = {
-  alumno_nombre: 'Ana Pérez',
-  solicitud_numero: 'FACE-2026-00001',
-  url_portal: 'https://inscripciones.face.unt.edu.ar',
-  observaciones_lista: '1. DNI frente y dorso: la imagen no es legible',
-  rechazos_lista: '- DNI frente y dorso: el documento no corresponde al alumno',
-};
-
 @Component({
   selector: 'app-admin-plantillas',
   standalone: true,
-  imports: [ReactiveFormsModule, DatePipe],
+  imports: [ReactiveFormsModule, DatePipe, EditorCorreoComponent],
   styles: [`
     .plantilla { display: grid; gap: 14px; }
     .plantilla-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -35,9 +29,9 @@ const EJEMPLO: Record<string, string> = {
       font-size: .82rem; font-weight: 650; cursor: pointer;
     }
     .variable:hover { border-color: var(--navy); }
-    textarea { min-height: 190px; font-family: inherit; line-height: 1.5; }
-    .vista-previa { background: #f7f8fa; border: 1px dashed var(--line); border-radius: 8px; padding: 12px; white-space: pre-wrap; }
-    .vista-previa strong { display: block; margin-bottom: 6px; }
+    .vista-previa { background: #f7f8fa; border: 1px dashed var(--line); border-radius: 8px; padding: 12px; }
+    .vista-previa .asunto { display: block; margin-bottom: 6px; }
+    .vista-previa .texto { white-space: pre-wrap; }
     .aviso-error { color: #8a0f19; font-weight: 650; }
     .aviso-ok { color: #14532d; font-weight: 650; }
     .meta { font-size: .8rem; }
@@ -66,22 +60,25 @@ const EJEMPLO: Record<string, string> = {
               <input formControlName="asunto" type="text" maxlength="200"
                      (focus)="campoActivo[p.evento] = 'asunto'">
             </label>
-            <label>
-              Cuerpo
-              <textarea formControlName="cuerpo" maxlength="5000"
-                        (focus)="campoActivo[p.evento] = 'cuerpo'"></textarea>
-            </label>
+            <span>Cuerpo</span>
+            <app-editor-correo #editor [html]="htmlInicial(p)"
+                               (focusin)="campoActivo[p.evento] = 'cuerpo'"
+                               (htmlChange)="actualizarHtml(p.evento, $event)" />
+            @if (!htmlValido(p.evento)) {
+              <p class="aviso-error">El cuerpo debe tener texto y no superar los 5000 caracteres de HTML.</p>
+            }
 
             <div class="variables" aria-label="Variables disponibles">
               <span class="muted">Insertar:</span>
               @for (v of variables(); track v.nombre) {
                 <button type="button" class="variable" [title]="v.descripcion"
-                        (click)="insertar(p.evento, v.nombre)">{{ '{{' + v.nombre + '}}' }}</button>
+                        (mousedown)="$event.preventDefault()"
+                        (click)="insertar(p.evento, v.nombre, editor)">{{ '{{' + v.nombre + '}}' }}</button>
               }
             </div>
 
             <div class="acciones">
-              <button type="submit" [disabled]="form(p.evento).invalid || guardando() === p.evento">
+              <button type="submit" [disabled]="form(p.evento).invalid || !htmlValido(p.evento) || guardando() === p.evento">
                 {{ guardando() === p.evento ? 'Guardando…' : 'Guardar plantilla' }}
               </button>
               <button type="button" class="button button-ghost button-small"
@@ -94,10 +91,17 @@ const EJEMPLO: Record<string, string> = {
           @if (mensajes()[p.evento]) { <p class="aviso-ok" role="status">{{ mensajes()[p.evento] }}</p> }
           @if (errores()[p.evento]) { <p class="aviso-error" role="alert">{{ errores()[p.evento] }}</p> }
 
-          @if (vista()[p.evento]) {
+          @if (vista()[p.evento] || previsualizando() === p.evento) {
             <div class="vista-previa" [attr.aria-label]="'Vista previa de ' + etiqueta(p.evento)">
-              <strong>{{ vistaPrevia(p.evento).asunto }}</strong>
-              {{ vistaPrevia(p.evento).cuerpo }}
+              @if (previsualizando() === p.evento) { <p role="status">Cargando vista previa…</p> }
+              @if (vista()[p.evento] && previas()[p.evento]; as previa) {
+                <strong class="asunto">{{ previa.asunto }}</strong>
+                @if (previa.cuerpo_html !== null) {
+                  <div class="contenido-html" [innerHTML]="previa.cuerpo_html"></div>
+                } @else {
+                  <div class="texto">{{ previa.cuerpo }}</div>
+                }
+              }
             </div>
           }
         </article>
@@ -108,6 +112,7 @@ const EJEMPLO: Record<string, string> = {
 export class AdminPlantillasComponent implements OnInit {
   private service = inject(AdminPlantillasService);
   private destroyRef = inject(DestroyRef);
+  @ViewChildren(EditorCorreoComponent) private editores!: QueryList<EditorCorreoComponent>;
 
   protected readonly plantillas = signal<PlantillaEmail[]>([]);
   protected readonly variables = signal<VariablePlantilla[]>([]);
@@ -117,9 +122,12 @@ export class AdminPlantillasComponent implements OnInit {
   protected readonly mensajes = signal<Record<string, string>>({});
   protected readonly errores = signal<Record<string, string>>({});
   protected readonly vista = signal<Record<string, boolean>>({});
+  protected readonly previas = signal<Record<string, ContenidoPlantilla>>({});
+  protected readonly previsualizando = signal<string | null>(null);
   protected campoActivo: Record<string, 'asunto' | 'cuerpo'> = {};
 
   private readonly formularios: Record<string, FormGroup> = {};
+  private readonly htmlEditado: Record<string, string> = {};
 
   ngOnInit() {
     this.service.listar().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -151,28 +159,66 @@ export class AdminPlantillasComponent implements OnInit {
     return this.formularios[evento];
   }
 
-  insertar(evento: string, variable: string) {
+  htmlInicial(p: PlantillaEmail): string {
+    return p.cuerpo_html ?? textoAHtml(p.cuerpo);
+  }
+
+  actualizarHtml(evento: string, html: string): void {
+    this.htmlEditado[evento] = html;
+  }
+
+  htmlValido(evento: string): boolean {
+    const plantilla = this.plantillas().find(p => p.evento === evento);
+    if (!plantilla) return false;
+    const html = this.htmlEditado[evento] ?? this.htmlInicial(plantilla);
+    return html.length <= 5000 && !!html.replace(/<[^>]*>/g, '').trim();
+  }
+
+  insertar(evento: string, variable: string, editor?: EditorCorreoComponent) {
     const campo = this.campoActivo[evento] ?? 'cuerpo';
-    const control = this.form(evento).get(campo) as FormControl<string>;
-    control.setValue(`${control.value} {{${variable}}}`.replace(/^\s+/, ''));
-    control.markAsDirty();
+    if (campo === 'asunto') {
+      const control = this.form(evento).get('asunto') as FormControl<string>;
+      control.setValue(`${control.value} {{${variable}}}`.replace(/^\s+/, ''));
+      control.markAsDirty();
+    } else {
+      const posicion = this.plantillas().findIndex(p => p.evento === evento);
+      (editor ?? this.editores.get(posicion))?.insertarVariable(`{{${variable}}}`);
+    }
+  }
+
+  private contenido(p: PlantillaEmail): ContenidoPlantilla {
+    const valores = this.form(p.evento).getRawValue() as { asunto: string; cuerpo: string };
+    return { ...valores, cuerpo_html: this.htmlEditado[p.evento] ?? this.htmlInicial(p) };
   }
 
   alternarVista(evento: string) {
-    this.vista.update(v => ({ ...v, [evento]: !v[evento] }));
-  }
-
-  vistaPrevia(evento: string): { asunto: string; cuerpo: string } {
-    const valores = this.form(evento).getRawValue() as { asunto: string; cuerpo: string };
-    const reemplazar = (texto: string) => texto.replace(
-      /{{\s*([a-z_]+)\s*}}/g, (original, nombre: string) => EJEMPLO[nombre] ?? original);
-    return { asunto: reemplazar(valores.asunto), cuerpo: reemplazar(valores.cuerpo) };
+    if (this.vista()[evento]) {
+      this.vista.update(v => ({ ...v, [evento]: false }));
+      return;
+    }
+    const p = this.plantillas().find(item => item.evento === evento);
+    if (!p || this.form(evento).invalid || !this.htmlValido(evento) || this.previsualizando()) return;
+    this.limpiar(evento);
+    this.previsualizando.set(evento);
+    this.service.preview(evento, this.contenido(p)).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: previa => {
+        this.previas.update(v => ({ ...v, [evento]: previa }));
+        this.vista.update(v => ({ ...v, [evento]: true }));
+        this.previsualizando.set(null);
+      },
+      error: err => {
+        this.previsualizando.set(null);
+        this.errores.update(e => ({ ...e, [evento]: err?.status === 422
+          ? 'Revisá el asunto y el cuerpo: hay variables desconocidas o texto vacío.'
+          : 'No pudimos mostrar la vista previa.' }));
+      },
+    });
   }
 
   guardar(p: PlantillaEmail) {
     const form = this.form(p.evento);
-    if (form.invalid || this.guardando()) return;
-    const valores = form.getRawValue() as { asunto: string; cuerpo: string };
+    if (form.invalid || !this.htmlValido(p.evento) || this.guardando()) return;
+    const valores = this.contenido(p);
     this.guardando.set(p.evento);
     this.limpiar(p.evento);
     this.service.guardar(p.evento, valores).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({

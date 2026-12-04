@@ -5,6 +5,7 @@ export interface PlantillaEmail {
   evento: string;
   asunto: string;
   cuerpo: string;
+  cuerpo_html: string | null;
   updated_at: string | null;
   updated_by: string;
 }
@@ -19,6 +20,12 @@ export interface PlantillasRespuesta {
   variables: VariablePlantilla[];
 }
 
+export interface ContenidoPlantilla {
+  asunto: string;
+  cuerpo: string;
+  cuerpo_html: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AdminPlantillasService {
   private api = inject(ApiService);
@@ -27,7 +34,11 @@ export class AdminPlantillasService {
     return this.api.get<PlantillasRespuesta>('/admin/plantillas');
   }
 
-  guardar(evento: string, cambios: { asunto: string; cuerpo: string }) {
+  guardar(evento: string, cambios: ContenidoPlantilla) {
     return this.api.put<PlantillaEmail>(`/admin/plantillas/${evento}`, cambios);
+  }
+
+  preview(evento: string, contenido: ContenidoPlantilla) {
+    return this.api.post<ContenidoPlantilla>(`/admin/plantillas/${evento}/preview`, contenido);
   }
 }
