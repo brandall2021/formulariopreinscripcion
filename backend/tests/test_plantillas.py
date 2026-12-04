@@ -13,7 +13,10 @@ from app.main import app
 from app.notificaciones import templates
 from app.notificaciones.events import publicar_evento
 from app.notificaciones.models import PlantillaEmail
-from app.notificaciones.plantillas import construir_mensaje, placeholders_desconocidos
+from app.notificaciones.plantillas import (
+    construir_mensaje, construir_mensaje_completo, placeholders_desconocidos,
+    renderizar_mensaje,
+)
 from app.solicitudes.models import Solicitud
 
 
@@ -126,6 +129,7 @@ async def test_listado_y_edicion_de_plantillas_exige_admin(client, db):
     data = listado.json()
     assert [p["evento"] for p in data["plantillas"]] == ["OBSERVADA", "APROBADA", "RECHAZADA"]
     assert "{{alumno_nombre}}" in data["plantillas"][0]["cuerpo"]
+    assert data["plantillas"][0]["cuerpo_html"] is None
     assert {v["nombre"] for v in data["variables"]} >= {"alumno_nombre", "url_portal"}
 
     guardado = await client.put(
@@ -135,8 +139,10 @@ async def test_listado_y_edicion_de_plantillas_exige_admin(client, db):
     )
     assert guardado.status_code == 200
     assert guardado.json()["asunto"] == "Nuevo asunto"
+    assert guardado.json()["cuerpo_html"] is None
     assert guardado.json()["updated_by"] == "admin@face.unt.edu.ar"
     assert db.query(PlantillaEmail).filter_by(evento="APROBADA").one().asunto == "Nuevo asunto"
+    assert db.query(PlantillaEmail).filter_by(evento="APROBADA").one().cuerpo_html is None
 
 
 @pytest.mark.asyncio
@@ -161,3 +167,113 @@ async def test_edicion_de_plantilla_valida_contenido(client, db):
         headers=_headers(),
     )
     assert desconocido.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_html_guardado_deriva_texto_y_preview_usa_mismo_render_que_envio(client, db):
+    respuesta = await client.put(
+        "/admin/plantillas/APROBADA", headers=_headers(),
+        json={"asunto": "  Hola {{alumno_nombre}}  ", "cuerpo": "ignorar este texto",
+              "cuerpo_html": "<p>Hola <strong>{{alumno_nombre}}</strong></p>"},
+    )
+    assert respuesta.status_code == 200
+    guardada = respuesta.json()
+    assert guardada["asunto"] == "Hola {{alumno_nombre}}"
+    assert guardada["cuerpo"] == "Hola {{alumno_nombre}}"
+    assert "<strong>{{alumno_nombre}}</strong>" in guardada["cuerpo_html"]
+    assert db.query(PlantillaEmail).filter_by(evento="APROBADA").one().cuerpo == guardada["cuerpo"]
+
+    previa = await client.post(
+        "/admin/plantillas/APROBADA/preview", headers=_headers(), json=guardada,
+    )
+    assert previa.status_code == 200
+    assert previa.json() == {
+        "asunto": "Hola Ana Pérez",
+        "cuerpo": "Hola Ana Pérez",
+        "cuerpo_html": "<p>Hola <strong>Ana Pérez</strong></p>",
+    }
+    assert previa.json() == construir_mensaje_completo(
+        db, "APROBADA", "Ana Pérez", "FACE-2026-00001",
+        {"observaciones": [], "rechazados": []},
+    )
+    assert construir_mensaje(db, "APROBADA", "Ana Pérez", "FACE-2026-00001",
+                             {}) == ("Hola Ana Pérez", "Hola Ana Pérez")
+
+
+@pytest.mark.asyncio
+async def test_preview_es_admin_y_no_guarda_cambios(client, db):
+    entrada = {"asunto": "Vista {{alumno_nombre}}", "cuerpo": "Texto",
+               "cuerpo_html": "<p>Nuevo <em>{{alumno_nombre}}</em></p>"}
+    assert (await client.post("/admin/plantillas/APROBADA/preview",
+                              json=entrada)).status_code == 401
+    assert (await client.post("/admin/plantillas/APROBADA/preview", json=entrada,
+                              headers=_headers("auditor@face.unt.edu.ar", "auditor")
+                              )).status_code == 403
+    assert (await client.post("/admin/plantillas/OTRO/preview", json=entrada,
+                              headers=_headers())).status_code == 404
+    previa = await client.post("/admin/plantillas/APROBADA/preview",
+                               json=entrada, headers=_headers())
+    assert previa.status_code == 200
+    assert previa.json()["cuerpo"] == "Nuevo Ana Pérez"
+    assert db.query(PlantillaEmail).count() == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entrada", [
+    {"asunto": "Asunto", "cuerpo": "Texto",
+     "cuerpo_html": '<p><a href="javascript:alert(1)">Click</a></p>'},
+    {"asunto": "Asunto", "cuerpo": "Texto",
+     "cuerpo_html": "<p>{{variable_inexistente}}</p>"},
+    {"asunto": "Asunto", "cuerpo": "Texto", "cuerpo_html": ""},
+    {"asunto": "Asunto", "cuerpo": "Texto", "cuerpo_html": "<p><br></p>"},
+    {"asunto": "Asunto", "cuerpo": "Texto", "cuerpo_html": "<p>" + "X" * 5000 + "</p>"},
+    {"asunto": "Asunto", "cuerpo": "Texto", "cuerpo_html": "<p>" + "X" * 4994 + "</p>"},
+    {"asunto": "Asunto", "cuerpo": ""},
+    {"asunto": "A" * 201, "cuerpo": "Texto"},
+    {"asunto": "Asunto", "cuerpo": "X" * 5001},
+    {"asunto": "Asunto {{variable_inexistente}}", "cuerpo": "Texto"},
+])
+async def test_put_y_preview_rechazan_entrada_invalida(client, db, entrada):
+    for metodo, ruta in (("put", "/admin/plantillas/APROBADA"),
+                         ("post", "/admin/plantillas/APROBADA/preview")):
+        respuesta = await getattr(client, metodo)(ruta, json=entrada, headers=_headers())
+        assert respuesta.status_code == 422, (metodo, respuesta.text)
+    assert db.query(PlantillaEmail).count() == 0
+
+
+@pytest.mark.asyncio
+async def test_html_sanea_marcado_y_escapa_valores_sin_interpretarlos(client, db):
+    entrada = {"asunto": "Hola", "cuerpo": "ignorar",
+               "cuerpo_html": '<p onclick="alert(1)">{{alumno_nombre}}'
+                              '<script>alert(1)</script><img src=x></p>'}
+    previa = await client.post("/admin/plantillas/APROBADA/preview",
+                               json=entrada, headers=_headers())
+    assert previa.status_code == 200
+    assert previa.json()["cuerpo_html"] == "<p>Ana Pérez</p>"
+    assert previa.json()["cuerpo"] == "Ana Pérez"
+    assert db.query(PlantillaEmail).count() == 0
+    assert renderizar_mensaje(
+        {"asunto": "Hola", "cuerpo": "{{alumno_nombre}}",
+         "cuerpo_html": "<p>{{alumno_nombre}}</p>"},
+        {"alumno_nombre": "<img src=x>"},
+    ) == {"asunto": "Hola", "cuerpo": "<img src=x>",
+          "cuerpo_html": "<p>&lt;img src=x&gt;</p>"}
+
+
+@pytest.mark.asyncio
+async def test_put_legacy_borra_html_anterior_y_preview_sigue_sin_html(client, db):
+    db.add(PlantillaEmail(evento="APROBADA", asunto="Viejo", cuerpo="Anterior",
+                         cuerpo_html="<p>Anterior</p>", updated_by="admin"))
+    db.commit()
+    entrada = {"asunto": "Nuevo", "cuerpo": "  Hola {{alumno_nombre}}  "}
+    guardada = await client.put("/admin/plantillas/APROBADA",
+                                json=entrada, headers=_headers())
+    assert guardada.status_code == 200
+    assert guardada.json()["cuerpo_html"] is None
+    assert guardada.json()["cuerpo"] == "Hola {{alumno_nombre}}"
+    assert db.query(PlantillaEmail).filter_by(evento="APROBADA").one().cuerpo_html is None
+    previa = await client.post("/admin/plantillas/APROBADA/preview",
+                               json=entrada, headers=_headers())
+    assert previa.status_code == 200
+    assert previa.json()["cuerpo_html"] is None
+    assert previa.json()["cuerpo"] == "Hola Ana Pérez"
