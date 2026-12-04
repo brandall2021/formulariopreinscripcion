@@ -128,6 +128,7 @@ export class AdminPlantillasComponent implements OnInit {
 
   private readonly formularios: Record<string, FormGroup> = {};
   private readonly htmlEditado: Record<string, string> = {};
+  private readonly revision: Record<string, number> = {};
 
   ngOnInit() {
     this.service.listar().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -142,6 +143,9 @@ export class AdminPlantillasComponent implements OnInit {
               nonNullable: true, validators: [Validators.required, Validators.maxLength(5000)],
             }),
           });
+          this.formularios[p.evento].get('asunto')!.valueChanges
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe(() => this.invalidarVista(p.evento));
         }
         this.plantillas.set(plantillas);
         this.cargando.set(false);
@@ -165,6 +169,17 @@ export class AdminPlantillasComponent implements OnInit {
 
   actualizarHtml(evento: string, html: string): void {
     this.htmlEditado[evento] = html;
+    this.invalidarVista(evento);
+  }
+
+  private invalidarVista(evento: string): void {
+    this.revision[evento] = (this.revision[evento] ?? 0) + 1;
+    this.vista.update(v => ({ ...v, [evento]: false }));
+    this.previas.update(v => {
+      const { [evento]: _, ...resto } = v;
+      return resto;
+    });
+    if (this.previsualizando() === evento) this.previsualizando.set(null);
   }
 
   htmlValido(evento: string): boolean {
@@ -200,13 +215,16 @@ export class AdminPlantillasComponent implements OnInit {
     if (!p || this.form(evento).invalid || !this.htmlValido(evento) || this.previsualizando()) return;
     this.limpiar(evento);
     this.previsualizando.set(evento);
+    const revision = this.revision[evento] ?? 0;
     this.service.preview(evento, this.contenido(p)).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: previa => {
+        if ((this.revision[evento] ?? 0) !== revision) return;
         this.previas.update(v => ({ ...v, [evento]: previa }));
         this.vista.update(v => ({ ...v, [evento]: true }));
         this.previsualizando.set(null);
       },
       error: err => {
+        if ((this.revision[evento] ?? 0) !== revision) return;
         this.previsualizando.set(null);
         this.errores.update(e => ({ ...e, [evento]: err?.status === 422
           ? 'Revisá el asunto y el cuerpo: hay variables desconocidas o texto vacío.'

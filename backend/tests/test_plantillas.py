@@ -248,6 +248,76 @@ async def test_put_y_preview_rechazan_entrada_invalida(client, db, entrada):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("html", [
+    "<p>{{alumno_<strong>nombre</strong>}}</p>",
+    "<p>{{alumno_<em>nombre</em>}}</p>",
+    "<p>{{alumno_<br>nombre}}</p>",
+    '<p>{{alumno_<a href="https://face.unt.edu.ar">nombre</a>}}</p>',
+    "<p>{{alumno_nombre</p>",
+    "<p>Hola }} alumno</p>",
+])
+async def test_put_y_preview_rechazan_variables_html_partidas_o_incompletas(client, db, html):
+    entrada = {"asunto": "Aviso", "cuerpo": "ignorar", "cuerpo_html": html}
+    for metodo, ruta in (("put", "/admin/plantillas/APROBADA"),
+                         ("post", "/admin/plantillas/APROBADA/preview")):
+        respuesta = await getattr(client, metodo)(ruta, json=entrada, headers=_headers())
+        assert respuesta.status_code == 422, (metodo, html, respuesta.text)
+    assert db.query(PlantillaEmail).count() == 0
+
+
+@pytest.mark.asyncio
+async def test_html_con_formato_legitimo_y_variable_entera_genera_snapshot_y_mime(
+    client, db, escenario, monkeypatch,
+):
+    _, sol = escenario
+    entrada = {"asunto": "Aviso", "cuerpo": "ignorar",
+               "cuerpo_html": "<p>Hola <em>{{alumno_nombre}}</em><br>Hasta luego</p>"}
+    assert (await client.put("/admin/plantillas/APROBADA", json=entrada,
+                             headers=_headers())).status_code == 200
+    ids = publicar_evento(db, sol.id, "APROBADA", {})
+    notificacion = db.get(Notificacion, ids[0])
+    assert notificacion.cuerpo == "Hola Ana\nHasta luego"
+    assert notificacion.cuerpo_html == "<p>Hola <em>Ana</em><br>Hasta luego</p>"
+    assert "{{" not in notificacion.cuerpo_html
+
+    mensajes = []
+
+    class SMTP:
+        def __init__(self, host, port, timeout):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def send_message(self, message):
+            mensajes.append(message)
+
+    monkeypatch.setattr(email_module.smtplib, "SMTP", SMTP)
+    enviar_notificacion(notificacion.id,
+                        email_module.EmailSender(Settings(smtp_ssl=False, smtp_tls=False)),
+                        None, db)
+    assert len(mensajes) == 1
+    assert "<p>Hola <em>Ana</em><br>Hasta luego</p>" in (
+        mensajes[0].get_body(preferencelist=("html",)).get_content())
+    assert "{{" not in mensajes[0].get_body(preferencelist=("html",)).get_content()
+
+
+def test_evento_no_guarda_snapshot_de_plantilla_html_antigua_con_variable_partida(db, escenario):
+    _, sol = escenario
+    db.add(PlantillaEmail(evento="APROBADA", asunto="Aviso",
+                          cuerpo="Hola {{alumno_nombre}}",
+                          cuerpo_html="<p>Hola {{alumno_<strong>nombre</strong>}}</p>",
+                          updated_by="admin"))
+    db.commit()
+    with pytest.raises(ValueError, match="variable"):
+        publicar_evento(db, sol.id, "APROBADA", {})
+    assert db.query(Notificacion).count() == 0
+
+
+@pytest.mark.asyncio
 async def test_html_sanea_marcado_y_escapa_valores_sin_interpretarlos(client, db):
     entrada = {"asunto": "Hola", "cuerpo": "ignorar",
                "cuerpo_html": '<p onclick="alert(1)">{{alumno_nombre}}'

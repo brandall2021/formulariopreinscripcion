@@ -134,6 +134,53 @@ describe('AdminPlantillasComponent', () => {
     expect(card.querySelector('.vista-previa .contenido-html')).toBeNull();
   });
 
+  it('oculta la vista previa al editar el asunto y no muestra una respuesta anterior', () => {
+    cargar();
+    const card: HTMLElement = fixture.nativeElement.querySelector('article');
+    const boton = card.querySelector('.acciones button[type="button"]') as HTMLButtonElement;
+    boton.click();
+    const previaAnterior = http.expectOne(r => r.url.endsWith('/OBSERVADA/preview'));
+    const asunto = card.querySelector('input[formControlName="asunto"]') as HTMLInputElement;
+    asunto.value = 'Asunto actualizado';
+    asunto.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(card.querySelector('.vista-previa')).toBeNull();
+    previaAnterior.flush({ asunto: 'Asunto viejo', cuerpo: 'Viejo', cuerpo_html: '<p>Viejo</p>' });
+    fixture.detectChanges();
+    expect(card.querySelector('.vista-previa')).toBeNull();
+    boton.click();
+    const nueva = http.expectOne(r => r.url.endsWith('/OBSERVADA/preview'));
+    expect(nueva.request.body.asunto).toBe('Asunto actualizado');
+    nueva.flush({ asunto: 'Asunto actualizado', cuerpo: 'Nuevo', cuerpo_html: '<p>Nuevo</p>' });
+    fixture.detectChanges();
+    expect(card.querySelector('.vista-previa')?.textContent).toContain('Nuevo');
+    expect(card.querySelector('.vista-previa')?.textContent).not.toContain('Viejo');
+  });
+
+  it('al editar HTML descarta una preview en vuelo aunque llegue después de la nueva', () => {
+    cargar();
+    const card: HTMLElement = fixture.nativeElement.querySelector('article');
+    const boton = card.querySelector('.acciones button[type="button"]') as HTMLButtonElement;
+    boton.click();
+    const anterior = http.expectOne(r => r.url.endsWith('/OBSERVADA/preview'));
+    const editor = card.querySelector('[contenteditable="true"]') as HTMLElement;
+    editor.focus();
+    (card.querySelector('button.variable') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(card.querySelector('.vista-previa')).toBeNull();
+    boton.click();
+    const nueva = http.expectOne(r => r.url.endsWith('/OBSERVADA/preview'));
+    expect(nueva.request.body.cuerpo_html).toContain('{{alumno_nombre}}');
+    nueva.flush({ asunto: 'Nuevo', cuerpo: 'Nuevo', cuerpo_html: '<p>Nuevo</p>' });
+    anterior.flush({ asunto: 'Viejo', cuerpo: 'Viejo', cuerpo_html: '<p>Viejo</p>' });
+    fixture.detectChanges();
+    expect(card.querySelector('.vista-previa')?.textContent).toContain('Nuevo');
+    expect(card.querySelector('.vista-previa')?.textContent).not.toContain('Viejo');
+    (card.querySelector('button.variable') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(card.querySelector('.vista-previa')).toBeNull();
+  });
+
   it('conserva la instancia del editor al actualizar el registro y separa los eventos', () => {
     cargar();
     const cards: NodeListOf<HTMLElement> = fixture.nativeElement.querySelectorAll('article');

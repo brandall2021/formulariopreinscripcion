@@ -74,6 +74,13 @@ class _SerializarHTML(HTMLParser):
         self.partes.append(html.escape(data[ultimo:]))
 
 
+class _ValidarVariablesHTML(HTMLParser):
+    def handle_data(self, data: str) -> None:
+        resto = _VARIABLE.sub("", data)
+        if "{{" in resto or "}}" in resto:
+            raise ValueError("variable HTML incompleta o dividida entre etiquetas")
+
+
 def sanear_html(html_origen: str) -> str:
     """Elimina etiquetas peligrosas y rechaza cualquier enlace no HTTP(S) absoluto."""
     validador = _ValidarEnlaces(convert_charrefs=True)
@@ -89,7 +96,11 @@ def sanear_html(html_origen: str) -> str:
     serializador = _SerializarHTML()
     serializador.feed(limpio)
     serializador.close()
-    return "".join(serializador.partes)
+    resultado = "".join(serializador.partes)
+    validador_variables = _ValidarVariablesHTML(convert_charrefs=True)
+    validador_variables.feed(resultado)
+    validador_variables.close()
+    return resultado
 
 
 def renderizar_html(html_plantilla: str, contexto: dict[str, str]) -> str:
