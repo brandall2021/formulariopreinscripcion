@@ -37,42 +37,50 @@ def test_migracion_crea_todas_las_tablas(test_engine):
         assert conn.execute(text("SELECT 1 FROM alembic_version")).scalar() is not None
 
 
-def test_migracion_conserva_documentos_reenviados(test_engine):
+def _migrar(revision):
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", revision],
+        cwd=Path(__file__).resolve().parents[1], check=True,
+        env={**os.environ, "DATABASE_URL": get_settings().test_database_url},
+        capture_output=True,
+    )
+
+
+def _preparar_migracion(test_engine, revision):
     Base.metadata.drop_all(test_engine)
     with test_engine.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+    _migrar(revision)
 
-    def migrar(revision):
-        subprocess.run(
-            [sys.executable, "-m", "alembic", "upgrade", revision],
-            cwd=Path(__file__).resolve().parents[1], check=True,
-            env={**os.environ, "DATABASE_URL": get_settings().test_database_url},
-            capture_output=True,
-        )
 
-    migrar("0005")
+def _insertar_solicitud_9001(conn):
+    conn.execute(text("""
+        INSERT INTO alumnos (id, apellido, nombres, dni, email, discapacidad, created_at)
+        VALUES (9001, 'Pérez', 'Ana', '30123456', 'migracion@example.com', false, now())
+    """))
+    conn.execute(text("""
+        INSERT INTO convocatorias (id, nombre, anio, activa)
+        VALUES (9001, 'Migración', 2026, true)
+    """))
+    conn.execute(text("""
+        INSERT INTO carreras (id, nombre, codigo, activa)
+        VALUES (9001, 'Migración', 'MIG', true)
+    """))
+    conn.execute(text("""
+        INSERT INTO solicitudes (id, alumno_id, convocatoria_id, carrera_id,
+                                 tipo_ingresante, dni, estado, version, created_at, updated_at)
+        VALUES (9001, 9001, 9001, 9001, 'nuevo', '30123456', 'PENDIENTE_ALUMNO', 1, now(), now())
+    """))
+
+
+def test_migracion_conserva_documentos_reenviados(test_engine):
+    _preparar_migracion(test_engine, "0005")
     with test_engine.begin() as conn:
-        conn.execute(text("""
-            INSERT INTO alumnos (id, apellido, nombres, dni, email, discapacidad, created_at)
-            VALUES (9001, 'Pérez', 'Ana', '30123456', 'migracion@example.com', false, now())
-        """))
-        conn.execute(text("""
-            INSERT INTO convocatorias (id, nombre, anio, activa)
-            VALUES (9001, 'Migración', 2026, true)
-        """))
-        conn.execute(text("""
-            INSERT INTO carreras (id, nombre, codigo, activa)
-            VALUES (9001, 'Migración', 'MIG', true)
-        """))
+        _insertar_solicitud_9001(conn)
         conn.execute(text("""
             INSERT INTO tipos_documentos (id, codigo, nombre, formatos, tamano_maximo_bytes)
             VALUES (9001, 'dni', 'DNI', 'pdf', 10485760),
                    (9002, 'acta', 'Acta', 'pdf', 10485760)
-        """))
-        conn.execute(text("""
-            INSERT INTO solicitudes (id, alumno_id, convocatoria_id, carrera_id,
-                                     tipo_ingresante, dni, estado, version, created_at, updated_at)
-            VALUES (9001, 9001, 9001, 9001, 'nuevo', '30123456', 'PENDIENTE_ALUMNO', 1, now(), now())
         """))
         conn.execute(text("""
             INSERT INTO documentos (id, solicitud_id, tipo_documento_id, estado,
@@ -80,7 +88,7 @@ def test_migracion_conserva_documentos_reenviados(test_engine):
             VALUES (9001, 9001, 9001, 'REEMPLAZADO', 2, NULL, now()),
                    (9002, 9001, 9002, 'REEMPLAZADO', 2, 9002, now())
         """))
-    migrar("head")
+    _migrar("head")
     with test_engine.connect() as conn:
         filas = conn.execute(text("""
             SELECT id, orden, estado FROM documentos ORDER BY id
@@ -89,37 +97,9 @@ def test_migracion_conserva_documentos_reenviados(test_engine):
 
 
 def test_migracion_html_preserva_cuerpo_antiguo(test_engine):
-    Base.metadata.drop_all(test_engine)
+    _preparar_migracion(test_engine, "0006")
     with test_engine.begin() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
-
-    def migrar(revision):
-        subprocess.run(
-            [sys.executable, "-m", "alembic", "upgrade", revision],
-            cwd=Path(__file__).resolve().parents[1], check=True,
-            env={**os.environ, "DATABASE_URL": get_settings().test_database_url},
-            capture_output=True,
-        )
-
-    migrar("0006")
-    with test_engine.begin() as conn:
-        conn.execute(text("""
-            INSERT INTO alumnos (id, apellido, nombres, dni, email, discapacidad, created_at)
-            VALUES (9001, 'Pérez', 'Ana', '30123456', 'migracion@example.com', false, now())
-        """))
-        conn.execute(text("""
-            INSERT INTO convocatorias (id, nombre, anio, activa)
-            VALUES (9001, 'Migración', 2026, true)
-        """))
-        conn.execute(text("""
-            INSERT INTO carreras (id, nombre, codigo, activa)
-            VALUES (9001, 'Migración', 'MIG', true)
-        """))
-        conn.execute(text("""
-            INSERT INTO solicitudes (id, alumno_id, convocatoria_id, carrera_id,
-                                     tipo_ingresante, dni, estado, version, created_at, updated_at)
-            VALUES (9001, 9001, 9001, 9001, 'nuevo', '30123456', 'PENDIENTE_ALUMNO', 1, now(), now())
-        """))
+        _insertar_solicitud_9001(conn)
         conn.execute(text("""
             INSERT INTO notificaciones (solicitud_id, evento, canal, destinatario,
                                         estado, asunto, cuerpo, intentos,
@@ -129,7 +109,7 @@ def test_migracion_html_preserva_cuerpo_antiguo(test_engine):
                     'historica-html-0007', now())
         """))
 
-    migrar("head")
+    _migrar("head")
     with test_engine.connect() as conn:
         asunto, cuerpo, html = conn.execute(text(
             "SELECT asunto, cuerpo, cuerpo_html FROM plantillas_email WHERE evento='APROBADA'"
