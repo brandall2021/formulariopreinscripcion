@@ -71,7 +71,8 @@ def enviar_recordatorios(db: Session, ahora: datetime | None = None,
             continue
         fila = Notificacion(solicitud_id=sol.id, evento="RECORDATORIO", canal="email",
                             destinatario=alumno.email, estado="PENDIENTE",
-                            asunto=asunto, cuerpo=cuerpo, idempotency_key=clave)
+                            asunto=asunto, cuerpo=cuerpo, idempotency_key=clave,
+                            created_at=ahora)
         db.add(fila)
         db.flush()
         if on_enqueue is not None:

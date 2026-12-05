@@ -62,6 +62,13 @@ def test_envia_recordatorio_entre_48h_y_7dias(db, escenario):
     assert f"{get_settings().app_base_url.rstrip('/')}/portal/seguimiento/{escenario.id}" in fila.cuerpo
 
 
+def test_recordatorio_registra_la_fecha_usada_para_la_ejecucion(db, escenario):
+    ahora = datetime(2026, 12, 4, 12, 0, 0)
+    _observada(db, escenario, ahora - timedelta(days=3))
+    assert enviar_recordatorios(db, ahora=ahora) == 1
+    assert db.query(Notificacion).filter_by(evento="RECORDATORIO").one().created_at == ahora
+
+
 def test_no_envia_antes_de_48_horas(db, escenario):
     ahora = datetime(2026, 12, 4, 12, 0, 0)
     _observada(db, escenario, ahora - timedelta(hours=10))
