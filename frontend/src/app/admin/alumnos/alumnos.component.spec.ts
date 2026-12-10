@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
@@ -7,7 +7,7 @@ import { AlumnoFormComponent } from './alumno-form.component';
 import { AdminAlumnosComponent } from './alumnos.component';
 
 
-function token(rol: 'admin' | 'auditor'): string {
+function token(rol: 'admin' | 'auditor' | 'superadmin'): string {
   const payload = btoa(JSON.stringify({ sub: `${rol}@face.unt.edu.ar`, rol }))
     .replace(/=+$/, '');
   return `x.${payload}.y`;
@@ -45,12 +45,23 @@ describe('AdminAlumnosComponent', () => {
   let fixture: ComponentFixture<AdminAlumnosComponent>;
   let http: HttpTestingController;
 
-  async function crear(rol: 'admin' | 'auditor' = 'admin') {
+  async function crear(rol: 'admin' | 'auditor' | 'superadmin' = 'admin') {
     localStorage.setItem('face_token', token(rol));
     await TestBed.configureTestingModule({
       imports: [AdminAlumnosComponent],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
+    fixture = TestBed.createComponent(AdminAlumnosComponent);
+    http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+  }
+
+  function crearSincrono(rol: 'admin' | 'auditor' | 'superadmin' = 'admin') {
+    localStorage.setItem('face_token', token(rol));
+    TestBed.configureTestingModule({
+      imports: [AdminAlumnosComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
     fixture = TestBed.createComponent(AdminAlumnosComponent);
     http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
@@ -219,7 +230,181 @@ describe('AdminAlumnosComponent', () => {
     expect(texto).not.toContain('Nuevo alumno');
     expect(texto).not.toContain('Editar');
     expect(texto).not.toContain('Desactivar');
+    expect(fixture.nativeElement.querySelector('[data-purge]')).toBeNull();
   });
+
+  it('permite purgar solo al superadmin y hereda acciones de admin', async () => {
+    await crear('superadmin');
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-purge]')).toBeTruthy();
+    expect(fixture.nativeElement.textContent).toContain('Nuevo alumno');
+    expect(fixture.nativeElement.textContent).toContain('Editar');
+    expect(fixture.nativeElement.textContent).toContain('Desactivar');
+  });
+
+  it('oculta la acción de purga al admin regular', async () => {
+    await crear('admin');
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-purge]')).toBeNull();
+  });
+
+  it('exige escribir el DNI exacto antes de enviar la purga', async () => {
+    await crear('superadmin');
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+
+    fixture.nativeElement.querySelector('[data-purge]').click();
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('[role="dialog"]');
+    expect(dialog).toBeTruthy();
+    expect(dialog.textContent).toContain('no se puede deshacer');
+    const confirm = dialog.querySelector('[data-purge-confirm]') as HTMLButtonElement;
+    const input = dialog.querySelector(
+      'input[aria-label="Confirmación del DNI"]',
+    ) as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
+    expect(confirm.disabled).toBeTrue();
+
+    input.value = '30123457';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(confirm.disabled).toBeTrue();
+    http.expectNone(req => req.url.includes('/eliminacion'));
+
+    input.value = ficha.dni;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(confirm.disabled).toBeFalse();
+    confirm.click();
+    const request = http.expectOne(req =>
+      req.url.endsWith('/admin/alumnos/7/eliminacion')
+    );
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ confirmacion_dni: ficha.dni });
+    request.flush({
+      operacion_id: '5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+      estado: 'PENDIENTE',
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Purga pendiente');
+    expect(fixture.nativeElement.textContent).toContain('Inactivo');
+  });
+
+  it('polls hasta completar, elimina la ficha y detiene las consultas', fakeAsync(() => {
+    crearSincrono('superadmin');
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    const verDetalle = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((button: any) => button.textContent.includes('Ver detalle')) as HTMLButtonElement;
+    verDetalle.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.detalleAbierto()).toBe(7);
+    fixture.nativeElement.querySelector('[data-purge]').click();
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('[role="dialog"]');
+    const input = dialog.querySelector(
+      'input[aria-label="Confirmación del DNI"]',
+    ) as HTMLInputElement;
+    input.value = ficha.dni;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (dialog.querySelector('[data-purge-confirm]') as HTMLButtonElement).click();
+    http.expectOne(req => req.url.endsWith('/admin/alumnos/7/eliminacion'))
+      .flush({
+        operacion_id: '5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+        estado: 'PENDIENTE',
+      });
+
+    tick(2000);
+    http.expectOne(req => req.url.endsWith(
+      '/admin/alumnos/eliminaciones/5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+    )).flush({
+      operacion_id: '5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+      estado: 'COMPLETADA',
+      intentos: 1,
+      created_at: '2026-12-10T10:00:00Z',
+      updated_at: '2026-12-10T10:00:02Z',
+      completed_at: '2026-12-10T10:00:02Z',
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Purga completada');
+    expect(fixture.nativeElement.textContent).not.toContain('Pérez, Ana');
+    expect(fixture.componentInstance.detalleAbierto()).toBeNull();
+
+    tick(6000);
+    http.expectNone(req => req.url.includes('/eliminaciones/'));
+  }));
+
+  it('mantiene alumno inactivo y permite reintentar solo la operación reintentable', fakeAsync(() => {
+    crearSincrono('superadmin');
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('[data-purge]').click();
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('[role="dialog"]');
+    const input = dialog.querySelector(
+      'input[aria-label="Confirmación del DNI"]',
+    ) as HTMLInputElement;
+    input.value = ficha.dni;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (dialog.querySelector('[data-purge-confirm]') as HTMLButtonElement).click();
+    http.expectOne(req => req.url.endsWith('/admin/alumnos/7/eliminacion'))
+      .flush({
+        operacion_id: '5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+        estado: 'PENDIENTE',
+      });
+
+    tick(2000);
+    http.expectOne(req => req.url.endsWith(
+      '/admin/alumnos/eliminaciones/5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+    )).flush({
+      operacion_id: '5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+      estado: 'REINTENTABLE',
+      intentos: 1,
+      created_at: '2026-12-10T10:00:00Z',
+      updated_at: '2026-12-10T10:00:02Z',
+      completed_at: null,
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('permanece inactivo');
+    expect(fixture.nativeElement.textContent).toContain('Reintentar purga');
+    expect(fixture.nativeElement.textContent).toContain('Inactivo');
+    tick(6000);
+    http.expectNone(req => req.url.includes('/eliminaciones/'));
+
+    const retry = fixture.nativeElement.querySelector(
+      '[data-purge-retry]',
+    ) as HTMLButtonElement;
+    retry.click();
+    const request = http.expectOne(req => req.url.endsWith(
+      '/admin/alumnos/eliminaciones/5cc83b0b-a30b-4ac7-97d0-412f35e10b26/reintentar',
+    ));
+    expect(request.request.method).toBe('POST');
+    request.flush({
+      operacion_id: '5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+      estado: 'PENDIENTE',
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Purga pendiente');
+    tick(2000);
+    http.expectOne(req => req.url.endsWith(
+      '/admin/alumnos/eliminaciones/5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+    )).flush({
+      operacion_id: '5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+      estado: 'COMPLETADA',
+      intentos: 2,
+      created_at: '2026-12-10T10:00:00Z',
+      updated_at: '2026-12-10T10:00:04Z',
+      completed_at: '2026-12-10T10:00:04Z',
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Pérez, Ana');
+  }));
 
   it('expande la ficha y conserva solicitudes, notificaciones y reenvío', async () => {
     await crear();

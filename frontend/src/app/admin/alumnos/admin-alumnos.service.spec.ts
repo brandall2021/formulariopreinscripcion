@@ -5,6 +5,8 @@ import {
   AdminAlumnosService,
   AlumnoInput,
   AlumnoPage,
+  PurgaAceptada,
+  PurgaStatus,
 } from './admin-alumnos.service';
 
 
@@ -73,5 +75,44 @@ describe('AdminAlumnosService', () => {
     const activar = http.expectOne(req => req.url.endsWith('/alumnos/7/activar'));
     expect(activar.request.method).toBe('POST');
     activar.flush({});
+  });
+
+  it('usa rutas y payloads exactos para solicitar, consultar y reintentar purga', () => {
+    const accepted: PurgaAceptada = {
+      operacion_id: '5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+      estado: 'PENDIENTE',
+    };
+    service.solicitarPurga(7, '30123456').subscribe();
+    const request = http.expectOne(req =>
+      req.url.endsWith('/admin/alumnos/7/eliminacion')
+    );
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ confirmacion_dni: '30123456' });
+    request.flush(accepted);
+
+    let status: PurgaStatus | undefined;
+    service.estadoPurga(accepted.operacion_id).subscribe(value => status = value);
+    const get = http.expectOne(req =>
+      req.url.endsWith(`/admin/alumnos/eliminaciones/${accepted.operacion_id}`)
+    );
+    expect(get.request.method).toBe('GET');
+    get.flush({
+      ...accepted,
+      intentos: 0,
+      created_at: '2026-12-10T10:00:00Z',
+      updated_at: '2026-12-10T10:00:00Z',
+      completed_at: null,
+    });
+    expect(status?.estado).toBe('PENDIENTE');
+
+    service.reintentarPurga(accepted.operacion_id).subscribe();
+    const retry = http.expectOne(req =>
+      req.url.endsWith(
+        `/admin/alumnos/eliminaciones/${accepted.operacion_id}/reintentar`
+      )
+    );
+    expect(retry.request.method).toBe('POST');
+    expect(retry.request.body).toEqual({});
+    retry.flush(accepted);
   });
 });
