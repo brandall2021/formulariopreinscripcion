@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.alumnos.models import Alumno
+from app.auth.models import Usuario
 from app.auth.deps import get_current_claims
 from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
 from app.documentos.models import Documento, DocumentoVersion
@@ -17,6 +18,15 @@ from app.solicitudes.router import router as solicitudes_router
 
 def _alumno_headers(email="ana@example.com"):
     token = jwt.encode({"sub": email, "exp": 9999999999}, get_settings().secret_key, algorithm="HS256")
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _staff_headers(email: str, role: str) -> dict[str, str]:
+    token = jwt.encode(
+        {"sub": email, "rol": role, "exp": 9999999999},
+        get_settings().secret_key,
+        algorithm="HS256",
+    )
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -84,6 +94,30 @@ def test_constancia_rechaza_otro_alumno(db: Session):
     client = TestClient(_app(db))
     r = client.get(f"/solicitudes/{sol.id}/constancia", headers=_alumno_headers("otro@example.com"))
     assert r.status_code == 403
+
+
+def test_constancia_disponible_para_admin_y_auditor(db: Session):
+    sol, _ = _escenario(db, email="staff-alumno@example.com")
+    admin = Usuario(
+        email="admin@face.unt.edu.ar", password_hash=None, rol="admin", activo=True
+    )
+    auditor = Usuario(
+        email="auditor@face.unt.edu.ar", password_hash=None, rol="auditor", activo=True
+    )
+    db.add_all([admin, auditor])
+    db.commit()
+    client = TestClient(_app(db))
+
+    for email, role in (
+        ("admin@face.unt.edu.ar", "admin"),
+        ("auditor@face.unt.edu.ar", "auditor"),
+    ):
+        response = client.get(
+            f"/solicitudes/{sol.id}/constancia",
+            headers=_staff_headers(email, role),
+        )
+        assert response.status_code == 200, response.text
+        assert response.content.startswith(b"%PDF")
 
 
 def test_detalle_alumno_devuelve_resumen_y_archivos(db: Session):

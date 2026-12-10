@@ -297,7 +297,7 @@ def comprobante(solicitud_id: int, db: Session = Depends(get_db),
 
 @router.get("/{solicitud_id}/constancia")
 def constancia(solicitud_id: int, db: Session = Depends(get_db),
-               claims: dict = Depends(require_roles("alumno"))):
+               claims: dict = Depends(require_roles("alumno", "admin", "auditor"))):
     sol = db.get(Solicitud, solicitud_id)
     if sol is None:
         raise HTTPException(404, "Solicitud no encontrada.")

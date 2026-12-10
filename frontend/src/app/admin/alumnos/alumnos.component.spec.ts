@@ -255,6 +255,54 @@ describe('AdminAlumnosComponent', () => {
     );
   });
 
+  it('explica cuando no existe una notificación previa para reenviar', async () => {
+    await crear();
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    spyOn(window, 'confirm').and.returnValue(true);
+
+    const ver = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((b: any) => b.textContent.includes('Ver detalle')) as HTMLButtonElement;
+    ver.click();
+    fixture.detectChanges();
+
+    const reenviar = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((b: any) => b.textContent.trim() === 'Reenviar') as HTMLButtonElement;
+    reenviar.click();
+    http.expectOne(req => req.url.endsWith('/solicitudes/11/notificaciones/reenviar'))
+      .flush(
+        { detail: 'no hay una notificación previa de ese evento para reenviar' },
+        { status: 404, statusText: 'Not Found' },
+      );
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain(
+      'No hay un correo previo de ese evento para reenviar.',
+    );
+  });
+
+  it('identifica cuando la API desplegada no reconoce la ruta de reenvío', async () => {
+    await crear();
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    spyOn(window, 'confirm').and.returnValue(true);
+
+    const ver = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((b: any) => b.textContent.includes('Ver detalle')) as HTMLButtonElement;
+    ver.click();
+    fixture.detectChanges();
+    const reenviar = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((b: any) => b.textContent.trim() === 'Reenviar') as HTMLButtonElement;
+    reenviar.click();
+    http.expectOne(req => req.url.endsWith('/solicitudes/11/notificaciones/reenviar'))
+      .flush({ detail: 'Not Found' }, { status: 404, statusText: 'Not Found' });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain(
+      'La API no reconoce el endpoint de reenvío.',
+    );
+  });
+
   it('muestra errores de duplicado y de carga', async () => {
     await crear();
     esperarListado().flush(pagina([ficha]));

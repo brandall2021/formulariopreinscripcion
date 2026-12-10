@@ -317,9 +317,18 @@ export class AdminAlumnosComponent implements OnInit {
           this.reenviando.set(null);
           this.mensaje.set(`Correo reenviado a ${resultado.destinatario}.`);
         },
-        error: () => {
+        error: err => {
           this.reenviando.set(null);
-          this.error.set('No pudimos reenviar el correo.');
+          if (err?.status === 404) {
+            const detail = String(err?.error?.detail ?? '').toLowerCase();
+            this.error.set(detail.includes('no hay una notificación previa')
+              ? 'No hay un correo previo de ese evento para reenviar.'
+              : 'La API no reconoce el endpoint de reenvío. Verificá que el backend esté actualizado.');
+          } else if (err?.status === 0) {
+            this.error.set('No pudimos conectar con la API para reenviar el correo.');
+          } else {
+            this.error.set('No pudimos reenviar el correo.');
+          }
         },
       });
   }
