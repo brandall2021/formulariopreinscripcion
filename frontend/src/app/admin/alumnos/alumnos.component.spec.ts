@@ -2,8 +2,10 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
+import { AlumnoFicha, AlumnoPage } from './admin-alumnos.service';
+import { AlumnoFormComponent } from './alumno-form.component';
 import { AdminAlumnosComponent } from './alumnos.component';
-import { AlumnoFicha } from './admin-alumnos.service';
+
 
 function token(rol: 'admin' | 'auditor'): string {
   const payload = btoa(JSON.stringify({ sub: `${rol}@face.unt.edu.ar`, rol }))
@@ -34,9 +36,10 @@ const ficha: AlumnoFicha = {
   }],
 };
 
-function pagina(items: AlumnoFicha[]) {
-  return { items, page: 1, page_size: 25, total: items.length, pages: items.length ? 1 : 0 };
+function pagina(items: AlumnoFicha[], page = 1, pages = 1): AlumnoPage {
+  return { items, page, page_size: 25, total: items.length, pages: items.length ? pages : 0 };
 }
+
 
 describe('AdminAlumnosComponent', () => {
   let fixture: ComponentFixture<AdminAlumnosComponent>;
@@ -53,13 +56,12 @@ describe('AdminAlumnosComponent', () => {
     fixture.detectChanges();
   }
 
-  function buscar(texto = '30.123.456') {
-    const input = fixture.nativeElement.querySelector('input[formcontrolname="q"]') as HTMLInputElement;
-    input.value = texto;
-    input.dispatchEvent(new Event('input'));
-    fixture.nativeElement.querySelector('form[role="search"]')
-      .dispatchEvent(new Event('submit'));
-    fixture.detectChanges();
+  function esperarListado(page = '1') {
+    return http.expectOne(req =>
+      req.url.endsWith('/alumnos')
+      && req.params.get('page') === page
+      && req.params.get('page_size') === '25'
+    );
   }
 
   afterEach(() => {
@@ -68,82 +70,198 @@ describe('AdminAlumnosComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('busca por DNI, nombre o correo y muestra ficha, solicitudes y notificaciones', async () => {
+  it('carga automáticamente el padrón y muestra alumno, estado y acciones', async () => {
     await crear();
-    buscar('Pérez');
-
-    const req = http.expectOne(r => r.url.endsWith('/alumnos') && r.params.get('q') === 'Pérez');
-    expect(req.request.method).toBe('GET');
-    req.flush(pagina([ficha]));
+    const request = esperarListado();
+    expect(request.request.params.get('estado')).toBe('todos');
+    expect(request.request.params.has('q')).toBeFalse();
+    request.flush(pagina([ficha]));
     fixture.detectChanges();
 
     const texto = fixture.nativeElement.textContent as string;
     expect(texto).toContain('Pérez, Ana');
-    expect(texto).toContain('FACE-2026-00011');
-    expect(texto).toContain('Contador Público');
-    expect(texto).toContain('OBSERVADA');
+    expect(texto).toContain('30123456');
+    expect(texto).toContain('Activo');
+    expect(texto).toContain('Editar');
+    expect(texto).toContain('Desactivar');
   });
 
-  it('avisa cuando no encuentra coincidencias', async () => {
+  it('búsqueda y filtro reinician la primera página', async () => {
     await crear();
-    buscar('99999999');
-
-    http.expectOne(r => r.url.endsWith('/alumnos')).flush(pagina([]));
+    esperarListado().flush(pagina([ficha], 1, 3));
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('No encontramos alumnos');
+    const siguiente = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((button: any) => button.textContent.includes('Siguiente')) as HTMLButtonElement;
+    siguiente.click();
+    fixture.detectChanges();
+    esperarListado('2').flush(pagina([ficha], 2, 3));
+
+    const q = fixture.nativeElement.querySelector(
+      'input[formcontrolname="q"]',
+    ) as HTMLInputElement;
+    q.value = 'Pérez';
+    q.dispatchEvent(new Event('input'));
+    const estado = fixture.nativeElement.querySelector(
+      'select[formcontrolname="estado"]',
+    ) as HTMLSelectElement;
+    estado.value = 'inactivos';
+    estado.dispatchEvent(new Event('change'));
+    fixture.nativeElement.querySelector('form[role="search"]')
+      .dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+
+    const filtrado = esperarListado('1');
+    expect(filtrado.request.params.get('q')).toBe('Pérez');
+    expect(filtrado.request.params.get('estado')).toBe('inactivos');
+    filtrado.flush(pagina([]));
   });
 
-  it('permite editar el contacto sólo al admin', async () => {
-    await crear('auditor');
-    buscar();
-    http.expectOne(r => r.url.endsWith('/alumnos')).flush(pagina([ficha]));
-    fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).not.toContain('Editar contacto');
-
-    TestBed.resetTestingModule();
-    await crear('admin');
-    buscar();
-    http.expectOne(r => r.url.endsWith('/alumnos')).flush(pagina([ficha]));
-    fixture.detectChanges();
-
-    const boton = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((b: any) => b.textContent.includes('Editar contacto')) as HTMLButtonElement;
-    boton.click();
-    fixture.detectChanges();
-
-    const form = fixture.nativeElement.querySelector('form.contacto') as HTMLFormElement;
-    const email = form.querySelector('input[formcontrolname="email"]') as HTMLInputElement;
-    email.value = 'nueva@example.com';
-    email.dispatchEvent(new Event('input'));
-    form.dispatchEvent(new Event('submit'));
-    fixture.detectChanges();
-
-    const patch = http.expectOne(r => r.url.endsWith('/alumnos/7') && r.method === 'PATCH');
-    expect(patch.request.body.email).toBe('nueva@example.com');
-    patch.flush({ ...ficha, email: 'nueva@example.com' });
-    fixture.detectChanges();
-
-    expect(fixture.nativeElement.textContent).toContain('Datos de contacto actualizados.');
-  });
-
-  it('reenvía una notificación de la solicitud elegida', async () => {
+  it('respeta Anterior y Siguiente según los metadatos', async () => {
     await crear();
-    buscar();
-    http.expectOne(r => r.url.endsWith('/alumnos')).flush(pagina([ficha]));
+    esperarListado().flush(pagina([ficha], 1, 2));
+    fixture.detectChanges();
+    const botones = () => Array.from(fixture.nativeElement.querySelectorAll('button'));
+    const anterior = botones().find((b: any) => b.textContent.includes('Anterior')) as HTMLButtonElement;
+    const siguiente = botones().find((b: any) => b.textContent.includes('Siguiente')) as HTMLButtonElement;
+    expect(anterior.disabled).toBeTrue();
+    expect(siguiente.disabled).toBeFalse();
+
+    siguiente.click();
+    fixture.detectChanges();
+    esperarListado('2').flush(pagina([ficha], 2, 2));
+    fixture.detectChanges();
+    const anteriorPagina2 = botones().find(
+      (b: any) => b.textContent.includes('Anterior'),
+    ) as HTMLButtonElement;
+    const siguientePagina2 = botones().find(
+      (b: any) => b.textContent.includes('Siguiente'),
+    ) as HTMLButtonElement;
+    expect(anteriorPagina2.disabled).toBeFalse();
+    expect(siguientePagina2.disabled).toBeTrue();
+  });
+
+  it('muestra un estado vacío sin exigir una búsqueda', async () => {
+    await crear();
+    esperarListado().flush(pagina([]));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No hay alumnos para mostrar');
+  });
+
+  it('permite al admin crear y editar todos los datos', async () => {
+    await crear();
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+
+    const nuevo = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((b: any) => b.textContent.includes('Nuevo alumno')) as HTMLButtonElement;
+    nuevo.click();
+    fixture.detectChanges();
+    let formulario = fixture.debugElement.query(
+      element => element.componentInstance instanceof AlumnoFormComponent,
+    ).componentInstance as AlumnoFormComponent;
+    formulario.form.setValue({
+      apellido: 'Gómez', nombres: 'Laura', dni: '28999888',
+      fecha_nacimiento: '', email: 'laura@example.com',
+      celular: '', domicilio: '', discapacidad: false,
+    });
+    formulario.enviar();
+
+    const alta = http.expectOne(req => req.url.endsWith('/alumnos') && req.method === 'POST');
+    alta.flush({ ...ficha, id: 8, apellido: 'Gómez', nombres: 'Laura',
+      dni: '28999888', email: 'laura@example.com', solicitudes: [], notificaciones: [] });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Alumno creado.');
+
+    const editar = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((b: any) => b.textContent.trim() === 'Editar') as HTMLButtonElement;
+    editar.click();
+    fixture.detectChanges();
+    formulario = fixture.debugElement.query(
+      element => element.componentInstance instanceof AlumnoFormComponent,
+    ).componentInstance as AlumnoFormComponent;
+    formulario.form.patchValue({ domicilio: 'Calle 2' });
+    formulario.enviar();
+    const patch = http.expectOne(req => req.url.endsWith('/alumnos/7') && req.method === 'PATCH');
+    expect(patch.request.body.domicilio).toBe('Calle 2');
+    patch.flush({ ...ficha, domicilio: 'Calle 2' });
+  });
+
+  it('confirma desactivación y actualiza localmente el estado', async () => {
+    await crear();
+    esperarListado().flush(pagina([ficha]));
     fixture.detectChanges();
     spyOn(window, 'confirm').and.returnValue(true);
 
-    const boton = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((b: any) => b.textContent.trim() === 'Reenviar') as HTMLButtonElement;
-    boton.click();
+    const desactivar = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((b: any) => b.textContent.trim() === 'Desactivar') as HTMLButtonElement;
+    desactivar.click();
     fixture.detectChanges();
 
-    const post = http.expectOne(r => r.url.endsWith('/solicitudes/11/notificaciones/reenviar'));
-    expect(post.request.body).toEqual({ evento: 'OBSERVADA' });
+    const request = http.expectOne(req => req.url.endsWith('/alumnos/7/desactivar'));
+    request.flush({ ...ficha, activo: false });
+    fixture.detectChanges();
+    expect(window.confirm).toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('Inactivo');
+    expect(fixture.nativeElement.textContent).toContain('Reactivar');
+  });
+
+  it('oculta todas las mutaciones al auditor', async () => {
+    await crear('auditor');
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    const texto = fixture.nativeElement.textContent as string;
+    expect(texto).not.toContain('Nuevo alumno');
+    expect(texto).not.toContain('Editar');
+    expect(texto).not.toContain('Desactivar');
+  });
+
+  it('expande la ficha y conserva solicitudes, notificaciones y reenvío', async () => {
+    await crear();
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    spyOn(window, 'confirm').and.returnValue(true);
+
+    const ver = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((b: any) => b.textContent.includes('Ver detalle')) as HTMLButtonElement;
+    ver.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('FACE-2026-00011');
+    expect(fixture.nativeElement.textContent).toContain('OBSERVADA');
+
+    const reenviar = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((b: any) => b.textContent.trim() === 'Reenviar') as HTMLButtonElement;
+    reenviar.click();
+    const post = http.expectOne(req =>
+      req.url.endsWith('/solicitudes/11/notificaciones/reenviar')
+    );
     post.flush({ id: 9, destinatario: 'ana@example.com', estado: 'PENDIENTE' });
     fixture.detectChanges();
-
     expect(fixture.nativeElement.textContent).toContain('Correo reenviado a ana@example.com.');
+  });
+
+  it('muestra errores de duplicado y de carga', async () => {
+    await crear();
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    const editar = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((b: any) => b.textContent.trim() === 'Editar') as HTMLButtonElement;
+    editar.click();
+    fixture.detectChanges();
+    const formulario = fixture.debugElement.query(
+      element => element.componentInstance instanceof AlumnoFormComponent,
+    ).componentInstance as AlumnoFormComponent;
+    formulario.enviar();
+    http.expectOne(req => req.url.endsWith('/alumnos/7'))
+      .flush({ detail: 'duplicado' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('correo o DNI');
+
+    const buscar = fixture.nativeElement.querySelector('form[role="search"]');
+    buscar.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    esperarListado().flush({}, { status: 500, statusText: 'Error' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No pudimos cargar el padrón');
   });
 });
