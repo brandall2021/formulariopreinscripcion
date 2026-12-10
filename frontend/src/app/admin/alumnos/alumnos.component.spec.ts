@@ -21,6 +21,7 @@ const ficha: AlumnoFicha = {
   celular: '+5493815555555',
   domicilio: null,
   discapacidad: false,
+  activo: true,
   solicitudes: [{
     id: 11, numero: 'FACE-2026-00011', estado: 'PENDIENTE_ALUMNO',
     tipo_ingresante: 'nuevo', convocatoria: '2026', anio: 2026,
@@ -32,6 +33,10 @@ const ficha: AlumnoFicha = {
     asunto: 'Observaciones', created_at: '2026-12-02T10:00:00',
   }],
 };
+
+function pagina(items: AlumnoFicha[]) {
+  return { items, page: 1, page_size: 25, total: items.length, pages: items.length ? 1 : 0 };
+}
 
 describe('AdminAlumnosComponent', () => {
   let fixture: ComponentFixture<AdminAlumnosComponent>;
@@ -69,7 +74,7 @@ describe('AdminAlumnosComponent', () => {
 
     const req = http.expectOne(r => r.url.endsWith('/alumnos') && r.params.get('q') === 'Pérez');
     expect(req.request.method).toBe('GET');
-    req.flush([ficha]);
+    req.flush(pagina([ficha]));
     fixture.detectChanges();
 
     const texto = fixture.nativeElement.textContent as string;
@@ -83,7 +88,7 @@ describe('AdminAlumnosComponent', () => {
     await crear();
     buscar('99999999');
 
-    http.expectOne(r => r.url.endsWith('/alumnos')).flush([]);
+    http.expectOne(r => r.url.endsWith('/alumnos')).flush(pagina([]));
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('No encontramos alumnos');
@@ -92,14 +97,14 @@ describe('AdminAlumnosComponent', () => {
   it('permite editar el contacto sólo al admin', async () => {
     await crear('auditor');
     buscar();
-    http.expectOne(r => r.url.endsWith('/alumnos')).flush([ficha]);
+    http.expectOne(r => r.url.endsWith('/alumnos')).flush(pagina([ficha]));
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).not.toContain('Editar contacto');
 
     TestBed.resetTestingModule();
     await crear('admin');
     buscar();
-    http.expectOne(r => r.url.endsWith('/alumnos')).flush([ficha]);
+    http.expectOne(r => r.url.endsWith('/alumnos')).flush(pagina([ficha]));
     fixture.detectChanges();
 
     const boton = Array.from(fixture.nativeElement.querySelectorAll('button'))
@@ -125,7 +130,7 @@ describe('AdminAlumnosComponent', () => {
   it('reenvía una notificación de la solicitud elegida', async () => {
     await crear();
     buscar();
-    http.expectOne(r => r.url.endsWith('/alumnos')).flush([ficha]);
+    http.expectOne(r => r.url.endsWith('/alumnos')).flush(pagina([ficha]));
     fixture.detectChanges();
     spyOn(window, 'confirm').and.returnValue(true);
 
