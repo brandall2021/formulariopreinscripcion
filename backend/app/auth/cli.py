@@ -11,6 +11,7 @@ Las cuentas ingresan exclusivamente con Google.
 import argparse
 
 from app.auth.models import Usuario
+from app.infra.config import get_settings
 from app.infra.db import SessionLocal
 
 ROLES = ("admin", "auditor")
@@ -41,6 +42,9 @@ def cmd_crear(args) -> None:
 
 def cmd_desactivar(args) -> None:
     email = _normalizar(args.email)
+    configured_superadmin = get_settings().superadmin_email.strip().lower()
+    if configured_superadmin and email == configured_superadmin:
+        raise SystemExit("no se puede desactivar el superadmin configurado")
     with SessionLocal() as db:
         user = db.query(Usuario).filter_by(email=email).first()
         if user is None:

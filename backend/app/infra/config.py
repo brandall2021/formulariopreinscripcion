@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     smtp_ssl: bool = False
     secret_key: str = "dev-secret-change-me-please-use-32-bytes-minimum"
     google_client_id: str = ""
+    superadmin_email: str = "cpereyra@face.unt.edu.ar"
     otp_ttl_seconds: int = 600
     otp_max_intentos: int = 5
     upload_url_ttl: int = 900

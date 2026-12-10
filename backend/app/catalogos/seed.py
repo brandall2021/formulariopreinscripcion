@@ -22,6 +22,24 @@ def seed_usuarios(db: Session) -> None:
                            rol=rol, activo=True))
     db.commit()
 
+
+def ensure_superadmin(db: Session, email: str) -> Usuario | None:
+    email = email.strip().lower()
+    if not email:
+        return None
+    usuario = db.query(Usuario).filter_by(email=email).first()
+    if usuario is None:
+        usuario = Usuario(
+            email=email, password_hash=None, rol="superadmin", activo=True
+        )
+        db.add(usuario)
+    else:
+        usuario.rol = "superadmin"
+        usuario.activo = True
+    db.commit()
+    return usuario
+
+
 def seed_catalogos(db: Session) -> None:
     # El guard es específico de la convocatoria semilla: si ya existe otra
     # convocatoria (p. ej. de otro año), igual debemos cargar catálogos.

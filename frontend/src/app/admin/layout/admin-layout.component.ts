@@ -132,12 +132,18 @@ export class AdminLayoutComponent {
 
   itemsVisibles(): ItemMenu[] {
     const rol = this.auth.role();
-    return this.items.filter(item => !!rol && item.roles.includes(rol));
+    return this.items.filter(item => this.tieneRol(item.roles, rol));
   }
 
   hijosVisibles(item: ItemMenu): ItemMenu[] {
     const rol = this.auth.role();
-    return (item.hijos ?? []).filter(hijo => !!rol && hijo.roles.includes(rol));
+    return (item.hijos ?? []).filter(hijo => this.tieneRol(hijo.roles, rol));
+  }
+
+  private tieneRol(roles: string[], rol: string | null): boolean {
+    return !!rol && (
+      roles.includes(rol) || (rol === 'superadmin' && roles.includes('admin'))
+    );
   }
 
   alternarMenu() { this.menuAbierto.update(abierto => !abierto); }

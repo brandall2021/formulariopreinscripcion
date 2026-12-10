@@ -50,6 +50,8 @@ export class AuthService {
 
   hasRole(...roles: string[]): boolean {
     const role = this.role();
-    return !!role && roles.includes(role);
+    return !!role && (
+      roles.includes(role) || (role === 'superadmin' && roles.includes('admin'))
+    );
   }
 }

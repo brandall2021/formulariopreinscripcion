@@ -2,10 +2,12 @@ import time
 
 import jwt
 import pytest
+from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 
 from app.alumnos.models import Alumno
 from app.auditorias.models import Auditoria
+from app.auth.deps import require_roles
 from app.auth.models import Usuario
 from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
 from app.documentos.models import Documento, DocumentoVersion
@@ -169,3 +171,32 @@ async def test_jwt_alumno_vigente_es_rechazado_si_fue_desactivado(
 
     assert resp.status_code == 401
     assert resp.json() == {"detail": "alumno inactivo"}
+
+
+def test_admin_no_puede_usar_ruta_superadmin(db):
+    guard = require_roles("superadmin")
+    with pytest.raises(HTTPException) as error:
+        guard(
+            claims={"sub": "admin@face.unt.edu.ar", "rol": "admin"},
+            db=db,
+        )
+    assert getattr(error.value, "status_code", None) == 403
+
+
+def test_token_superadmin_requiere_rol_superadmin_en_cuenta_local(db):
+    configured_email = get_settings().superadmin_email.strip().lower()
+    db.add(Usuario(
+        email=configured_email,
+        password_hash=None,
+        rol="admin",
+        activo=True,
+    ))
+    db.commit()
+    guard = require_roles("superadmin")
+
+    with pytest.raises(HTTPException) as error:
+        guard(
+            claims={"sub": configured_email, "rol": "superadmin"},
+            db=db,
+        )
+    assert error.value.status_code == 401
