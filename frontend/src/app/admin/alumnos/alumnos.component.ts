@@ -232,30 +232,43 @@ import { AlumnoFormComponent } from './alumno-form.component';
               sus solicitudes y todos sus documentos.
             </p>
 
-            @if (!purgaOperacionId()) {
-              <label>
-                Escribí el DNI completo para confirmar
-                <input
-                  type="text"
-                  aria-label="Confirmación del DNI"
-                  data-purge-dni
-                  autofocus
-                  autocomplete="off"
-                  autocapitalize="off"
-                  [value]="dniConfirmacion()"
-                  (input)="dniConfirmacion.set($any($event.target).value)">
-              </label>
-              <div class="purga-acciones">
-                <button type="button" class="purga-cancelar"
-                        [disabled]="purgaSolicitando()" (click)="cerrarPurga()">
-                  Cancelar
-                </button>
-                <button type="button" class="purga-destruir" data-purge-confirm
-                        [disabled]="!puedeConfirmarPurga() || purgaSolicitando()"
-                        (click)="confirmarPurga()">
-                  {{ purgaSolicitando() ? 'Enviando…' : 'Eliminar definitivamente' }}
-                </button>
-              </div>
+            @if (purgaConsultando()) {
+              <p role="status">Comprobando si ya existe una purga para este alumno…</p>
+            } @else if (!purgaOperacionId()) {
+              @if (purgaAviso()) {
+                <p role="alert">{{ purgaAviso() }}</p>
+                <div class="purga-acciones">
+                  <button type="button" data-purge-check
+                          (click)="consultarPurgaActiva()">Volver a consultar</button>
+                  <button type="button" class="purga-cancelar" (click)="cerrarPurga()">
+                    Cerrar
+                  </button>
+                </div>
+              } @else {
+                <label>
+                  Escribí el DNI completo para confirmar
+                  <input
+                    type="text"
+                    aria-label="Confirmación del DNI"
+                    data-purge-dni
+                    autofocus
+                    autocomplete="off"
+                    autocapitalize="off"
+                    [value]="dniConfirmacion()"
+                    (input)="dniConfirmacion.set($any($event.target).value)">
+                </label>
+                <div class="purga-acciones">
+                  <button type="button" class="purga-cancelar"
+                          [disabled]="purgaSolicitando()" (click)="cerrarPurga()">
+                    Cancelar
+                  </button>
+                  <button type="button" class="purga-destruir" data-purge-confirm
+                          [disabled]="!puedeConfirmarPurga() || purgaSolicitando()"
+                          (click)="confirmarPurga()">
+                    {{ purgaSolicitando() ? 'Enviando…' : 'Eliminar definitivamente' }}
+                  </button>
+                </div>
+              }
             } @else {
               @if (purgaEstado(); as estado) {
                 <p class="purga-estado" role="status" aria-live="polite"
@@ -306,6 +319,7 @@ export class AdminAlumnosComponent implements OnInit {
   readonly purgaOperacionId = signal<string | null>(null);
   readonly purgaEstado = signal<EstadoPurga | null>(null);
   readonly purgaSolicitando = signal(false);
+  readonly purgaConsultando = signal(false);
   readonly reintentandoPurga = signal(false);
   readonly purgaAviso = signal('');
   private purgaPolling?: Subscription;
@@ -337,6 +351,33 @@ export class AdminAlumnosComponent implements OnInit {
     this.purgaOperacionId.set(null);
     this.purgaEstado.set(null);
     this.purgaAviso.set('');
+    this.consultarPurgaActiva();
+  }
+
+  consultarPurgaActiva() {
+    const alumno = this.purgaAlumno();
+    if (!this.esSuperadmin() || !alumno || this.purgaConsultando()) return;
+    this.purgaConsultando.set(true);
+    this.purgaAviso.set('');
+    this.service.estadoPurgaActiva(alumno.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: operacion => {
+          this.purgaConsultando.set(false);
+          this.purgaOperacionId.set(operacion.operacion_id);
+          this.aplicarEstadoPurga(operacion.estado);
+          if (operacion.estado === 'PENDIENTE' || operacion.estado === 'PROCESANDO') {
+            this.seguirPurga(operacion.operacion_id);
+          }
+        },
+        error: err => {
+          this.purgaConsultando.set(false);
+          if (err?.status === 404) return;
+          this.purgaAviso.set(
+            'No pudimos comprobar si ya existe una purga. Consultá de nuevo antes de confirmar.',
+          );
+        },
+      });
   }
 
   puedeConfirmarPurga(): boolean {
@@ -393,7 +434,7 @@ export class AdminAlumnosComponent implements OnInit {
   }
 
   cerrarPurga() {
-    if (this.purgaSolicitando() || this.reintentandoPurga()) return;
+    if (this.purgaSolicitando() || this.purgaConsultando() || this.reintentandoPurga()) return;
     const estado = this.purgaEstado();
     if (estado === 'PENDIENTE' || estado === 'PROCESANDO') return;
     this.purgaPolling?.unsubscribe();
@@ -415,7 +456,7 @@ export class AdminAlumnosComponent implements OnInit {
     event.preventDefault();
     const estado = this.purgaEstado();
     if (estado === 'PENDIENTE' || estado === 'PROCESANDO'
-      || this.purgaSolicitando() || this.reintentandoPurga()) return;
+      || this.purgaSolicitando() || this.purgaConsultando() || this.reintentandoPurga()) return;
     this.cerrarPurga();
   }
 

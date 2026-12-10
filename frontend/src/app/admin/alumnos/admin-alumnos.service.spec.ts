@@ -115,4 +115,19 @@ describe('AdminAlumnosService', () => {
     expect(retry.request.body).toEqual({});
     retry.flush(accepted);
   });
+
+  it('recupera una purga activa a partir del alumno tras recargar la página', () => {
+    let active: PurgaAceptada | undefined;
+    service.estadoPurgaActiva(7).subscribe(value => active = value);
+    const request = http.expectOne(req =>
+      req.url.endsWith('/admin/alumnos/7/eliminacion-activa')
+    );
+    expect(request.request.method).toBe('GET');
+    request.flush({
+      operacion_id: '5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+      estado: 'REINTENTABLE',
+    });
+    expect(active?.operacion_id).toBe('5cc83b0b-a30b-4ac7-97d0-412f35e10b26');
+    expect(active?.estado).toBe('REINTENTABLE');
+  });
 });

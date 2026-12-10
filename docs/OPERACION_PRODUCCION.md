@@ -14,7 +14,7 @@ Este documento resume lo que falta para pasar de demo a producción y los pasos 
   - `SMTP_SSL=false`
   Luego redeploy y probar OTP/notificación.
 - **Rotar secretos expuestos**: revocar/rotar token GitHub y API key Dokploy que fueron compartidos en chat; revisar logs de deploy.
-- **Cuenta superadmin y usuarios demo**: definir `SUPERADMIN_EMAIL=cpereyra@face.unt.edu.ar` (o el correo autorizado) en Dokploy. La API crea/activa esa cuenta con rol `superadmin` al iniciar, incluso con `SEED_DEMO=false`; la persona debe usar ese correo Google verificado. No crear ni elevar esa cuenta con CLI/UI. Crear las cuentas ordinarias `admin`/`auditor` y desactivar las demos o usar `SEED_DEMO=false`:
+- **Cuenta superadmin y usuarios demo**: definir `SUPERADMIN_EMAIL=cpereyra@face.unt.edu.ar` (o el correo autorizado) en Dokploy. Si la variable no está definida, Compose usa ese valor; si se define vacía, se deshabilita el bootstrap. La API crea/activa la cuenta configurada con rol `superadmin` al iniciar, incluso con `SEED_DEMO=false`; la persona debe usar ese correo Google verificado. No crear ni elevar esa cuenta con CLI/UI. Crear las cuentas ordinarias `admin`/`auditor` y desactivar las demos o usar `SEED_DEMO=false`:
   ```bash
   docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 \
     python -m app.auth.cli crear --email administradora@face.unt.edu.ar --rol admin
@@ -67,10 +67,14 @@ La purga es una acción irreversible, disponible solo desde el padrón para
 superadmin. Exige escribir el DNI completo. Antes de habilitar la acción, comprobar
 que `SUPERADMIN_EMAIL` apunta a la identidad Google institucional correcta, que
 esa persona puede iniciar sesión y que API, worker, Redis, PostgreSQL y MinIO
-están listos. Alembic `0009` crea la tabla operativa al desplegar la API.
+están listos. Alembic `0009` crea la tabla operativa al desplegar la API. La
+policy MinIO de la API debe permitir `s3:ListBucketVersions` en el bucket y
+`s3:DeleteObjectVersion` sobre sus objetos, además de los permisos habituales de
+lectura/escritura/borrado; limitarla al bucket de FACE.
 
 La operación Celery borra primero en MinIO todas las claves de todas las
-versiones y solo después elimina, en una transacción PostgreSQL, los registros
+versiones lógicas; en buckets versionados elimina cada versión física y cada
+delete marker. Solo después elimina, en una transacción PostgreSQL, los registros
 relacionados. `COMPLETADA` significa que ambos pasos finalizaron. Si falla el
 almacenamiento, la base o el broker, no se informa éxito: el alumno queda
 inactivo y el estado es `REINTENTABLE`. Los objetos ya borrados se aceptan como
@@ -89,7 +93,10 @@ el error crudo.
 
 Un fallo del broker al solicitar o reintentar queda registrado como
 `REINTENTABLE`, sin mostrar el mensaje técnico. La operación se recupera desde
-la misma interfaz.
+la misma interfaz. Tras recargar la página, **Eliminar definitivamente**
+consulta primero si el alumno ya tiene una operación activa; puede continuarse
+el seguimiento o reintentarse con el mismo UUID. La ruta de consulta es
+`GET /admin/alumnos/{alumno_id}/eliminacion-activa`.
 
 #### Recuperar una operación `PROCESANDO` tras caída del worker
 

@@ -131,6 +131,12 @@ export class AdminAlumnosService {
     );
   }
 
+  estadoPurgaActiva(alumnoId: number) {
+    return this.api.get<PurgaAceptada>(
+      `/admin/alumnos/${alumnoId}/eliminacion-activa`,
+    );
+  }
+
   estadoPurga(operacionId: string) {
     return this.api.get<PurgaStatus>(
       `/admin/alumnos/eliminaciones/${operacionId}`,

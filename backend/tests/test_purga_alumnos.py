@@ -45,14 +45,47 @@ class FakeS3Error(S3Error):
 
 
 class FakeMinioClient:
-    def __init__(self, error: Exception | None = None):
+    def __init__(self, error: Exception | None = None, versions=None):
         self.error = error
         self.removed: list[tuple[str, str]] = []
+        self.removed_versions: list[tuple[str, str, str]] = []
+        self.versions = list(versions or [])
+        self.versioning_enabled = any(version.version_id for version in self.versions)
 
-    def remove_object(self, bucket: str, key: str):
-        self.removed.append((bucket, key))
+    def list_objects(self, bucket: str, prefix: str, recursive: bool, include_version: bool):
+        assert include_version is True
+        return iter(
+            version for version in self.versions
+            if version.object_name.startswith(prefix)
+        )
+
+    def remove_object(self, bucket: str, key: str, version_id: str | None = None):
+        if version_id is None:
+            self.removed.append((bucket, key))
+        else:
+            self.removed_versions.append((bucket, key, version_id))
         if self.error:
             raise self.error
+        if version_id is not None:
+            self.versions = [
+                version for version in self.versions
+                if not (
+                    version.object_name == key
+                    and version.version_id == version_id
+                )
+            ]
+        elif self.versioning_enabled:
+            from types import SimpleNamespace
+
+            self.versions.append(SimpleNamespace(
+                object_name=key,
+                version_id="new-delete-marker",
+                is_delete_marker=True,
+            ))
+        else:
+            self.versions = [
+                version for version in self.versions if version.object_name != key
+            ]
 
 
 @pytest.fixture
@@ -395,9 +428,18 @@ def test_purga_conserva_relaciones_hasta_borrar_todos_los_objetos(
 
 @pytest.mark.parametrize("code", ["NoSuchKey", "NoSuchObject"])
 def test_object_store_trata_objeto_inexistente_como_eliminado(code):
+    from types import SimpleNamespace
+
     store = object.__new__(ObjectStore)
     store.bucket = "test-bucket"
-    store.client = FakeMinioClient(FakeS3Error(code))
+    store.client = FakeMinioClient(
+        FakeS3Error(code),
+        versions=[SimpleNamespace(
+            object_name="missing.pdf",
+            version_id=None,
+            is_delete_marker=False,
+        )],
+    )
 
     store.delete_object("missing.pdf")
 
@@ -405,12 +447,57 @@ def test_object_store_trata_objeto_inexistente_como_eliminado(code):
 
 
 def test_object_store_propaga_error_de_acceso():
+    from types import SimpleNamespace
+
     store = object.__new__(ObjectStore)
     store.bucket = "test-bucket"
-    store.client = FakeMinioClient(FakeS3Error("AccessDenied"))
+    store.client = FakeMinioClient(
+        FakeS3Error("AccessDenied"),
+        versions=[SimpleNamespace(
+            object_name="private.pdf",
+            version_id="v1",
+            is_delete_marker=False,
+        )],
+    )
 
     with pytest.raises(FakeS3Error):
         store.delete_object("private.pdf")
+
+
+def test_object_store_borra_todas_las_versiones_y_delete_markers():
+    from types import SimpleNamespace
+
+    store = object.__new__(ObjectStore)
+    store.bucket = "test-bucket"
+    store.client = FakeMinioClient(versions=[
+        SimpleNamespace(
+            object_name="private/student.pdf",
+            version_id="version-1",
+            is_delete_marker=False,
+        ),
+        SimpleNamespace(
+            object_name="private/student.pdf",
+            version_id="version-2",
+            is_delete_marker=True,
+        ),
+        SimpleNamespace(
+            object_name="private/student.pdf.backup",
+            version_id="sibling-version",
+            is_delete_marker=False,
+        ),
+    ])
+
+    store.delete_object("private/student.pdf")
+
+    assert store.client.removed == []
+    assert store.client.removed_versions == [
+        ("test-bucket", "private/student.pdf", "version-1"),
+        ("test-bucket", "private/student.pdf", "version-2"),
+    ]
+    assert [
+        (version.object_name, version.version_id)
+        for version in store.client.versions
+    ] == [("private/student.pdf.backup", "sibling-version")]
 
 
 def test_worker_purga_reintenta_con_backoff_y_marca_agotamiento(
@@ -444,6 +531,38 @@ def test_worker_purga_reintenta_con_backoff_y_marca_agotamiento(
     assert tasks.purgar_alumno.max_retries == 5
     assert calls[0]["countdown"] == 240
     assert str(calls[0]["exc"]) == "purga reintentable"
+
+
+def test_worker_error_de_inicio_no_reabre_operacion_que_ya_procesa_otro_worker(
+    db, escenario_purga, monkeypatch
+):
+    from worker import tasks
+
+    op = _solicitar(db, escenario_purga)
+    op.estado = "PROCESANDO"
+    db.commit()
+    monkeypatch.setattr(tasks, "SessionLocal", lambda: nullcontext(db))
+    monkeypatch.setattr(
+        "app.infra.storage.ObjectStore",
+        lambda _settings: (_ for _ in ()).throw(RuntimeError("MinIO unavailable")),
+    )
+    retry_calls = []
+
+    def fake_retry(**kwargs):
+        retry_calls.append(kwargs)
+        raise RuntimeError("scheduled retry")
+
+    monkeypatch.setattr(tasks.purgar_alumno, "retry", fake_retry)
+    tasks.purgar_alumno.push_request(retries=0)
+    try:
+        with pytest.raises(RuntimeError, match="scheduled retry"):
+            tasks.purgar_alumno.run(str(op.id))
+    finally:
+        tasks.purgar_alumno.pop_request()
+
+    db.refresh(op)
+    assert op.estado == "PROCESANDO"
+    assert retry_calls[0]["countdown"] == 60
 
 
 def test_worker_purga_deja_reintentable_al_agotar_reintentos(
@@ -571,6 +690,11 @@ async def test_api_admin_y_auditor_no_pueden_purgar(
             headers={"Authorization": f"Bearer {token}"},
         )
         assert response.status_code == 403
+        active = await client.get(
+            f"/admin/alumnos/{escenario_purga['alumno'].id}/eliminacion-activa",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert active.status_code == 403
     assert enqueued == []
 
 
@@ -631,6 +755,47 @@ async def test_api_estado_no_expone_datos_del_alumno(
     assert "alumna@example.com" not in body
     assert "solicitudes/1/dni/" not in body
     assert "ultimo_error_code" not in body
+
+
+@pytest.mark.asyncio
+async def test_api_recupera_operacion_activa_sin_exponer_alumno(
+    purge_client, db, escenario_purga
+):
+    client, _enqueued = purge_client
+    operation = PurgaAlumno(
+        alumno_id=escenario_purga["alumno"].id,
+        actor="admin@example.com",
+        estado="REINTENTABLE",
+        intentos=2,
+    )
+    db.add(operation)
+    db.commit()
+
+    response = await client.get(
+        f"/admin/alumnos/{escenario_purga['alumno'].id}/eliminacion-activa",
+        headers=_superadmin_headers(db),
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "operacion_id": str(operation.id),
+        "estado": "REINTENTABLE",
+    }
+    assert "alumno_id" not in response.text
+    assert "alumna@example.com" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_api_consulta_activa_sin_operacion_devuelve_404(
+    purge_client, db, escenario_purga
+):
+    client, _enqueued = purge_client
+    response = await client.get(
+        f"/admin/alumnos/{escenario_purga['alumno'].id}/eliminacion-activa",
+        headers=_superadmin_headers(db),
+    )
+
+    assert response.status_code == 404
 
 
 @pytest.mark.asyncio
@@ -708,3 +873,30 @@ async def test_api_fallo_broker_marca_reintentable_y_no_expone_error(
     assert "broker failed" not in response.text
     assert "30111222" not in response.text
     assert "alumna@example.com" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_api_error_broker_no_reabre_operacion_que_worker_ya_tomo(
+    purge_client, db, escenario_purga, monkeypatch
+):
+    client, _enqueued = purge_client
+
+    def delivered_then_raised(operacion_id: str):
+        operation = db.query(PurgaAlumno).filter_by(
+            id=operacion_id,
+        ).one()
+        operation.estado = "PROCESANDO"
+        db.commit()
+        raise RuntimeError("broker acknowledgement lost")
+
+    monkeypatch.setattr(purgar_alumno, "delay", delivered_then_raised)
+    response = await client.post(
+        f"/admin/alumnos/{escenario_purga['alumno'].id}/eliminacion",
+        json={"confirmacion_dni": escenario_purga["alumno"].dni},
+        headers=_superadmin_headers(db),
+    )
+
+    operation = db.query(PurgaAlumno).one()
+    assert response.status_code == 202
+    assert response.json()["estado"] == "PROCESANDO"
+    assert operation.estado == "PROCESANDO"

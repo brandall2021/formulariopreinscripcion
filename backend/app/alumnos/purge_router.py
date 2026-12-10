@@ -3,17 +3,15 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.alumnos.models import Alumno
 from app.alumnos.purge_models import PurgaAlumno
 from app.alumnos.purge_service import (
-    COMPLETADA,
     PENDIENTE,
+    PROCESANDO,
     REINTENTABLE,
     solicitar_purga,
-    marcar_purga_reintentable,
 )
 from app.auth.deps import require_roles
 from app.infra.db import get_db
@@ -55,7 +53,20 @@ def _queue(operacion: PurgaAlumno, db: Session) -> PurgaAccepted:
     try:
         purgar_alumno.delay(str(operacion.id))
     except Exception:
-        marcar_purga_reintentable(db, operacion.id, "BROKER_ERROR")
+        db.rollback()
+        db.execute(
+            update(PurgaAlumno)
+            .where(
+                PurgaAlumno.id == operacion.id,
+                PurgaAlumno.estado == PENDIENTE,
+            )
+            .values(
+                estado=REINTENTABLE,
+                ultimo_error_code="BROKER_ERROR",
+                updated_at=datetime.utcnow(),
+            )
+        )
+        db.commit()
         db.refresh(operacion)
     return _accepted(operacion)
 
@@ -82,6 +93,28 @@ def crear_purga(
         code = 404 if str(exc) == "alumno no encontrado" else 409
         raise HTTPException(code, str(exc)) from exc
     return _queue(operacion, db)
+
+
+@router.get(
+    "/{alumno_id}/eliminacion-activa",
+    response_model=PurgaAccepted,
+)
+def purga_activa(
+    alumno_id: int,
+    db: Session = Depends(get_db),
+):
+    operacion = db.execute(
+        select(PurgaAlumno)
+        .where(
+            PurgaAlumno.alumno_id == alumno_id,
+            PurgaAlumno.estado.in_((PENDIENTE, PROCESANDO, REINTENTABLE)),
+        )
+        .order_by(PurgaAlumno.created_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if operacion is None:
+        raise HTTPException(404, "no hay una purga activa para el alumno")
+    return _accepted(operacion)
 
 
 @router.get(

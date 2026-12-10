@@ -54,6 +54,8 @@ Sistema local/self-hosted para la **preinscripción** de ingresantes y la **audi
 Documentos de referencia:
 - Spec: `docs/superpowers/specs/2026-11-24-sistema-preinscripciones-face-design.md`
 - Plan: `docs/superpowers/plans/2026-11-24-sistema-preinscripciones-face.md`
+- Spec de superadmin/purga: `docs/superpowers/specs/2026-12-10-superadmin-purga-alumnos-design.md`
+- Plan de superadmin/purga: `docs/superpowers/plans/2026-12-10-superadmin-purga-alumnos.md`
 
 ## Ejecución local
 
@@ -264,8 +266,9 @@ La acción **Eliminar definitivamente** aparece únicamente para superadmin en
 **Administración → Alumnos**. Pide escribir el DNI completo y elimina de forma
 irreversible el alumno, solicitudes, consentimientos, OTP asociados a su correo,
 auditorías, observaciones, historiales, notificaciones y todos los PDFs de todas
-las versiones, incluso documentos reemplazados. Admin y auditor no pueden llamar
-la API de purga ni reintentar operaciones.
+las versiones, incluso documentos reemplazados y versiones/borradores de
+eliminación del bucket MinIO versionado. Admin y auditor no pueden llamar la API
+de purga ni reintentar operaciones.
 
 La operación se procesa en segundo plano: MinIO se borra antes que PostgreSQL.
 El estado solo llega a `COMPLETADA` tras completar ambos sistemas; ante fallas,
@@ -291,7 +294,9 @@ worker estén recuperados y usar **Reintentar purga**. Si una operación permane
 que ese trabajo ya no esté activo; no editar claves ni borrar registros a mano.
 La recuperación manual de un `PROCESANDO` está detallada en
 `docs/OPERACION_PRODUCCION.md`. Nunca marcar manualmente una operación como
-`COMPLETADA`.
+`COMPLETADA`. Si se recarga la página, al volver a abrir **Eliminar
+definitivamente** la interfaz consulta la operación activa existente y permite
+continuar el seguimiento/reintento sin crear otra.
 
 ## Verificación
 
@@ -309,7 +314,7 @@ cd frontend && npm run build
 docker compose -f infra/docker-compose.yml config --quiet
 ```
 
-Verificación del cambio de superadmin y purga (2026-12-10): backend **222 passed**, frontend **99 passed** y `npm run build` OK. La purga se probó con PostgreSQL de test y MinIO fake; no se ejecutó contra datos reales.
+Verificación del cambio de superadmin y purga (2026-12-10): backend **228 passed**, frontend **101 passed** y `npm run build` OK. La purga se probó con PostgreSQL de test y MinIO fake, incluido un bucket versionado; no se ejecutó contra datos reales.
 
 ## Lo que falta
 

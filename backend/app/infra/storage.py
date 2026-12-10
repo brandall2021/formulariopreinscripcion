@@ -35,7 +35,19 @@ class ObjectStore:
             return False
     def delete_object(self, key: str) -> None:
         try:
-            self.client.remove_object(self.bucket, key)
+            # A delete without version_id only creates a delete marker in
+            # versioned buckets; remove every physical version and marker.
+            versions = list(self.client.list_objects(
+                self.bucket, prefix=key, recursive=True, include_version=True,
+            ))
+            for version in versions:
+                if version.object_name != key:
+                    continue
+                self.client.remove_object(
+                    self.bucket,
+                    key,
+                    version_id=version.version_id,
+                )
         except S3Error as exc:
             if exc.code not in ("NoSuchKey", "NoSuchObject"):
                 raise

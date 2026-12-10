@@ -258,6 +258,9 @@ describe('AdminAlumnosComponent', () => {
     fixture.detectChanges();
 
     fixture.nativeElement.querySelector('[data-purge]').click();
+    http.expectOne(req => req.url.endsWith(
+      '/admin/alumnos/7/eliminacion-activa',
+    )).flush({}, { status: 404, statusText: 'Not Found' });
     fixture.detectChanges();
     const dialog = fixture.nativeElement.querySelector('[role="dialog"]');
     expect(dialog).toBeTruthy();
@@ -304,6 +307,9 @@ describe('AdminAlumnosComponent', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.detalleAbierto()).toBe(7);
     fixture.nativeElement.querySelector('[data-purge]').click();
+    http.expectOne(req => req.url.endsWith(
+      '/admin/alumnos/7/eliminacion-activa',
+    )).flush({}, { status: 404, statusText: 'Not Found' });
     fixture.detectChanges();
     const dialog = fixture.nativeElement.querySelector('[role="dialog"]');
     const input = dialog.querySelector(
@@ -344,6 +350,9 @@ describe('AdminAlumnosComponent', () => {
     esperarListado().flush(pagina([ficha]));
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[data-purge]').click();
+    http.expectOne(req => req.url.endsWith(
+      '/admin/alumnos/7/eliminacion-activa',
+    )).flush({}, { status: 404, statusText: 'Not Found' });
     fixture.detectChanges();
     const dialog = fixture.nativeElement.querySelector('[role="dialog"]');
     const input = dialog.querySelector(
@@ -401,6 +410,48 @@ describe('AdminAlumnosComponent', () => {
       created_at: '2026-12-10T10:00:00Z',
       updated_at: '2026-12-10T10:00:04Z',
       completed_at: '2026-12-10T10:00:04Z',
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Pérez, Ana');
+  }));
+
+  it('recupera y reintenta una operación activa al volver a abrir la ficha', fakeAsync(() => {
+    crearSincrono('superadmin');
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('[data-purge]').click();
+    http.expectOne(req => req.url.endsWith(
+      '/admin/alumnos/7/eliminacion-activa',
+    )).flush({
+      operacion_id: '5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+      estado: 'REINTENTABLE',
+    });
+    fixture.detectChanges();
+
+    const dialog = fixture.nativeElement.querySelector('[role="dialog"]');
+    expect(dialog.querySelector('[data-purge-dni]')).toBeNull();
+    expect(dialog.textContent).toContain('permanece inactivo');
+    const retry = dialog.querySelector('[data-purge-retry]') as HTMLButtonElement;
+    retry.click();
+    http.expectOne(req => req.url.endsWith(
+      '/admin/alumnos/eliminaciones/5cc83b0b-a30b-4ac7-97d0-412f35e10b26/reintentar',
+    )).flush({
+      operacion_id: '5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+      estado: 'PENDIENTE',
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Purga pendiente');
+
+    tick(2000);
+    http.expectOne(req => req.url.endsWith(
+      '/admin/alumnos/eliminaciones/5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+    )).flush({
+      operacion_id: '5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
+      estado: 'COMPLETADA',
+      intentos: 3,
+      created_at: '2026-12-10T10:00:00Z',
+      updated_at: '2026-12-10T10:00:06Z',
+      completed_at: '2026-12-10T10:00:06Z',
     });
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).not.toContain('Pérez, Ana');

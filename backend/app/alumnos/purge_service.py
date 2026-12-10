@@ -64,25 +64,40 @@ def solicitar_purga(
     return operacion
 
 
-def _marcar_reintentable(db: Session, operacion_id: UUID, error_code: str) -> None:
-    db.rollback()
-    operacion = db.get(PurgaAlumno, operacion_id)
-    if operacion is None or operacion.estado == COMPLETADA:
-        return
-    operacion.estado = REINTENTABLE
-    operacion.ultimo_error_code = error_code
-    operacion.updated_at = datetime.utcnow()
-    db.commit()
+def _marcar_reintentable(db: Session, operacion_id: UUID, error_code: str) -> bool:
+    return marcar_purga_reintentable(
+        db,
+        operacion_id,
+        error_code,
+        expected_states=(PROCESANDO,),
+    )
 
 
 def marcar_purga_reintentable(
-    db: Session, operacion_id: UUID | str, error_code: str
-) -> None:
+    db: Session,
+    operacion_id: UUID | str,
+    error_code: str,
+    expected_states: tuple[str, ...] = (PENDIENTE, REINTENTABLE),
+) -> bool:
     try:
         operacion_uuid = UUID(str(operacion_id))
     except (TypeError, ValueError):
-        return
-    _marcar_reintentable(db, operacion_uuid, error_code)
+        return False
+    db.rollback()
+    resultado = db.execute(
+        update(PurgaAlumno)
+        .where(
+            PurgaAlumno.id == operacion_uuid,
+            PurgaAlumno.estado.in_(expected_states),
+        )
+        .values(
+            estado=REINTENTABLE,
+            ultimo_error_code=error_code,
+            updated_at=datetime.utcnow(),
+        )
+    )
+    db.commit()
+    return resultado.rowcount == 1
 
 
 def _filas_eliminadas(db: Session, alumno_id: int, alumno_email: str) -> None:
