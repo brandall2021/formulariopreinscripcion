@@ -282,6 +282,22 @@ async def test_alta_normaliza_dni_y_correo(client, db):
 
 
 @pytest.mark.asyncio
+async def test_alta_rechaza_letras_o_simbolos_en_dni(client):
+    for dni in ("ABC30.123.456", "30-123-456"):
+        response = await client.post(
+            "/alumnos",
+            json={
+                "apellido": "Inválido",
+                "nombres": "DNI",
+                "dni": dni,
+                "email": f"{dni[:2].lower()}@example.com",
+            },
+            headers=_headers(),
+        )
+        assert response.status_code == 422, dni
+
+
+@pytest.mark.asyncio
 async def test_alta_y_edicion_rechazan_dni_o_correo_duplicado(
     client, db, escenario
 ):

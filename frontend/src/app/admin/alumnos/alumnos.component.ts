@@ -270,6 +270,7 @@ export class AdminAlumnosComponent implements OnInit {
         this.guardando.set(false);
         this.cancelarFormulario();
         this.mensaje.set(actual ? 'Alumno actualizado.' : 'Alumno creado.');
+        this.cargar(this.pagina()?.page ?? 1);
       },
       error: err => {
         this.guardando.set(false);
@@ -292,6 +293,7 @@ export class AdminAlumnosComponent implements OnInit {
           this.actualizarLocal(actualizado);
           this.cambiando.set(null);
           this.mensaje.set(actualizado.activo ? 'Alumno reactivado.' : 'Alumno desactivado.');
+          this.cargar(this.pagina()?.page ?? 1);
         },
         error: () => {
           this.cambiando.set(null);
@@ -336,9 +338,11 @@ export class AdminAlumnosComponent implements OnInit {
           URL.revokeObjectURL(url);
           this.descargando.set(null);
         },
-        error: () => {
+        error: err => {
           this.descargando.set(null);
-          this.error.set('No pudimos descargar la constancia.');
+          this.error.set(err?.status === 409
+            ? 'La constancia se habilita cuando la documentación está aprobada.'
+            : 'No pudimos descargar la constancia.');
         },
       });
   }

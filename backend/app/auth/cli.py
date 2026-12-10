@@ -50,6 +50,17 @@ def cmd_desactivar(args) -> None:
         print(f"desactivado {email}")
 
 
+def cmd_activar(args) -> None:
+    email = _normalizar(args.email)
+    with SessionLocal() as db:
+        user = db.query(Usuario).filter_by(email=email).first()
+        if user is None:
+            raise SystemExit(f"no existe el usuario {email}")
+        user.activo = True
+        db.commit()
+        print(f"activado {email}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="app.auth.cli")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -65,6 +76,10 @@ def build_parser() -> argparse.ArgumentParser:
     desactivar = sub.add_parser("desactivar", help="desactiva un usuario")
     desactivar.add_argument("--email", required=True)
     desactivar.set_defaults(func=cmd_desactivar)
+
+    activar = sub.add_parser("activar", help="activa un usuario")
+    activar.add_argument("--email", required=True)
+    activar.set_defaults(func=cmd_activar)
 
     return parser
 

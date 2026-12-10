@@ -24,6 +24,8 @@ logger = logging.getLogger("app.alumnos")
 
 
 def _dni_digitos(valor: str) -> str:
+    if not valor or not all(ch.isdigit() or ch in ". " for ch in valor):
+        raise ValueError("DNI inválido")
     digitos = "".join(ch for ch in valor if ch.isdigit())
     if len(digitos) < 6 or len(digitos) > 8:
         raise ValueError("DNI inválido")

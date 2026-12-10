@@ -55,6 +55,23 @@ def test_cli_no_expone_comando_password():
         ])
 
 
+def test_cli_reactiva_usuario_google(db, monkeypatch):
+    usuario = Usuario(
+        email="reactivar@gmail.com",
+        password_hash=None,
+        rol="auditor",
+        activo=False,
+    )
+    db.add(usuario)
+    db.commit()
+    monkeypatch.setattr(cli, "SessionLocal", lambda: db)
+
+    cli.cmd_activar(Namespace(email=" REACTIVAR@GMAIL.COM "))
+
+    actualizado = db.query(Usuario).filter_by(email="reactivar@gmail.com").one()
+    assert actualizado.activo is True
+
+
 def test_seed_demo_crea_usuarios_sin_hash(db):
     seed_usuarios(db)
 

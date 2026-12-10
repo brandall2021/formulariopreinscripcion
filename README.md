@@ -227,6 +227,10 @@ docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 \
 # Desactivar un usuario demo
 docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 \
   python -m app.auth.cli desactivar --email auditor@face.unt.edu.ar
+
+# Reactivar
+docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 \
+  python -m app.auth.cli activar --email auditor@face.unt.edu.ar
 ```
 
 Para producción: crear las cuentas reales, verificar el acceso Google y recién

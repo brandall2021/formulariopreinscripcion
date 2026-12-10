@@ -20,6 +20,8 @@ Este documento resume lo que falta para pasar de demo a producción y los pasos 
     python -m app.auth.cli crear --email administradora@face.unt.edu.ar --rol admin
   docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 \
     python -m app.auth.cli desactivar --email auditor@face.unt.edu.ar
+  docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 \
+    python -m app.auth.cli activar --email auditor@face.unt.edu.ar
   ```
   Crear y verificar las cuentas reales **antes** de desactivar las demo para no perder acceso.
 - **Acceso administrativo con Google**:

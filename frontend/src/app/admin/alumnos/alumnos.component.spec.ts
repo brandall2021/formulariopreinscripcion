@@ -170,6 +170,7 @@ describe('AdminAlumnosComponent', () => {
     const alta = http.expectOne(req => req.url.endsWith('/alumnos') && req.method === 'POST');
     alta.flush({ ...ficha, id: 8, apellido: 'Gómez', nombres: 'Laura',
       dni: '28999888', email: 'laura@example.com', solicitudes: [], notificaciones: [] });
+    esperarListado('1').flush(pagina([ficha]));
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Alumno creado.');
 
@@ -185,6 +186,7 @@ describe('AdminAlumnosComponent', () => {
     const patch = http.expectOne(req => req.url.endsWith('/alumnos/7') && req.method === 'PATCH');
     expect(patch.request.body.domicilio).toBe('Calle 2');
     patch.flush({ ...ficha, domicilio: 'Calle 2' });
+    esperarListado('1').flush(pagina([{ ...ficha, domicilio: 'Calle 2' }]));
   });
 
   it('confirma desactivación y actualiza localmente el estado', async () => {
@@ -200,6 +202,9 @@ describe('AdminAlumnosComponent', () => {
 
     const request = http.expectOne(req => req.url.endsWith('/alumnos/7/desactivar'));
     request.flush({ ...ficha, activo: false });
+    const recarga = esperarListado('1');
+    expect(recarga.request.params.get('estado')).toBe('todos');
+    recarga.flush(pagina([{ ...ficha, activo: false }]));
     fixture.detectChanges();
     expect(window.confirm).toHaveBeenCalled();
     expect(fixture.nativeElement.textContent).toContain('Inactivo');
@@ -238,6 +243,16 @@ describe('AdminAlumnosComponent', () => {
     post.flush({ id: 9, destinatario: 'ana@example.com', estado: 'PENDIENTE' });
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Correo reenviado a ana@example.com.');
+
+    const constancia = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((b: any) => b.textContent.trim() === 'Constancia') as HTMLButtonElement;
+    constancia.click();
+    http.expectOne(req => req.url.endsWith('/solicitudes/11/constancia'))
+      .flush(new Blob(), { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'La constancia se habilita cuando la documentación está aprobada.',
+    );
   });
 
   it('muestra errores de duplicado y de carga', async () => {
