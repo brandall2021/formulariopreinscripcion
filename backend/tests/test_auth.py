@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 from app.auth.models import OtpCodigo, Usuario
 from app.auth.google import GoogleIdentity
 from app.auth.service import (
-    authenticate_admin,
     authenticate_google,
     request_otp,
     verify_otp,
@@ -19,9 +18,6 @@ class FakeSender:
         self.mensajes = []
     def send(self, to, subject, body):
         self.mensajes.append((to, subject, body))
-
-from passlib.context import CryptContext
-crypt = CryptContext(schemes=["bcrypt"])
 
 CODIGO_FIJO = 123456
 
@@ -77,38 +73,6 @@ def test_otp_no_reutilizable(db: Session, monkeypatch):
     verify_otp(db, "reuso@example.com", code)
     with pytest.raises(ValueError, match="inválido o vencido"):
         verify_otp(db, "reuso@example.com", code)
-
-
-def test_login_admin_valida_rol_clave_y_estado(db: Session):
-    admin = Usuario(email="admin@face.unt.edu.ar",
-                    password_hash=crypt.hash("clave-secreta"),
-                    rol="admin", activo=True)
-    auditor = Usuario(email="auditor@face.unt.edu.ar",
-                      password_hash=crypt.hash("clave-secreta"),
-                      rol="auditor", activo=True)
-    db.add_all([admin, auditor])
-    db.commit()
-    token = authenticate_admin(db, " ADMIN@FACE.UNT.EDU.AR ", "clave-secreta")
-    payload = jwt.decode(token, get_settings().secret_key, algorithms=["HS256"])
-    assert payload["rol"] == "admin" and time.time() < payload["exp"] <= time.time() + 8 * 3600 + 5
-    with pytest.raises(ValueError, match="credenciales inválidas"):
-        authenticate_admin(db, "admin@face.unt.edu.ar", "clave-mala")
-    token_auditor = authenticate_admin(db, "auditor@face.unt.edu.ar", "clave-secreta")
-    payload_auditor = jwt.decode(token_auditor, get_settings().secret_key, algorithms=["HS256"])
-    assert payload_auditor["rol"] == "auditor"
-    admin.activo = False
-    db.commit()
-    with pytest.raises(ValueError, match="credenciales inválidas"):
-        authenticate_admin(db, "admin@face.unt.edu.ar", "clave-secreta")
-
-
-def test_usuario_google_sin_password_no_autentica_por_clave(db: Session):
-    db.add(Usuario(email="google@example.com", password_hash=None,
-                   rol="auditor", activo=True))
-    db.commit()
-
-    with pytest.raises(ValueError, match="credenciales inválidas"):
-        authenticate_admin(db, "google@example.com", "cualquier-clave")
 
 
 def test_google_auth_emite_jwt_para_usuario_habilitado(db: Session, monkeypatch):

@@ -73,7 +73,6 @@ async def test_crear_usuario_normaliza_email_y_rechaza_duplicado(client, db):
         "email": "persona@gmail.com",
         "rol": "auditor",
         "activo": True,
-        "tiene_password": False,
     }
     usuario = db.query(Usuario).filter_by(email="persona@gmail.com").one()
     assert usuario.password_hash is None

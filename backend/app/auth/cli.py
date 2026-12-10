@@ -3,33 +3,17 @@
 Uso dentro del contenedor de la API:
 
     python -m app.auth.cli listar
-    python -m app.auth.cli crear --email auditora@face.unt.edu.ar --rol auditor --password-stdin
-    python -m app.auth.cli password --email auditora@face.unt.edu.ar --password-stdin
+    python -m app.auth.cli crear --email auditora@face.unt.edu.ar --rol auditor
     python -m app.auth.cli desactivar --email admin@face.unt.edu.ar
 
-La contraseña se lee de stdin para no dejarla en el historial ni en `ps`.
+Las cuentas ingresan exclusivamente con Google.
 """
 import argparse
-import getpass
-import sys
-
-from passlib.context import CryptContext
 
 from app.auth.models import Usuario
 from app.infra.db import SessionLocal
 
-crypt = CryptContext(schemes=["bcrypt"])
 ROLES = ("admin", "auditor")
-
-
-def _leer_password(args) -> str:
-    if args.password_stdin:
-        password = sys.stdin.readline().rstrip("\n")
-    else:
-        password = getpass.getpass("Contraseña: ")
-    if len(password) < 10:
-        raise SystemExit("la contraseña debe tener al menos 10 caracteres")
-    return password
 
 
 def _normalizar(email: str) -> str:
@@ -45,28 +29,14 @@ def cmd_listar(_args) -> None:
 
 def cmd_crear(args) -> None:
     email = _normalizar(args.email)
-    password = _leer_password(args)
     with SessionLocal() as db:
         user = db.query(Usuario).filter_by(email=email).first()
         if user is not None:
-            raise SystemExit(f"el usuario {email} ya existe; usá 'password' o 'desactivar'")
-        db.add(Usuario(email=email, password_hash=crypt.hash(password),
+            raise SystemExit(f"el usuario {email} ya existe; usá 'desactivar' o la gestión web")
+        db.add(Usuario(email=email, password_hash=None,
                        rol=args.rol, activo=True))
         db.commit()
         print(f"creado {email} rol={args.rol}")
-
-
-def cmd_password(args) -> None:
-    email = _normalizar(args.email)
-    password = _leer_password(args)
-    with SessionLocal() as db:
-        user = db.query(Usuario).filter_by(email=email).first()
-        if user is None:
-            raise SystemExit(f"no existe el usuario {email}")
-        user.password_hash = crypt.hash(password)
-        user.activo = True
-        db.commit()
-        print(f"contraseña actualizada {email}")
 
 
 def cmd_desactivar(args) -> None:
@@ -90,13 +60,7 @@ def build_parser() -> argparse.ArgumentParser:
     crear = sub.add_parser("crear", help="crea un usuario admin/auditor")
     crear.add_argument("--email", required=True)
     crear.add_argument("--rol", choices=ROLES, required=True)
-    crear.add_argument("--password-stdin", action="store_true")
     crear.set_defaults(func=cmd_crear)
-
-    password = sub.add_parser("password", help="cambia la contraseña y reactiva")
-    password.add_argument("--email", required=True)
-    password.add_argument("--password-stdin", action="store_true")
-    password.set_defaults(func=cmd_password)
 
     desactivar = sub.add_parser("desactivar", help="desactiva un usuario")
     desactivar.add_argument("--email", required=True)

@@ -14,11 +14,6 @@ class OtpRequest(BaseModel):
 class OtpVerify(OtpRequest):
     code: str
 
-class AdminLogin(BaseModel):
-    email: EmailStr
-    password: str
-
-
 class GoogleLogin(BaseModel):
     credential: str
 
@@ -34,15 +29,6 @@ def verify_otp(data: OtpVerify, db: Session = Depends(get_db)):
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"access_token": token, "token_type": "bearer"}
-
-@router.post("/admin/login")
-def admin_login(data: AdminLogin, db: Session = Depends(get_db)):
-    try:
-        token = service.authenticate_admin(db, data.email, data.password)
-    except ValueError as exc:
-        raise HTTPException(401, str(exc)) from exc
-    return {"access_token": token, "token_type": "bearer"}
-
 
 @router.post("/google")
 def google_login(data: GoogleLogin, db: Session = Depends(get_db)):

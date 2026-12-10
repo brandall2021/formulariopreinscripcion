@@ -35,7 +35,6 @@ class UsuarioOut(BaseModel):
     email: str
     rol: str
     activo: bool
-    tiene_password: bool
 
 
 def _usuario_out(usuario: Usuario) -> UsuarioOut:
@@ -44,7 +43,6 @@ def _usuario_out(usuario: Usuario) -> UsuarioOut:
         email=usuario.email,
         rol=usuario.rol,
         activo=usuario.activo,
-        tiene_password=usuario.password_hash is not None,
     )
 
 

@@ -5,12 +5,9 @@ import time
 from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 import jwt
-from passlib.context import CryptContext
 from app.auth.google import GoogleIdentity, verify_google_id_token
 from app.auth.models import OtpCodigo, Usuario
 from app.infra.config import get_settings
-
-crypt = CryptContext(schemes=["bcrypt"])
 
 OTP_SESSION_TTL_SECONDS = 3600
 ADMIN_TOKEN_TTL_SECONDS = 8 * 3600
@@ -49,15 +46,6 @@ def _issue_admin_token(email: str, rol: str) -> str:
     exp = int(time.time()) + ADMIN_TOKEN_TTL_SECONDS
     return jwt.encode({"sub": email, "rol": rol, "exp": exp},
                       s.secret_key, algorithm="HS256")
-
-
-def authenticate_admin(db: Session, email: str, password: str) -> str:
-    email = email.strip().lower()
-    user = db.query(Usuario).filter_by(email=email, activo=True).first()
-    if user is None or user.rol not in ("admin", "auditor") \
-            or user.password_hash is None or not crypt.verify(password, user.password_hash):
-        raise ValueError("credenciales inválidas")
-    return _issue_admin_token(email, user.rol)
 
 
 def authenticate_google(db: Session, credential: str, verifier=None) -> str:

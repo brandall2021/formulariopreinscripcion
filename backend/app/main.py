@@ -46,7 +46,6 @@ app.add_middleware(
 _RATE_LIMITS = {
     "/auth/request-otp": (5, 60),
     "/auth/verify-otp": (10, 60),
-    "/auth/admin/login": (10, 60),
     "/auth/google": (10, 60),
     "/consulta": (10, 60),
 }

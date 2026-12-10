@@ -1,4 +1,3 @@
-from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 from app.auth.models import Usuario
 from app.catalogos.models import Carrera, Convocatoria, RequisitoDocumental, TipoDocumento
@@ -14,13 +13,12 @@ TIPOS = [
 CARRERAS = [("Contador Público", "CP"), ("Economía", "ECO"), ("Administración", "ADM")]
 
 def seed_usuarios(db: Session) -> None:
-    crypt = CryptContext(schemes=["bcrypt"])
-    for email, rol, password in (
-        ("auditor@face.unt.edu.ar", "auditor", "auditor-local"),
-        ("admin@face.unt.edu.ar", "admin", "admin-local"),
+    for email, rol in (
+        ("auditor@face.unt.edu.ar", "auditor"),
+        ("admin@face.unt.edu.ar", "admin"),
     ):
         if db.query(Usuario).filter_by(email=email).first() is None:
-            db.add(Usuario(email=email, password_hash=crypt.hash(password),
+            db.add(Usuario(email=email, password_hash=None,
                            rol=rol, activo=True))
     db.commit()
 
