@@ -91,14 +91,15 @@ npm run build
 CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless
 ```
 
-### 5) Credenciales demo locales
+### 5) Usuarios demo locales
 
-| Email | Rol | Password |
-|---|---|---|
-| `auditor@face.unt.edu.ar` | auditor | `auditor-local` |
-| `admin@face.unt.edu.ar` | admin | `admin-local` |
+| Email | Rol |
+|---|---|
+| `auditor@face.unt.edu.ar` | auditor |
+| `admin@face.unt.edu.ar` | admin |
 
-**No usar en producción.** Deben rotarse/eliminarse antes de exponer el sistema.
+No tienen acceso local: deben corresponder a cuentas Google y
+`GOOGLE_CLIENT_ID` debe estar configurado. **No usar en producción.**
 
 ## Variables de entorno
 
@@ -204,9 +205,10 @@ que no figure activa en FACE no puede ingresar.
 5. Redeployar tanto `api` como `frontend`; cambiar solo la variable de la API no
    actualiza un frontend ya compilado.
 
-Este flujo usa únicamente ID tokens para iniciar sesión: **no requiere Client
-Secret** ni acceso a Gmail, Drive u otras APIs. El OAuth Client ID no es una
-contraseña, pero los secretos restantes deben mantenerse fuera de Git.
+Este es el **único acceso administrativo**. El sistema no publica un endpoint
+de usuario/clave. Usa únicamente ID tokens: **no requiere Client Secret** ni
+acceso a Gmail, Drive u otras APIs. El OAuth Client ID es público; los secretos
+restantes deben mantenerse fuera de Git.
 
 #### Alta inicial y recuperación
 
@@ -218,13 +220,9 @@ CLI se conserva como vía de recuperación:
 # Listar
 docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 python -m app.auth.cli listar
 
-# Crear (lee la contraseña de stdin, mínimo 10 caracteres)
-docker exec -i face-preinscripciones-6bf2d3-fhxt9q-api-1 \
-  python -m app.auth.cli crear --email auditora@face.unt.edu.ar --rol auditor --password-stdin
-
-# Cambiar contraseña / reactivar
-docker exec -i face-preinscripciones-6bf2d3-fhxt9q-api-1 \
-  python -m app.auth.cli password --email auditora@face.unt.edu.ar --password-stdin
+# Crear una cuenta autorizada para Google
+docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 \
+  python -m app.auth.cli crear --email auditora@face.unt.edu.ar --rol auditor
 
 # Desactivar un usuario demo
 docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 \
@@ -234,6 +232,22 @@ docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 \
 Para producción: crear las cuentas reales, verificar el acceso Google y recién
 entonces desactivar desde Administración o CLI las cuentas demo y/o poner
 `SEED_DEMO=false`.
+
+### Padrón general de alumnos
+
+**Administración → Alumnos** carga el listado general con búsqueda, filtro por
+estado y páginas de 25 registros. Un administrador puede:
+
+- crear alumnos sin generar una solicitud;
+- modificar apellido, nombres, DNI, nacimiento, correo, celular, domicilio y
+  discapacidad;
+- desactivar o reactivar alumnos.
+
+La baja es lógica: solicitudes, documentos, auditorías, notificaciones e
+historial permanecen intactos. Un alumno desactivado sigue visible para el
+personal, pero no recibe nuevos códigos OTP ni puede continuar usando un token
+anterior. Los auditores pueden consultar el padrón y las fichas, sin
+modificarlas.
 
 ## Verificación
 

@@ -14,10 +14,10 @@ Este documento resume lo que falta para pasar de demo a producción y los pasos 
   - `SMTP_SSL=false`
   Luego redeploy y probar OTP/notificación.
 - **Rotar secretos expuestos**: revocar/rotar token GitHub y API key Dokploy que fueron compartidos en chat; revisar logs de deploy.
-- **Credenciales demo**: desactivar/cambiar usuarios seed `auditor@face.unt.edu.ar` y `admin@face.unt.edu.ar` o poner `SEED_DEMO=false` y crear usuarios productivos seguros. Para crear/rotar usuarios usar la CLI incluida en la imagen de la API:
+- **Usuarios demo**: desactivar usuarios seed `auditor@face.unt.edu.ar` y `admin@face.unt.edu.ar` o poner `SEED_DEMO=false`. El acceso administrativo es exclusivamente Google. Para crear la primera cuenta autorizada usar la CLI:
   ```bash
-  docker exec -i face-preinscripciones-6bf2d3-fhxt9q-api-1 \
-    python -m app.auth.cli crear --email auditora@face.unt.edu.ar --rol auditor --password-stdin
+  docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 \
+    python -m app.auth.cli crear --email administradora@face.unt.edu.ar --rol admin
   docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 \
     python -m app.auth.cli desactivar --email auditor@face.unt.edu.ar
   ```
@@ -36,8 +36,9 @@ Este documento resume lo que falta para pasar de demo a producción y los pasos 
   6. Probar una cuenta habilitada, una no habilitada y una desactivada antes de
      retirar las credenciales demo.
 
-  No se requiere Client Secret: FACE solo verifica ID tokens y no solicita
-  acceso a Gmail, Drive ni otras APIs. La CLI debe conservarse como recuperación.
+  No existe acceso administrativo por usuario/clave. No se requiere Client
+  Secret: FACE solo verifica ID tokens y no solicita acceso a Gmail, Drive ni
+  otras APIs. La CLI debe conservarse como recuperación.
 - **Dominios oficiales FACE**: reemplazar `sslip.io` por dominios institucionales, configurar DNS, habilitar Let’s Encrypt/Traefik y forzar HTTPS.
 - **Datos oficiales FACE §7**: carreras, tipos de ingresante, requisitos por convocatoria, importes/fechas reales, política de conservación, número WhatsApp habilitado.
 
@@ -45,7 +46,7 @@ Este documento resume lo que falta para pasar de demo a producción y los pasos 
 
 - CORS configurable por `CORS_ORIGINS`.
 - Headers de seguridad básicos: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS en HTTPS.
-- Rate limit en memoria para `/auth/request-otp`, `/auth/verify-otp`, `/auth/admin/login` y `/auth/google` (si se escala a más de una instancia, complementar en Traefik/WAF).
+- Rate limit en memoria para `/auth/request-otp`, `/auth/verify-otp` y `/auth/google` (si se escala a más de una instancia, complementar en Traefik/WAF).
 - El backend deriva la identidad del auditor del token JWT; ignora `auditor_id` enviado por el cliente.
 - `/documentos/{version_id}/validar` exige rol auditor/admin.
 - Docs OpenAPI deshabilitables con `EXPOSE_DOCS=false`.
@@ -93,6 +94,8 @@ Usar `mc mirror` o versión/replicación del bucket. Probar restauración de un 
 - [ ] `SEED_DEMO=false` en producción y usuarios reales creados.
 - [ ] `GOOGLE_CLIENT_ID` configurado igual en API/frontend y orígenes OAuth autorizados.
 - [ ] Acceso Google probado con cuentas habilitada, no habilitada y desactivada.
+- [ ] Padrón probado: alta, edición, desactivación/reactivación y conservación de historial.
+- [ ] Alumno desactivado sin envío OTP y sin acceso con token anterior.
 - [ ] Dominios oficiales + HTTPS válido.
 - [ ] Backups automáticos + restore probado.
 - [ ] Monitoreo/alertas activos.
