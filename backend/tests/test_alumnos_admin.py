@@ -1,4 +1,5 @@
 import time
+import logging
 
 import jwt
 import pytest
@@ -83,7 +84,7 @@ async def test_busqueda_devuelve_ficha_solicitudes_y_notificaciones(client, esce
     r = await client.get("/alumnos?dni=30.123.456", headers=_headers())
 
     assert r.status_code == 200
-    [ficha] = r.json()
+    [ficha] = r.json()["items"]
     assert ficha["id"] == alumno.id
     assert ficha["nombres"] == "Ana"
     assert ficha["dni"] == "30123456"
@@ -98,7 +99,9 @@ async def test_busqueda_devuelve_ficha_solicitudes_y_notificaciones(client, esce
 @pytest.mark.asyncio
 async def test_busqueda_valida_dni_y_devuelve_vacio_sin_coincidencias(client, escenario):
     assert (await client.get("/alumnos?dni=123", headers=_headers())).status_code == 422
-    assert (await client.get("/alumnos?dni=99999999", headers=_headers())).json() == []
+    assert (await client.get(
+        "/alumnos?dni=99999999", headers=_headers()
+    )).json()["items"] == []
 
 
 @pytest.mark.asyncio
@@ -107,7 +110,7 @@ async def test_busqueda_por_nombre_apellido_correo_y_dni_parcial(client, escenar
     for consulta in ("Pérez", "ana", "ana@example", "1234"):
         r = await client.get(f"/alumnos?q={consulta}", headers=_headers())
         assert r.status_code == 200, consulta
-        assert [ficha["id"] for ficha in r.json()] == [alumno.id], consulta
+        assert [ficha["id"] for ficha in r.json()["items"]] == [alumno.id], consulta
     assert (await client.get("/alumnos?q=a", headers=_headers())).status_code == 422
     assert (await client.get("/alumnos?q=12", headers=_headers())).status_code == 422
 
@@ -196,3 +199,213 @@ async def test_reenvio_valida_evento_y_existencia_previa(client, escenario):
         json={"evento": "OBSERVADA"},
         headers=_headers("alumno@example.com", None),
     )).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_listado_general_paginado_y_ordenado(client, db, escenario):
+    db.add_all([
+        Alumno(apellido="Alvarez", nombres="Zoe", dni="27111222",
+               email="zoe@example.com"),
+        Alumno(apellido="Zapata", nombres="Bruno", dni="35111222",
+               email="bruno@example.com"),
+    ])
+    db.commit()
+
+    response = await client.get(
+        "/alumnos?page=1&page_size=2&estado=todos",
+        headers=_headers(),
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert [item["apellido"] for item in data["items"]] == ["Alvarez", "Pérez"]
+    assert data == {
+        **data,
+        "page": 1,
+        "page_size": 2,
+        "total": 3,
+        "pages": 2,
+    }
+
+
+@pytest.mark.asyncio
+async def test_filtros_estado_y_pagina_fuera_de_rango(client, db, escenario):
+    inactivo = Alumno(apellido="Baja", nombres="Bea", dni="26111222",
+                      email="baja@example.com", activo=False)
+    db.add(inactivo)
+    db.commit()
+
+    activos = await client.get("/alumnos?estado=activos", headers=_headers())
+    inactivos = await client.get("/alumnos?estado=inactivos", headers=_headers())
+    fuera = await client.get(
+        "/alumnos?estado=todos&page=99&page_size=1", headers=_headers()
+    )
+
+    assert all(item["activo"] for item in activos.json()["items"])
+    assert [item["id"] for item in inactivos.json()["items"]] == [inactivo.id]
+    assert fuera.json()["items"] == []
+    assert fuera.json()["total"] == 2
+    assert fuera.json()["pages"] == 2
+
+
+@pytest.mark.asyncio
+async def test_listado_valida_limites_de_paginacion(client, escenario):
+    for query in ("page=0", "page_size=0", "page_size=101"):
+        response = await client.get(f"/alumnos?{query}", headers=_headers())
+        assert response.status_code == 422, query
+
+
+@pytest.mark.asyncio
+async def test_alta_normaliza_dni_y_correo(client, db):
+    response = await client.post(
+        "/alumnos",
+        json={
+            "apellido": "  Gómez ",
+            "nombres": " Laura ",
+            "dni": "30.123.456",
+            "fecha_nacimiento": "2000-02-03",
+            "email": " LAURA@Example.COM ",
+            "celular": " 3815550000 ",
+            "domicilio": " Calle 1 ",
+            "discapacidad": True,
+        },
+        headers=_headers(),
+    )
+
+    assert response.status_code == 201
+    assert response.json()["dni"] == "30123456"
+    assert response.json()["email"] == "laura@example.com"
+    alumno = db.get(Alumno, response.json()["id"])
+    assert alumno.apellido == "Gómez"
+    assert alumno.nombres == "Laura"
+    assert alumno.activo is True
+
+
+@pytest.mark.asyncio
+async def test_alta_y_edicion_rechazan_dni_o_correo_duplicado(
+    client, db, escenario
+):
+    alumno, _sol, _noti = escenario
+    otro = Alumno(apellido="Otro", nombres="Alumno", dni="28999888",
+                  email="otro@example.com")
+    db.add(otro)
+    db.commit()
+    base = {
+        "apellido": "Nuevo", "nombres": "Alumno", "dni": "30123456",
+        "email": "nuevo@example.com",
+    }
+
+    assert (await client.post("/alumnos", json=base, headers=_headers())).status_code == 409
+    assert (await client.post(
+        "/alumnos", json={**base, "dni": "27999888", "email": "ana@example.com"},
+        headers=_headers(),
+    )).status_code == 409
+    assert (await client.patch(
+        f"/alumnos/{alumno.id}", json={"dni": otro.dni}, headers=_headers(),
+    )).status_code == 409
+    assert (await client.patch(
+        f"/alumnos/{alumno.id}", json={"email": otro.email}, headers=_headers(),
+    )).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_patch_completo_conserva_omitidos_y_solicitudes(client, db, escenario):
+    alumno, sol, _noti = escenario
+
+    response = await client.patch(
+        f"/alumnos/{alumno.id}",
+        json={
+            "apellido": "  Pereira ",
+            "nombres": " Ana María ",
+            "dni": "30.123.456",
+            "fecha_nacimiento": "1995-04-06",
+            "discapacidad": True,
+        },
+        headers=_headers(),
+    )
+
+    assert response.status_code == 200
+    db.refresh(alumno)
+    assert alumno.apellido == "Pereira"
+    assert alumno.nombres == "Ana María"
+    assert alumno.email == "ana@example.com"
+    assert alumno.celular == "+5493815555555"
+    assert alumno.discapacidad is True
+    assert [item["id"] for item in response.json()["solicitudes"]] == [sol.id]
+
+
+@pytest.mark.asyncio
+async def test_desactivar_y_reactivar_conserva_historial(client, db, escenario):
+    alumno, sol, _noti = escenario
+
+    baja = await client.post(
+        f"/alumnos/{alumno.id}/desactivar", headers=_headers()
+    )
+    alta = await client.post(
+        f"/alumnos/{alumno.id}/activar", headers=_headers()
+    )
+
+    assert baja.status_code == 200
+    assert baja.json()["activo"] is False
+    assert [item["id"] for item in baja.json()["solicitudes"]] == [sol.id]
+    assert alta.status_code == 200
+    assert alta.json()["activo"] is True
+    assert db.get(Solicitud, sol.id) is not None
+
+
+@pytest.mark.asyncio
+async def test_auditor_no_puede_mutar_alumnos(client, escenario):
+    alumno, _sol, _noti = escenario
+    headers = _headers("auditor@face.unt.edu.ar", "auditor")
+    payload = {
+        "apellido": "Nuevo", "nombres": "Alumno",
+        "dni": "27999888", "email": "nuevo@example.com",
+    }
+
+    responses = [
+        await client.post("/alumnos", json=payload, headers=headers),
+        await client.patch(f"/alumnos/{alumno.id}", json={"nombres": "Otra"}, headers=headers),
+        await client.post(f"/alumnos/{alumno.id}/desactivar", headers=headers),
+        await client.post(f"/alumnos/{alumno.id}/activar", headers=headers),
+    ]
+    assert [response.status_code for response in responses] == [403, 403, 403, 403]
+
+
+@pytest.mark.asyncio
+async def test_mutaciones_de_alumno_inexistente_devuelven_404(client):
+    for method, path, body in (
+        ("PATCH", "/alumnos/999999", {"nombres": "Nadie"}),
+        ("POST", "/alumnos/999999/desactivar", None),
+        ("POST", "/alumnos/999999/activar", None),
+    ):
+        response = await client.request(method, path, json=body, headers=_headers())
+        assert response.status_code == 404
+        assert response.json() == {"detail": "alumno no encontrado"}
+
+
+@pytest.mark.asyncio
+async def test_mutaciones_registran_actor_accion_y_objetivo(
+    client, caplog
+):
+    caplog.set_level(logging.INFO, logger="app.alumnos")
+    creado = await client.post(
+        "/alumnos",
+        json={
+            "apellido": "Log", "nombres": "Alumno",
+            "dni": "25999888", "email": "log@example.com",
+        },
+        headers=_headers(),
+    )
+    alumno_id = creado.json()["id"]
+    await client.patch(
+        f"/alumnos/{alumno_id}", json={"domicilio": "Calle 2"}, headers=_headers()
+    )
+    await client.post(f"/alumnos/{alumno_id}/desactivar", headers=_headers())
+
+    texto = caplog.text
+    assert "admin@face.unt.edu.ar" in texto
+    assert str(alumno_id) in texto
+    assert "crear" in texto
+    assert "actualizar" in texto
+    assert "desactivar" in texto
+    assert "Bearer " not in texto
