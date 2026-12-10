@@ -8,7 +8,6 @@ export interface AdminUser {
   email: string;
   rol: 'admin' | 'auditor';
   activo: boolean;
-  tiene_password: boolean;
 }
 
 
@@ -75,7 +74,7 @@ export interface AdminUser {
                   <td>{{ user.email }}</td>
                   <td>{{ user.rol === 'admin' ? 'Administrador' : 'Auditor' }}</td>
                   <td><span class="status">{{ user.activo ? 'Activo' : 'Inactivo' }}</span></td>
-                  <td>{{ user.tiene_password ? 'Google + contraseña' : 'Google' }}</td>
+                  <td>Google</td>
                   <td class="actions">
                     <button
                       type="button"

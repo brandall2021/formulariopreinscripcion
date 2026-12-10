@@ -43,15 +43,15 @@ describe('AdminLoginComponent', () => {
     fixture = TestBed.createComponent(AdminLoginComponent);
   });
 
-  it('renderiza Google y conserva el formulario de contraseña', async () => {
+  it('renderiza únicamente el acceso con Google', async () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
     expect(google.element).toBe(
       fixture.nativeElement.querySelector('[data-google-button]'),
     );
-    expect(fixture.nativeElement.querySelector('input[type="email"]')).toBeTruthy();
-    expect(fixture.nativeElement.querySelector('input[type="password"]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('input[type="email"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('input[type="password"]')).toBeNull();
   });
 
   it('intercambia la credencial Google por JWT FACE y navega según rol', async () => {
@@ -66,6 +66,7 @@ describe('AdminLoginComponent', () => {
       '/auth/google',
       { credential: 'google-id-token' },
     );
+    expect(api.post.calls.allArgs().map(args => args[0])).toEqual(['/auth/google']);
     expect(auth.setToken).toHaveBeenCalledWith('face-token');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/admin/tablero');
   });

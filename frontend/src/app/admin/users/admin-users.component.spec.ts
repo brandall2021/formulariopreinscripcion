@@ -10,14 +10,12 @@ const USERS: AdminUser[] = [
     email: 'admin@gmail.com',
     rol: 'admin',
     activo: true,
-    tiene_password: true,
   },
   {
     id: 2,
     email: 'auditoria@gmail.com',
     rol: 'auditor',
     activo: false,
-    tiene_password: false,
   },
 ];
 
@@ -47,8 +45,8 @@ describe('AdminUsersComponent', () => {
     expect(text).toContain('auditor');
     expect(text).toContain('Activo');
     expect(text).toContain('Inactivo');
-    expect(text).toContain('Google + contraseña');
     expect(text).toContain('Google');
+    expect(text).not.toContain('contraseña');
   });
 
   it('exige un correo válido y un rol administrativo', () => {
@@ -63,7 +61,7 @@ describe('AdminUsersComponent', () => {
   it('crea el usuario, lo agrega al listado y limpia el correo', () => {
     const creado: AdminUser = {
       id: 3, email: 'nuevo@gmail.com', rol: 'auditor',
-      activo: true, tiene_password: false,
+      activo: true,
     };
     api.post.and.returnValue(of(creado));
     fixture.detectChanges();
