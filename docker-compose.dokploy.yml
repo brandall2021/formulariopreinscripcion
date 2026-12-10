@@ -9,6 +9,7 @@ services:
       DATABASE_URL: postgresql+psycopg://${FACE_DB_USER}:${FACE_DB_PASSWORD}@sistemas-postgresql-gmfeht:5432/${FACE_DB_NAME}
       SECRET_KEY: ${SECRET_KEY}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-cpereyra@face.unt.edu.ar}
       JWT_ALG: ${JWT_ALG}
       MINIO_ENDPOINT: minio:9000
       MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT}
