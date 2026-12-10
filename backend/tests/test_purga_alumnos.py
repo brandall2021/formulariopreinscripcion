@@ -2,10 +2,13 @@ import logging
 from contextlib import nullcontext
 from datetime import datetime, timedelta
 from threading import Event, Thread
+import time
 
 from minio.error import S3Error
+import jwt
 import pytest
 from sqlalchemy.orm import sessionmaker
+from httpx import ASGITransport, AsyncClient
 
 from app.alumnos.models import Alumno
 from app.auditorias.models import Auditoria, Observacion
@@ -15,10 +18,14 @@ from app.consentimientos.models import Consentimiento
 from app.documentos.models import Documento, DocumentoVersion
 from app.historial.models import HistorialEstado
 from app.infra.storage import ObjectStore
+from app.infra.config import get_settings
+from app.infra.db import get_db
+from app.main import app
 from app.notificaciones.models import Notificacion
 from app.solicitudes.models import Solicitud
 from app.alumnos.purge_models import PurgaAlumno
 from app.alumnos.purge_service import procesar_purga, solicitar_purga
+from worker.tasks import purgar_alumno
 
 
 class FakeStore:
@@ -460,3 +467,244 @@ def test_worker_purga_deja_reintentable_al_agotar_reintentos(
     assert result["estado"] == "REINTENTABLE"
     assert op.estado == "REINTENTABLE"
     assert op.ultimo_error_code == "REINTENTOS_AGOTADOS"
+
+
+@pytest.fixture
+async def purge_client(db, monkeypatch):
+    async def _get_db():
+        yield db
+
+    enqueued: list[str] = []
+
+    def delay(operacion_id: str):
+        enqueued.append(operacion_id)
+
+    monkeypatch.setattr(purgar_alumno, "delay", delay)
+    app.dependency_overrides[get_db] = _get_db
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client, enqueued
+    app.dependency_overrides.clear()
+
+
+def _superadmin_headers(db, role: str = "superadmin"):
+    email = get_settings().superadmin_email.strip().lower()
+    if db.query(Usuario).filter_by(email=email).first() is None:
+        db.add(Usuario(
+            email=email,
+            password_hash=None,
+            rol="superadmin",
+            activo=True,
+        ))
+        db.commit()
+    token = jwt.encode(
+        {"sub": email, "rol": role, "exp": int(time.time()) + 3600},
+        get_settings().secret_key,
+        algorithm="HS256",
+    )
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.mark.asyncio
+async def test_api_superadmin_dni_correcto_crea_y_encola_purga(
+    purge_client, db, escenario_purga
+):
+    client, enqueued = purge_client
+    response = await client.post(
+        f"/admin/alumnos/{escenario_purga['alumno'].id}/eliminacion",
+        json={"confirmacion_dni": escenario_purga["alumno"].dni},
+        headers=_superadmin_headers(db),
+    )
+
+    assert response.status_code == 202
+    assert response.json()["estado"] == "PENDIENTE"
+    assert enqueued == [response.json()["operacion_id"]]
+    assert db.get(Alumno, escenario_purga["alumno"].id).activo is False
+
+
+@pytest.mark.asyncio
+async def test_api_dni_incorrecto_no_encola_ni_cambia_estado(
+    purge_client, db, escenario_purga
+):
+    client, enqueued = purge_client
+    response = await client.post(
+        f"/admin/alumnos/{escenario_purga['alumno'].id}/eliminacion",
+        json={"confirmacion_dni": "30111223"},
+        headers=_superadmin_headers(db),
+    )
+
+    assert response.status_code == 409
+    assert enqueued == []
+    assert db.get(Alumno, escenario_purga["alumno"].id).activo is True
+    assert db.query(PurgaAlumno).count() == 0
+
+
+@pytest.mark.asyncio
+async def test_api_admin_y_auditor_no_pueden_purgar(
+    purge_client, db, escenario_purga
+):
+    client, enqueued = purge_client
+    db.add_all([
+        Usuario(
+            email="api-admin@example.com", password_hash=None,
+            rol="admin", activo=True,
+        ),
+        Usuario(
+            email="api-auditor@example.com", password_hash=None,
+            rol="auditor", activo=True,
+        ),
+    ])
+    db.commit()
+
+    for email, role in (
+        ("api-admin@example.com", "admin"),
+        ("api-auditor@example.com", "auditor"),
+    ):
+        token = jwt.encode(
+            {"sub": email, "rol": role, "exp": int(time.time()) + 3600},
+            get_settings().secret_key,
+            algorithm="HS256",
+        )
+        response = await client.post(
+            f"/admin/alumnos/{escenario_purga['alumno'].id}/eliminacion",
+            json={"confirmacion_dni": escenario_purga["alumno"].dni},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 403
+    assert enqueued == []
+
+
+@pytest.mark.asyncio
+async def test_api_alumno_inexistente_devuelve_404(purge_client, db):
+    client, enqueued = purge_client
+    response = await client.post(
+        "/admin/alumnos/999999/eliminacion",
+        json={"confirmacion_dni": "30111222"},
+        headers=_superadmin_headers(db),
+    )
+
+    assert response.status_code == 404
+    assert enqueued == []
+
+
+@pytest.mark.asyncio
+async def test_api_rechaza_duplicar_purga_pendiente(
+    purge_client, db, escenario_purga
+):
+    client, enqueued = purge_client
+    headers = _superadmin_headers(db)
+    path = f"/admin/alumnos/{escenario_purga['alumno'].id}/eliminacion"
+    payload = {"confirmacion_dni": escenario_purga["alumno"].dni}
+
+    first = await client.post(path, json=payload, headers=headers)
+    duplicate = await client.post(path, json=payload, headers=headers)
+
+    assert first.status_code == 202
+    assert duplicate.status_code == 409
+    assert len(enqueued) == 1
+    assert db.query(PurgaAlumno).count() == 1
+
+
+@pytest.mark.asyncio
+async def test_api_estado_no_expone_datos_del_alumno(
+    purge_client, db, escenario_purga
+):
+    client, _enqueued = purge_client
+    created = await client.post(
+        f"/admin/alumnos/{escenario_purga['alumno'].id}/eliminacion",
+        json={"confirmacion_dni": escenario_purga["alumno"].dni},
+        headers=_superadmin_headers(db),
+    )
+    response = await client.get(
+        f"/admin/alumnos/eliminaciones/{created.json()['operacion_id']}",
+        headers=_superadmin_headers(db),
+    )
+
+    assert response.status_code == 200
+    assert set(response.json()) == {
+        "operacion_id", "estado", "intentos", "created_at",
+        "updated_at", "completed_at",
+    }
+    body = response.text
+    assert "alumno_id" not in body
+    assert "30111222" not in body
+    assert "alumna@example.com" not in body
+    assert "solicitudes/1/dni/" not in body
+    assert "ultimo_error_code" not in body
+
+
+@pytest.mark.asyncio
+async def test_api_reintento_solo_encola_operacion_reintentable(
+    purge_client, db, escenario_purga
+):
+    client, enqueued = purge_client
+    headers = _superadmin_headers(db)
+    operation = PurgaAlumno(
+        alumno_id=escenario_purga["alumno"].id,
+        actor="admin@example.com",
+        estado="REINTENTABLE",
+        intentos=2,
+        ultimo_error_code="ALMACENAMIENTO_ERROR",
+    )
+    db.add(operation)
+    db.commit()
+
+    response = await client.post(
+        f"/admin/alumnos/eliminaciones/{operation.id}/reintentar",
+        headers=headers,
+    )
+
+    assert response.status_code == 202
+    assert response.json()["estado"] == "PENDIENTE"
+    assert enqueued == [str(operation.id)]
+    assert db.get(PurgaAlumno, operation.id).estado == "PENDIENTE"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["PENDIENTE", "PROCESANDO", "COMPLETADA"])
+async def test_api_rechaza_reintento_si_no_es_reintentable(
+    purge_client, db, escenario_purga, state
+):
+    client, enqueued = purge_client
+    operation = PurgaAlumno(
+        alumno_id=escenario_purga["alumno"].id,
+        actor="admin@example.com",
+        estado=state,
+        intentos=1,
+    )
+    db.add(operation)
+    db.commit()
+
+    response = await client.post(
+        f"/admin/alumnos/eliminaciones/{operation.id}/reintentar",
+        headers=_superadmin_headers(db),
+    )
+
+    assert response.status_code == 409
+    assert enqueued == []
+
+
+@pytest.mark.asyncio
+async def test_api_fallo_broker_marca_reintentable_y_no_expone_error(
+    purge_client, db, escenario_purga, monkeypatch
+):
+    client, _enqueued = purge_client
+
+    def fail_delay(_operation_id):
+        raise RuntimeError("broker failed 30111222 alumna@example.com")
+
+    monkeypatch.setattr(purgar_alumno, "delay", fail_delay)
+    response = await client.post(
+        f"/admin/alumnos/{escenario_purga['alumno'].id}/eliminacion",
+        json={"confirmacion_dni": escenario_purga["alumno"].dni},
+        headers=_superadmin_headers(db),
+    )
+
+    operation = db.query(PurgaAlumno).one()
+    assert response.status_code == 202
+    assert response.json()["estado"] == "REINTENTABLE"
+    assert operation.estado == "REINTENTABLE"
+    assert operation.ultimo_error_code == "BROKER_ERROR"
+    assert "broker failed" not in response.text
+    assert "30111222" not in response.text
+    assert "alumna@example.com" not in response.text

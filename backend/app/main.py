@@ -11,6 +11,7 @@ from app import alumnos, auditorias, auth, catalogos, consentimientos, consulta,
 from app.alumnos import purge_models  # noqa: F401
 from app.auditorias.router import router as auditorias_router
 from app.alumnos.router import router as alumnos_router, solicitudes_router as alumnos_solicitudes_router
+from app.alumnos.purge_router import router as alumno_purge_router
 from app.auth.router import router as auth_router
 from app.auth.users_router import router as users_router
 from app.catalogos.router import router as catalogos_router
@@ -80,6 +81,7 @@ async def security_and_rate_limit(request: Request, call_next):
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(alumnos_router)
+app.include_router(alumno_purge_router)
 app.include_router(alumnos_solicitudes_router)
 app.include_router(catalogos_router)
 app.include_router(documentos_router)
