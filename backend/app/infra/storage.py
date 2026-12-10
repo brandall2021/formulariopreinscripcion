@@ -1,5 +1,6 @@
 from datetime import timedelta
 from minio import Minio
+from minio.error import S3Error
 from app.infra.config import Settings
 
 class ObjectStore:
@@ -32,6 +33,12 @@ class ObjectStore:
             return True
         except Exception:
             return False
+    def delete_object(self, key: str) -> None:
+        try:
+            self.client.remove_object(self.bucket, key)
+        except S3Error as exc:
+            if exc.code not in ("NoSuchKey", "NoSuchObject"):
+                raise
     def presigned_put(self, key: str, content_type: str, expires: int) -> str:
         return self.public_client.presigned_put_object(self.bucket, key,
                                                        expires=timedelta(seconds=expires))

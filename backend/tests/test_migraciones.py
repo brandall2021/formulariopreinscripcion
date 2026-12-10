@@ -11,7 +11,7 @@ TABLAS = {
     "alumnos", "auditorias", "consentimientos", "convocatorias", "carreras",
     "documento_versiones", "documentos", "historial_estados", "notificaciones",
     "observaciones", "otp_codigos", "requisitos_documentales", "solicitudes",
-    "tipos_documentos", "usuarios",
+    "tipos_documentos", "usuarios", "eliminaciones_alumnos",
 }
 
 
@@ -41,6 +41,19 @@ def test_migracion_crea_todas_las_tablas(test_engine):
     assert str(activo["default"]).lower() in ("true", "1")
     indices_alumnos = inspect(test_engine).get_indexes("alumnos")
     assert any(index["column_names"] == ["activo"] for index in indices_alumnos)
+    columnas_purga = {
+        column["name"] for column in inspect(test_engine).get_columns("eliminaciones_alumnos")
+    }
+    assert columnas_purga == {
+        "id", "alumno_id", "actor", "estado", "intentos",
+        "ultimo_error_code", "created_at", "updated_at", "completed_at",
+    }
+    indices_purga = inspect(test_engine).get_indexes("eliminaciones_alumnos")
+    assert any(
+        index["column_names"] == ["estado", "created_at"] for index in indices_purga
+    )
+    assert any(index["column_names"] == ["alumno_id"] for index in indices_purga)
+    assert inspect(test_engine).get_foreign_keys("eliminaciones_alumnos") == []
     with test_engine.connect() as conn:
         assert conn.execute(text("SELECT 1 FROM alembic_version")).scalar() is not None
 

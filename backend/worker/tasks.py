@@ -29,3 +29,42 @@ def recordar_observaciones():
     from app.notificaciones.recordatorios import enviar_recordatorios
     with SessionLocal() as db:
         return enviar_recordatorios(db, on_enqueue=enviar_notificacion.delay)
+
+
+@celery_app.task(name="alumnos.purgar", bind=True, max_retries=5)
+def purgar_alumno(self, operacion_id: str):
+    from app.alumnos.purge_service import (
+        COMPLETADA,
+        REINTENTABLE,
+        marcar_purga_reintentable,
+        procesar_purga,
+    )
+    from app.alumnos.purge_models import PurgaAlumno
+    from app.infra.config import get_settings
+    from app.infra.storage import ObjectStore
+
+    with SessionLocal() as db:
+        try:
+            store = ObjectStore(get_settings())
+            operacion = procesar_purga(operacion_id, db, store)
+            return {"id": str(operacion.id), "estado": operacion.estado}
+        except Exception:
+            try:
+                actual = db.get(PurgaAlumno, operacion_id)
+                if actual is not None and actual.estado != COMPLETADA:
+                    if actual.estado != REINTENTABLE:
+                        marcar_purga_reintentable(
+                            db, operacion_id, "WORKER_ERROR"
+                        )
+                    if self.request.retries >= self.max_retries:
+                        marcar_purga_reintentable(
+                            db, operacion_id, "REINTENTOS_AGOTADOS"
+                        )
+            except Exception:
+                db.rollback()
+            if self.request.retries >= self.max_retries:
+                return {"id": str(operacion_id), "estado": REINTENTABLE}
+            raise self.retry(
+                exc=RuntimeError("purga reintentable"),
+                countdown=60 * 2 ** self.request.retries,
+            )

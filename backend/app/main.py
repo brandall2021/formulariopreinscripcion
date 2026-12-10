@@ -8,6 +8,7 @@ from sqlalchemy import text
 from starlette.responses import JSONResponse
 
 from app import alumnos, auditorias, auth, catalogos, consentimientos, consulta, documentos, historial, notificaciones, solicitudes  # noqa: F401
+from app.alumnos import purge_models  # noqa: F401
 from app.auditorias.router import router as auditorias_router
 from app.alumnos.router import router as alumnos_router, solicitudes_router as alumnos_solicitudes_router
 from app.auth.router import router as auth_router
