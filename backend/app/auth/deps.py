@@ -2,6 +2,7 @@ from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 import jwt
+from app.alumnos.models import Alumno
 from app.auth.models import Usuario
 from app.infra.config import get_settings
 from app.infra.db import get_db
@@ -34,6 +35,11 @@ def require_roles(*roles: str):
             user = db.query(Usuario).filter_by(email=email, activo=True).first()
             if user is None or user.rol != rol:
                 raise HTTPException(401, "usuario inactivo o no autorizado")
+        elif rol == "alumno":
+            email = str(claims.get("sub", "")).strip().lower()
+            alumno = db.query(Alumno).filter_by(email=email).first()
+            if alumno is not None and not alumno.activo:
+                raise HTTPException(401, "alumno inactivo")
         claims["rol"] = rol
         return claims
     return dep

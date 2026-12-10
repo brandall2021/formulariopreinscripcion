@@ -4,6 +4,7 @@ import time
 import jwt
 import pytest
 from sqlalchemy.orm import Session
+from app.alumnos.models import Alumno
 from app.auth.models import OtpCodigo, Usuario
 from app.auth.google import GoogleIdentity
 from app.auth.service import (
@@ -73,6 +74,43 @@ def test_otp_no_reutilizable(db: Session, monkeypatch):
     verify_otp(db, "reuso@example.com", code)
     with pytest.raises(ValueError, match="inválido o vencido"):
         verify_otp(db, "reuso@example.com", code)
+
+
+def test_request_otp_no_envia_a_alumno_inactivo(db: Session, monkeypatch):
+    db.add(Alumno(
+        apellido="Baja",
+        nombres="Ana",
+        dni="30111222",
+        email="inactiva@example.com",
+        activo=False,
+    ))
+    db.commit()
+    sender = FakeSender()
+
+    request_otp(db, " INACTIVA@example.com ", sender)
+
+    assert sender.mensajes == []
+    assert db.query(OtpCodigo).filter_by(email="inactiva@example.com").count() == 0
+
+
+def test_verify_otp_rechaza_alumno_desactivado_aunque_codigo_valido(
+    db: Session, monkeypatch
+):
+    alumno = Alumno(
+        apellido="Baja",
+        nombres="Luis",
+        dni="30999888",
+        email="baja@example.com",
+        activo=True,
+    )
+    db.add(alumno)
+    db.commit()
+    _, code = _pedir_otp(db, monkeypatch, alumno.email)
+    alumno.activo = False
+    db.commit()
+
+    with pytest.raises(ValueError, match="acceso no autorizado"):
+        verify_otp(db, alumno.email, code)
 
 
 def test_google_auth_emite_jwt_para_usuario_habilitado(db: Session, monkeypatch):

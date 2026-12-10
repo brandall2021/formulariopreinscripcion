@@ -151,3 +151,21 @@ async def test_usuario_desactivado_con_token_vigente_es_rechazado(
 
     assert resp.status_code == 401
     assert resp.json() == {"detail": "usuario inactivo o no autorizado"}
+
+
+@pytest.mark.asyncio
+async def test_jwt_alumno_vigente_es_rechazado_si_fue_desactivado(
+    client, db, escenario
+):
+    _sol, _doc, _version, _autenticado, _otro = escenario
+    alumno = db.query(Alumno).filter_by(email="alumno-authz@example.com").one()
+    alumno.activo = False
+    db.commit()
+
+    resp = await client.get(
+        "/solicitudes/mia",
+        headers={"Authorization": f"Bearer {_token(alumno.email, None)}"},
+    )
+
+    assert resp.status_code == 401
+    assert resp.json() == {"detail": "alumno inactivo"}

@@ -5,6 +5,7 @@ import time
 from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 import jwt
+from app.alumnos.models import Alumno
 from app.auth.google import GoogleIdentity, verify_google_id_token
 from app.auth.models import OtpCodigo, Usuario
 from app.infra.config import get_settings
@@ -17,6 +18,9 @@ def _hash(code: str) -> str:
 
 def request_otp(db: Session, email: str, sender) -> None:
     email = email.strip().lower()
+    alumno = db.query(Alumno).filter_by(email=email).first()
+    if alumno is not None and not alumno.activo:
+        return
     code = f"{secrets.randbelow(1000000):06d}"
     s = get_settings()
     db.add(OtpCodigo(email=email, hash_codigo=_hash(code),
@@ -27,6 +31,9 @@ def request_otp(db: Session, email: str, sender) -> None:
 
 def verify_otp(db: Session, email: str, code: str) -> str:
     email = email.strip().lower()
+    alumno = db.query(Alumno).filter_by(email=email).first()
+    if alumno is not None and not alumno.activo:
+        raise ValueError("acceso no autorizado")
     row = db.query(OtpCodigo).filter_by(email=email).order_by(OtpCodigo.id.desc()).first()
     if row is None or row.usado_en or row.expira_en < datetime.utcnow() \
             or row.intentos >= get_settings().otp_max_intentos:

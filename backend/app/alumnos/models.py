@@ -14,4 +14,5 @@ class Alumno(Base):
     celular: Mapped[str | None] = mapped_column(String(30), nullable=True)
     domicilio: Mapped[str | None] = mapped_column(String(300), nullable=True)
     discapacidad: Mapped[bool] = mapped_column(Boolean, default=False)
+    activo: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

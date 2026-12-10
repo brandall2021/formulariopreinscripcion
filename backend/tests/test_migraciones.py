@@ -33,6 +33,14 @@ def test_migracion_crea_todas_las_tablas(test_engine):
         if column["name"] == "password_hash"
     )
     assert password_hash["nullable"] is True
+    activo = next(
+        column for column in inspect(test_engine).get_columns("alumnos")
+        if column["name"] == "activo"
+    )
+    assert activo["nullable"] is False
+    assert str(activo["default"]).lower() in ("true", "1")
+    indices_alumnos = inspect(test_engine).get_indexes("alumnos")
+    assert any(index["column_names"] == ["activo"] for index in indices_alumnos)
     with test_engine.connect() as conn:
         assert conn.execute(text("SELECT 1 FROM alembic_version")).scalar() is not None
 
