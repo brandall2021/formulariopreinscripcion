@@ -6,7 +6,7 @@ from app.auditorias.models import Auditoria, Observacion
 from app.auditorias.service import registrar_auditoria
 from app.auth.models import Usuario
 from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
-from app.documentos.models import Documento
+from app.documentos.models import Documento, DocumentoVersion
 from app.solicitudes.models import Solicitud
 
 @pytest.fixture
@@ -171,15 +171,105 @@ def test_rechazo_registra_motivo_y_auditor(solicitud_en_auditoria, db: Session):
     assert json.loads(audit.notas) == [decision]
 
 
+def test_legajo_zip_usa_una_carpeta_plana_y_resuelve_colisiones(
+        solicitud_en_auditoria, db: Session):
+    from zipfile import ZipFile
+    from minio.error import S3Error
+    from app.auditorias.legajo import crear_legajo
+
+    sol, primer_documento, _ = solicitud_en_auditoria
+    alumno = db.get(Alumno, sol.alumno_id)
+    alumno.apellido = "O'Connor/Sur"
+    alumno.nombres = "María José"
+    alumno.dni = "32.123.456"
+    sol.dni = alumno.dni
+
+    segundo_documento = Documento(
+        solicitud_id=sol.id,
+        tipo_documento_id=primer_documento.tipo_documento_id,
+        orden=2,
+        estado="EN_REVISION",
+        version=1,
+        version_vigente_id=2,
+    )
+    tercer_documento = Documento(
+        solicitud_id=sol.id,
+        tipo_documento_id=primer_documento.tipo_documento_id,
+        orden=3,
+        estado="EN_REVISION",
+        version=1,
+        version_vigente_id=3,
+    )
+    db.add_all([segundo_documento, tercer_documento])
+    db.flush()
+
+    documentos = [
+        (primer_documento, "objeto-uno"),
+        (segundo_documento, "objeto-dos"),
+        (tercer_documento, "objeto-faltante"),
+    ]
+    for documento, object_key in documentos:
+        db.add(DocumentoVersion(
+            documento_id=documento.id,
+            numero=1,
+            object_key=object_key,
+            mime="application/pdf",
+            bytes=6,
+            checksum="a" * 64,
+            creado_por="auditor@example.com",
+        ))
+    db.commit()
+
+    class MissingObject(S3Error):
+        def __init__(self):
+            super().__init__(None, "NoSuchKey", "NoSuchKey", None, None, None)
+
+    class Store:
+        def get_bytes(self, object_key: str) -> bytes:
+            if object_key == "objeto-faltante":
+                raise MissingObject()
+            return object_key.encode()
+
+    archivo = crear_legajo(db, Store(), alumno)
+    stem = "solicitud-32123456-maria-jose-o-connor-sur"
+    with ZipFile(archivo) as legajo:
+        entries = legajo.namelist()
+        manifest = json.loads(legajo.read(f"{stem}/legajo.json"))
+
+    pdf_entries = [entry for entry in entries if entry.endswith(".pdf")]
+    assert f"{stem}/legajo.json" in entries
+    assert len(pdf_entries) == 2
+    assert all(entry.startswith(f"{stem}/") and entry.count("/") == 1 for entry in pdf_entries)
+    assert len(set(pdf_entries)) == 2
+    assert any(f"-doc-{segundo_documento.id}.pdf" in entry for entry in pdf_entries)
+
+    version_rows = [
+        version
+        for documento in manifest["solicitudes"][0]["documentos"]
+        for version in documento["versiones"]
+    ]
+    assert {version["archivo"] for version in version_rows if version["archivo"]} == set(pdf_entries)
+    missing = next(version for version in version_rows if version["archivo"] is None)
+    assert missing["error"] == "El archivo no está en el almacenamiento."
+
+
+def test_nombre_base_legajo_maneja_componentes_vacios():
+    from app.alumnos.models import Alumno
+    from app.auditorias.legajo import nombre_base_legajo
+
+    alumno = Alumno(apellido="", nombres="María", dni="")
+
+    assert nombre_base_legajo(alumno) == "solicitud-sin-dni-maria-sin-nombre"
+
+
 def test_superadmin_puede_exportar_legajo(solicitud_en_auditoria, db: Session):
     import jwt
-    from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from app.auditorias.router import router as auditorias_router
     from app.auth.models import Usuario
     from app.documentos.router import get_store
     from app.infra.config import get_settings
     from app.infra.db import get_db
+    from app.main import app, origins
 
     sol, _, _ = solicitud_en_auditoria
     settings = get_settings()
@@ -192,8 +282,6 @@ def test_superadmin_puede_exportar_legajo(solicitud_en_auditoria, db: Session):
     db.add(superadmin)
     db.commit()
 
-    app = FastAPI()
-    app.include_router(auditorias_router)
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_store] = lambda: object()
     token = jwt.encode(
@@ -202,13 +290,22 @@ def test_superadmin_puede_exportar_legajo(solicitud_en_auditoria, db: Session):
         algorithm="HS256",
     )
 
-    response = TestClient(app).get(
-        f"/auditorias/solicitudes/{sol.id}/legajo",
-        headers={"Authorization": f"Bearer {token}"},
-    )
-
-    assert response.status_code == 200
-    assert response.headers["content-type"] == "application/zip"
+    try:
+        response = TestClient(app).get(
+            f"/auditorias/solicitudes/{sol.id}/legajo",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Origin": origins[0],
+            },
+        )
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "application/zip"
+        assert response.headers["content-disposition"] == (
+            'attachment; filename="solicitud-32123456-maria-lopez.zip"'
+        )
+        assert "content-disposition" in response.headers["access-control-expose-headers"].lower()
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_reauditoria_audita_solo_documentos_pendientes(solicitud_en_auditoria,

@@ -1,5 +1,7 @@
 import json
 import logging
+import re
+import unicodedata
 from tempfile import SpooledTemporaryFile
 from zipfile import ZipFile
 
@@ -19,6 +21,34 @@ logger = logging.getLogger(__name__)
 EXTENSIONES = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png"}
 
 
+def nombre_base_legajo(alumno: Alumno) -> str:
+    def componente(valor: str | None, fallback: str) -> str:
+        texto = unicodedata.normalize("NFKD", valor or "")
+        texto = texto.encode("ascii", "ignore").decode("ascii").lower()
+        return re.sub(r"[^a-z0-9]+", "-", texto).strip("-") or fallback
+
+    dni = re.sub(r"\D", "", alumno.dni or "") or "sin-dni"
+    nombres = componente(alumno.nombres, "sin-nombre")
+    apellido = componente(alumno.apellido, "sin-nombre")
+    return f"solicitud-{dni}-{nombres}-{apellido}"
+
+
+def _nombre_unico(nombre: str, documento_id: int, usados: set[str]) -> str:
+    if nombre not in usados:
+        usados.add(nombre)
+        return nombre
+
+    stem, extension = nombre.rsplit(".", 1)
+    base = f"{stem}-doc-{documento_id}"
+    candidato = f"{base}.{extension}"
+    sufijo = 2
+    while candidato in usados:
+        candidato = f"{base}-{sufijo}.{extension}"
+        sufijo += 1
+    usados.add(candidato)
+    return candidato
+
+
 def datos_fila(fila, excluir=()):
     return {col.key: getattr(fila, col.key) for col in inspect(type(fila)).column_attrs
             if col.key not in excluir}
@@ -28,6 +58,8 @@ def crear_legajo(db, store, alumno: Alumno):
     archivo = SpooledTemporaryFile(max_size=8 * 1024 * 1024)
     solicitudes = []
     faltantes = 0
+    stem = nombre_base_legajo(alumno)
+    nombres_archivo: set[str] = set()
     try:
         with ZipFile(archivo, "w") as zip_file:
             for sol in db.query(Solicitud).filter_by(alumno_id=alumno.id).order_by(Solicitud.id):
@@ -54,7 +86,8 @@ def crear_legajo(db, store, alumno: Alumno):
                         extension = EXTENSIONES.get(version.mime, "bin")
                         sufijo = "" if version.numero == doc.version else f"-v{version.numero}"
                         nombre = nombre_archivo(sol.dni, tipo.codigo, extension, sufijo)
-                        ruta = f"solicitud-{sol.id}/documento-{doc.id}/{nombre}"
+                        nombre = _nombre_unico(nombre, doc.id, nombres_archivo)
+                        ruta = f"{stem}/{nombre}"
                         try:
                             contenido = store.get_bytes(version.object_key)
                         except S3Error as exc:
@@ -72,7 +105,10 @@ def crear_legajo(db, store, alumno: Alumno):
                 solicitudes.append(datos)
             manifiesto = {"alumno": datos_fila(alumno), "archivos_faltantes": faltantes,
                           "solicitudes": solicitudes}
-            zip_file.writestr("legajo.json", json.dumps(manifiesto, ensure_ascii=False, indent=2, default=str))
+            zip_file.writestr(
+                f"{stem}/legajo.json",
+                json.dumps(manifiesto, ensure_ascii=False, indent=2, default=str),
+            )
         archivo.seek(0)
         return archivo
     except Exception:

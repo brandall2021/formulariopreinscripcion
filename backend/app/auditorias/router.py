@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from app.alumnos.models import Alumno
-from app.auditorias.legajo import crear_legajo, leer_legajo
+from app.auditorias.legajo import crear_legajo, leer_legajo, nombre_base_legajo
 from app.auditorias.models import Auditoria, Observacion
 from app.auditorias.service import registrar_auditoria
 from app.auth.deps import require_roles
@@ -211,7 +211,7 @@ def exportar_legajo(solicitud_id: int, db: Session = Depends(get_db),
     logging.getLogger(__name__).info("exportacion_legajo alumno_id=%s usuario_id=%s", alumno.id, usuario.id)
     return StreamingResponse(leer_legajo(archivo), media_type="application/zip", headers={
         "Cache-Control": "private, no-store",
-        "Content-Disposition": f'attachment; filename="legajo-{alumno.id}.zip"',
+        "Content-Disposition": f'attachment; filename="{nombre_base_legajo(alumno)}.zip"',
     })
 
 
