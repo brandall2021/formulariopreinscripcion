@@ -91,6 +91,24 @@ describe('AdminAlumnosComponent', () => {
     );
   }
 
+  function botonAccesible(label: string): HTMLButtonElement {
+    const button = fixture.nativeElement.querySelector(
+      `button[aria-label="${label}"]`,
+    ) as HTMLButtonElement | null;
+    expect(button).withContext(`button ${label}`).toBeTruthy();
+    return button!;
+  }
+
+  function abrirDetalleAlumno() {
+    botonAccesible('Ver detalle de Pérez, Ana').click();
+    fixture.detectChanges();
+  }
+
+  function abrirArchivosSolicitud(numero: string) {
+    botonAccesible(`Ver archivos de solicitud ${numero}`).click();
+    fixture.detectChanges();
+  }
+
   afterEach(() => {
     localStorage.removeItem('face_token');
     http.verify();
@@ -680,5 +698,240 @@ describe('AdminAlumnosComponent', () => {
     esperarListado().flush({}, { status: 500, statusText: 'Error' });
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('No pudimos cargar el padrón');
+  });
+
+  it('muestra y previsualiza los archivos vigentes de cada solicitud', async () => {
+    await crear();
+    const segundaSolicitud = {
+      ...ficha.solicitudes[0],
+      id: 12,
+      numero: 'FACE-2026-00012',
+      carrera: 'Abogacía',
+    };
+    esperarListado().flush(pagina([{
+      ...ficha,
+      solicitudes: [...ficha.solicitudes, segundaSolicitud],
+    }]));
+    fixture.detectChanges();
+    abrirDetalleAlumno();
+
+    abrirArchivosSolicitud('FACE-2026-00011');
+    http.expectOne(req => req.url.endsWith('/auditorias/solicitudes/11/documentos'))
+      .flush([{
+        documento_id: 21,
+        tipo_documento_id: 1,
+        tipo_nombre: 'DNI',
+        orden: 1,
+        version: 2,
+        estado: 'APROBADO',
+        object_key: 'privado/dni.pdf',
+        observaciones: [],
+      }]);
+    fixture.detectChanges();
+
+    const archivosPrimera = fixture.nativeElement.querySelector(
+      'section[aria-label="Archivos de solicitud FACE-2026-00011"]',
+    ) as HTMLElement;
+    expect(archivosPrimera.textContent).toContain('DNI');
+    expect(archivosPrimera.textContent).toContain('Archivo 1');
+    expect(archivosPrimera.textContent).toContain('v2');
+    expect(archivosPrimera.textContent).not.toContain('privado/dni.pdf');
+    expectIconOnly(archivosPrimera);
+
+    spyOn(URL, 'createObjectURL').and.returnValue('blob:documento-21');
+    const revoke = spyOn(URL, 'revokeObjectURL');
+    botonAccesible('Ver archivo DNI de solicitud FACE-2026-00011, archivo 1').click();
+    http.expectOne(req => req.url.endsWith('/documentos/21/archivo'))
+      .flush(new Blob(['pdf'], { type: 'application/pdf' }));
+    fixture.detectChanges();
+    expect(archivosPrimera.querySelector('iframe[title="Vista previa del documento 21"]'))
+      .toBeTruthy();
+
+    botonAccesible('Cerrar vista previa del archivo DNI de solicitud FACE-2026-00011, archivo 1')
+      .click();
+    fixture.detectChanges();
+    expect(revoke).toHaveBeenCalledWith('blob:documento-21');
+
+    abrirArchivosSolicitud('FACE-2026-00012');
+    http.expectOne(req => req.url.endsWith('/auditorias/solicitudes/12/documentos'))
+      .flush([{
+        documento_id: 22,
+        tipo_documento_id: 2,
+        tipo_nombre: 'Certificado',
+        orden: 1,
+        version: 1,
+        estado: 'EN_REVISION',
+        object_key: 'privado/certificado.pdf',
+        observaciones: [],
+      }]);
+    fixture.detectChanges();
+    const archivosSegunda = fixture.nativeElement.querySelector(
+      'section[aria-label="Archivos de solicitud FACE-2026-00012"]',
+    ) as HTMLElement;
+    expect(archivosSegunda.textContent).toContain('Certificado');
+    expect(archivosSegunda.textContent).not.toContain('DNI · Archivo 1');
+  });
+
+  it('muestra un estado vacío cuando la solicitud no tiene documentos', async () => {
+    await crear();
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    abrirDetalleAlumno();
+    abrirArchivosSolicitud('FACE-2026-00011');
+
+    http.expectOne(req => req.url.endsWith('/auditorias/solicitudes/11/documentos'))
+      .flush([]);
+    fixture.detectChanges();
+
+    const archivos = fixture.nativeElement.querySelector(
+      'section[aria-label="Archivos de solicitud FACE-2026-00011"]',
+    ) as HTMLElement;
+    expect(archivos.textContent).toContain('No hay archivos subidos para esta solicitud.');
+  });
+
+  it('permite reintentar cuando falla la carga de documentos', async () => {
+    await crear();
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    abrirDetalleAlumno();
+    abrirArchivosSolicitud('FACE-2026-00011');
+
+    http.expectOne(req => req.url.endsWith('/auditorias/solicitudes/11/documentos'))
+      .flush({}, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'No se pudieron cargar los archivos de la solicitud.',
+    );
+
+    botonAccesible('Reintentar carga de archivos de solicitud FACE-2026-00011').click();
+    http.expectOne(req => req.url.endsWith('/auditorias/solicitudes/11/documentos'))
+      .flush([]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'No hay archivos subidos para esta solicitud.',
+    );
+  });
+
+  it('muestra un error si el archivo no está disponible', async () => {
+    await crear();
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    abrirDetalleAlumno();
+    abrirArchivosSolicitud('FACE-2026-00011');
+    http.expectOne(req => req.url.endsWith('/auditorias/solicitudes/11/documentos'))
+      .flush([{
+        documento_id: 21,
+        tipo_documento_id: 1,
+        tipo_nombre: 'DNI',
+        orden: 1,
+        version: 1,
+        estado: 'APROBADO',
+        object_key: 'privado/dni.pdf',
+        observaciones: [],
+      }]);
+    fixture.detectChanges();
+
+    botonAccesible('Ver archivo DNI de solicitud FACE-2026-00011, archivo 1').click();
+    http.expectOne(req => req.url.endsWith('/documentos/21/archivo'))
+      .flush(new Blob(), { status: 404, statusText: 'Not Found' });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('El archivo validado no está disponible.');
+    expect(fixture.nativeElement.querySelector('iframe, img[alt^="Vista previa"]')).toBeNull();
+  });
+
+  it('previsualiza imágenes y rechaza formatos no compatibles', async () => {
+    await crear();
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    abrirDetalleAlumno();
+    abrirArchivosSolicitud('FACE-2026-00011');
+    http.expectOne(req => req.url.endsWith('/auditorias/solicitudes/11/documentos'))
+      .flush([
+        {
+          documento_id: 21,
+          tipo_documento_id: 1,
+          tipo_nombre: 'Foto',
+          orden: 1,
+          version: 1,
+          estado: 'APROBADO',
+          object_key: 'privado/foto.png',
+          observaciones: [],
+        },
+        {
+          documento_id: 22,
+          tipo_documento_id: 2,
+          tipo_nombre: 'Adjunto',
+          orden: 1,
+          version: 1,
+          estado: 'APROBADO',
+          object_key: 'privado/adjunto.txt',
+          observaciones: [],
+        },
+      ]);
+    fixture.detectChanges();
+    spyOn(URL, 'createObjectURL').and.returnValues('blob:foto', 'blob:adjunto');
+
+    botonAccesible('Ver archivo Foto de solicitud FACE-2026-00011, archivo 1').click();
+    http.expectOne(req => req.url.endsWith('/documentos/21/archivo'))
+      .flush(new Blob(['png'], { type: 'image/png' }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('img[alt="Vista previa del documento 21"]'))
+      .toBeTruthy();
+
+    botonAccesible('Ver archivo Adjunto de solicitud FACE-2026-00011, archivo 1').click();
+    http.expectOne(req => req.url.endsWith('/documentos/22/archivo'))
+      .flush(new Blob(['texto'], { type: 'text/plain' }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Este formato no admite vista previa.');
+    expect(fixture.nativeElement.querySelector('iframe, img[alt^="Vista previa"]')).toBeNull();
+  });
+
+  it('libera las URL temporales al cambiar de documento y destruir la vista', async () => {
+    await crear();
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    abrirDetalleAlumno();
+    abrirArchivosSolicitud('FACE-2026-00011');
+    http.expectOne(req => req.url.endsWith('/auditorias/solicitudes/11/documentos'))
+      .flush([
+        {
+          documento_id: 21,
+          tipo_documento_id: 1,
+          tipo_nombre: 'DNI',
+          orden: 1,
+          version: 1,
+          estado: 'APROBADO',
+          object_key: 'privado/dni.pdf',
+          observaciones: [],
+        },
+        {
+          documento_id: 22,
+          tipo_documento_id: 2,
+          tipo_nombre: 'Certificado',
+          orden: 1,
+          version: 1,
+          estado: 'APROBADO',
+          object_key: 'privado/certificado.pdf',
+          observaciones: [],
+        },
+      ]);
+    fixture.detectChanges();
+    spyOn(URL, 'createObjectURL').and.returnValues('blob:primero', 'blob:segundo');
+    const revoke = spyOn(URL, 'revokeObjectURL');
+
+    botonAccesible('Ver archivo DNI de solicitud FACE-2026-00011, archivo 1').click();
+    http.expectOne(req => req.url.endsWith('/documentos/21/archivo'))
+      .flush(new Blob(['pdf 1'], { type: 'application/pdf' }));
+    fixture.detectChanges();
+
+    botonAccesible('Ver archivo Certificado de solicitud FACE-2026-00011, archivo 1').click();
+    http.expectOne(req => req.url.endsWith('/documentos/22/archivo'))
+      .flush(new Blob(['pdf 2'], { type: 'application/pdf' }));
+    fixture.detectChanges();
+    expect(revoke).toHaveBeenCalledWith('blob:primero');
+
+    fixture.destroy();
+    expect(revoke).toHaveBeenCalledWith('blob:segundo');
   });
 });

@@ -1,8 +1,10 @@
 import { DatePipe } from '@angular/common';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { Component, DestroyRef, ElementRef, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { AuthService } from '../../core/auth.service';
+import { AuditoriaService, DocumentoAuditoria } from '../../auditoria/auditoria.service';
 import { EMPTY, Subscription, catchError, switchMap, takeWhile, timer } from 'rxjs';
 import { IconActionButtonComponent } from '../../shared/icon-action-button.component';
 import {
@@ -15,6 +17,12 @@ import {
   EventoNotificacion,
 } from './admin-alumnos.service';
 import { AlumnoFormComponent } from './alumno-form.component';
+
+type VistaPreviaDocumento = {
+  id: number;
+  url: string;
+  pdf: SafeResourceUrl | null;
+};
 
 
 @Component({
@@ -31,6 +39,23 @@ import { AlumnoFormComponent } from './alumno-form.component';
     .tabla th, .tabla td { padding: 10px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
     .tabla th { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: #4a5568; }
     .detalle { background: #f8fafc; padding: 14px; }
+    .documentos-solicitud {
+      display: grid; gap: 10px; margin-top: 10px; padding: 12px;
+      border: 1px solid var(--line); border-radius: 8px; background: #fff;
+    }
+    .documentos-subidos { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+    .documentos-subidos li {
+      display: flex; align-items: flex-start; justify-content: space-between;
+      flex-wrap: wrap; gap: 8px; padding-block: 8px; border-bottom: 1px solid var(--line);
+    }
+    .vista-documento { display: grid; gap: 8px; }
+    .vista-documento iframe {
+      display: block; width: 100%; height: min(70vh, 720px);
+      border: 1px solid var(--line);
+    }
+    .vista-documento img {
+      display: block; max-width: 100%; max-height: 70vh; object-fit: contain;
+    }
     .datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 18px; }
     .datos dt { font-size: .78rem; font-weight: 750; color: var(--muted); }
     .datos dd { margin: 2px 0 0; overflow-wrap: anywhere; }
@@ -186,9 +211,74 @@ import { AlumnoFormComponent } from './alumno-form.component';
                                           [disabled]="descargando() === sol.id"
                                           [busy]="descargando() === sol.id"
                                           (click)="constancia(sol)" />
+                                        <app-icon-action-button
+                                          [icon]="solicitudDocumentosAbierta() === sol.id ? 'eye-off' : 'eye'"
+                                          [label]="(solicitudDocumentosAbierta() === sol.id ? 'Ocultar archivos de solicitud ' : 'Ver archivos de solicitud ') + (sol.numero || sol.id)"
+                                          [expanded]="solicitudDocumentosAbierta() === sol.id"
+                                          [busy]="cargandoDocumentos()[sol.id] === true"
+                                          (click)="alternarDocumentos(sol.id)" />
                                       </div>
                                     </td>
                                   </tr>
+                                  @if (solicitudDocumentosAbierta() === sol.id) {
+                                    <tr>
+                                      <td colspan="4">
+                                        <section class="documentos-solicitud stack" role="region"
+                                          [attr.aria-label]="'Archivos de solicitud ' + (sol.numero || sol.id)">
+                                          <h4>Archivos subidos</h4>
+                                          @if (cargandoDocumentos()[sol.id]) {
+                                            <p role="status">Cargando archivos…</p>
+                                          } @else if (erroresCargaDocumentos()[sol.id]; as errorDocumentos) {
+                                            <p role="alert">{{ errorDocumentos }}</p>
+                                            <app-icon-action-button icon="retry"
+                                              [label]="'Reintentar carga de archivos de solicitud ' + (sol.numero || sol.id)"
+                                              (click)="reintentarCargaDocumentos(sol.id)" />
+                                          } @else if (documentosPorSolicitud()[sol.id]; as archivos) {
+                                            @if (archivos.length === 0) {
+                                              <p class="muted">No hay archivos subidos para esta solicitud.</p>
+                                            } @else {
+                                              <ul class="documentos-subidos">
+                                                @for (doc of archivos; track doc.documento_id) {
+                                                  <li>
+                                                    <div>
+                                                      <strong>{{ doc.tipo_nombre || 'Documento' }}</strong>
+                                                      · Archivo {{ doc.orden || 1 }} · v{{ doc.version }} · {{ doc.estado }}
+                                                    </div>
+                                                    <div class="acciones">
+                                                      <app-icon-action-button icon="eye"
+                                                        [label]="'Ver archivo ' + (doc.tipo_nombre || 'documento') + ' de solicitud ' + (sol.numero || sol.id) + ', archivo ' + (doc.orden || 1)"
+                                                        [disabled]="cargandoArchivo() === doc.documento_id"
+                                                        [busy]="cargandoArchivo() === doc.documento_id"
+                                                        (click)="previsualizarDocumento(doc)" />
+                                                    </div>
+                                                    @if (erroresArchivo()[doc.documento_id]; as errorArchivo) {
+                                                      <p role="alert">{{ errorArchivo }}</p>
+                                                    }
+                                                    @if (vistaPrevia(); as vista) {
+                                                      @if (vista.id === doc.documento_id) {
+                                                        <div class="vista-documento">
+                                                          <app-icon-action-button icon="close"
+                                                            [label]="'Cerrar vista previa del archivo ' + (doc.tipo_nombre || 'documento') + ' de solicitud ' + (sol.numero || sol.id) + ', archivo ' + (doc.orden || 1)"
+                                                            (click)="cerrarVistaPrevia()" />
+                                                          @if (vista.pdf; as pdf) {
+                                                            <iframe [src]="pdf"
+                                                              [title]="'Vista previa del documento ' + doc.documento_id"></iframe>
+                                                          } @else {
+                                                            <img [src]="vista.url"
+                                                              [alt]="'Vista previa del documento ' + doc.documento_id">
+                                                          }
+                                                        </div>
+                                                      }
+                                                    }
+                                                  </li>
+                                                }
+                                              </ul>
+                                            }
+                                          }
+                                        </section>
+                                      </td>
+                                    </tr>
+                                  }
                                 }
                               </tbody>
                             </table>
@@ -297,7 +387,9 @@ import { AlumnoFormComponent } from './alumno-form.component';
 export class AdminAlumnosComponent implements OnInit {
   private fb = inject(FormBuilder);
   private service = inject(AdminAlumnosService);
+  private auditoria = inject(AuditoriaService);
   private auth = inject(AuthService);
+  private sanitizer = inject(DomSanitizer);
   private destroyRef = inject(DestroyRef);
   readonly filtros = this.fb.nonNullable.group({
     q: [''],
@@ -310,6 +402,13 @@ export class AdminAlumnosComponent implements OnInit {
   readonly mostrarFormulario = signal(false);
   readonly alumnoEditando = signal<AlumnoFicha | null>(null);
   readonly detalleAbierto = signal<number | null>(null);
+  readonly solicitudDocumentosAbierta = signal<number | null>(null);
+  readonly documentosPorSolicitud = signal<Record<number, DocumentoAuditoria[]>>({});
+  readonly cargandoDocumentos = signal<Record<number, boolean>>({});
+  readonly erroresCargaDocumentos = signal<Record<number, string>>({});
+  readonly cargandoArchivo = signal<number | null>(null);
+  readonly erroresArchivo = signal<Record<number, string>>({});
+  readonly vistaPrevia = signal<VistaPreviaDocumento | null>(null);
   readonly guardando = signal(false);
   readonly cambiando = signal<number | null>(null);
   readonly reenviando = signal<number | null>(null);
@@ -325,6 +424,10 @@ export class AdminAlumnosComponent implements OnInit {
   private purgaPolling?: Subscription;
   private elementoQueAbrioPurga: HTMLElement | null = null;
   private purgaDialogNativo?: HTMLDialogElement;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.cerrarVistaPrevia());
+  }
 
   @ViewChild('purgaDialog')
   set dialogoPurga(elemento: ElementRef<HTMLDialogElement> | undefined) {
@@ -527,7 +630,11 @@ export class AdminAlumnosComponent implements OnInit {
         page: Math.min(actual.page, Math.max(1, pages)),
       };
     });
-    if (this.detalleAbierto() === alumnoId) this.detalleAbierto.set(null);
+    if (this.detalleAbierto() === alumnoId) {
+      this.detalleAbierto.set(null);
+      this.solicitudDocumentosAbierta.set(null);
+      this.cerrarVistaPrevia();
+    }
   }
 
   cargar(page = 1) {
@@ -614,7 +721,105 @@ export class AdminAlumnosComponent implements OnInit {
   }
 
   alternarDetalle(id: number) {
-    this.detalleAbierto.update(actual => actual === id ? null : id);
+    const actual = this.detalleAbierto();
+    this.detalleAbierto.set(actual === id ? null : id);
+    this.solicitudDocumentosAbierta.set(null);
+    this.cerrarVistaPrevia();
+  }
+
+  alternarDocumentos(solicitudId: number) {
+    if (this.solicitudDocumentosAbierta() === solicitudId) {
+      this.solicitudDocumentosAbierta.set(null);
+      this.cerrarVistaPrevia();
+      return;
+    }
+
+    this.cerrarVistaPrevia();
+    this.solicitudDocumentosAbierta.set(solicitudId);
+    if (Object.prototype.hasOwnProperty.call(this.documentosPorSolicitud(), solicitudId)
+      || this.cargandoDocumentos()[solicitudId]) return;
+    this.cargarDocumentosSolicitud(solicitudId);
+  }
+
+  reintentarCargaDocumentos(solicitudId: number) {
+    if (this.solicitudDocumentosAbierta() !== solicitudId
+      || this.cargandoDocumentos()[solicitudId]) return;
+    this.cargarDocumentosSolicitud(solicitudId);
+  }
+
+  private cargarDocumentosSolicitud(solicitudId: number) {
+    this.erroresCargaDocumentos.update(errores => {
+      const copia = { ...errores };
+      delete copia[solicitudId];
+      return copia;
+    });
+    this.cargandoDocumentos.update(cargando => ({ ...cargando, [solicitudId]: true }));
+    this.auditoria.documentos(solicitudId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: documentos => {
+          this.cargandoDocumentos.update(cargando => ({ ...cargando, [solicitudId]: false }));
+          this.documentosPorSolicitud.update(actual => ({ ...actual, [solicitudId]: documentos }));
+        },
+        error: () => {
+          this.cargandoDocumentos.update(cargando => ({ ...cargando, [solicitudId]: false }));
+          this.erroresCargaDocumentos.update(errores => ({
+            ...errores,
+            [solicitudId]: 'No se pudieron cargar los archivos de la solicitud.',
+          }));
+        },
+      });
+  }
+
+  previsualizarDocumento(doc: DocumentoAuditoria) {
+    const id = doc.documento_id;
+    this.cerrarVistaPrevia();
+    this.erroresArchivo.update(errores => {
+      const copia = { ...errores };
+      delete copia[id];
+      return copia;
+    });
+    this.cargandoArchivo.set(id);
+    this.auditoria.archivo(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: archivo => {
+          if (this.cargandoArchivo() !== id) return;
+          this.cargandoArchivo.set(null);
+          if (!['application/pdf', 'image/jpeg', 'image/png'].includes(archivo.type)) {
+            this.erroresArchivo.update(errores => ({
+              ...errores,
+              [id]: 'Este formato no admite vista previa.',
+            }));
+            return;
+          }
+          const url = URL.createObjectURL(archivo);
+          this.vistaPrevia.set({
+            id,
+            url,
+            pdf: archivo.type === 'application/pdf'
+              ? this.sanitizer.bypassSecurityTrustResourceUrl(url)
+              : null,
+          });
+        },
+        error: ({ status }) => {
+          if (this.cargandoArchivo() !== id) return;
+          this.cargandoArchivo.set(null);
+          this.erroresArchivo.update(errores => ({
+            ...errores,
+            [id]: status === 404
+              ? 'El archivo validado no está disponible.'
+              : 'No se pudo abrir el archivo. Intentá nuevamente.',
+          }));
+        },
+      });
+  }
+
+  cerrarVistaPrevia() {
+    const actual = this.vistaPrevia();
+    if (actual) URL.revokeObjectURL(actual.url);
+    this.vistaPrevia.set(null);
+    this.cargandoArchivo.set(null);
   }
 
   reenviar(sol: AlumnoSolicitud, evento: string) {
