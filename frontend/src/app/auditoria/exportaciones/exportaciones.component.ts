@@ -134,8 +134,14 @@ export class ExportacionesComponent implements OnInit {
     this.exportandoLegajo.set(sol.id);
     this.errorLegajo.set('');
     this.auditoria.legajo(sol.id).subscribe({
-      next: archivo => {
-        guardarArchivo(archivo, `legajo-solicitud-${sol.id}.zip`);
+      next: respuesta => {
+        const archivo = respuesta.body;
+        if (archivo) {
+          const nombre = respuesta.headers.get('Content-Disposition')
+            ?.match(/filename="?([^";]+)"?/i)?.[1]
+            || `legajo-solicitud-${sol.id}.zip`;
+          guardarArchivo(archivo, nombre);
+        }
         this.exportandoLegajo.set(null);
       },
       error: () => {

@@ -100,7 +100,7 @@ export class AuditoriaService {
   }
 
   legajo(solicitudId: number) {
-    return this.api.descargar(`/auditorias/solicitudes/${solicitudId}/legajo`);
+    return this.api.descargarRespuesta(`/auditorias/solicitudes/${solicitudId}/legajo`);
   }
 
   listado(filtros: FiltrosListado) {

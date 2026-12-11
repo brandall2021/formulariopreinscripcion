@@ -17,6 +17,13 @@ export class ApiService {
     return this.http.get(`${this.base}${path}`, { responseType: 'blob' });
   }
 
+  descargarRespuesta(path: string) {
+    return this.http.get(`${this.base}${path}`, {
+      responseType: 'blob',
+      observe: 'response',
+    });
+  }
+
   post<T>(path: string, body: unknown) {
     return this.http.post<T>(`${this.base}${path}`, body);
   }

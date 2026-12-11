@@ -45,13 +45,26 @@ describe('ExportacionesComponent', () => {
     expect(fixture.nativeElement.textContent).not.toContain('FACE-4');
   });
 
-  it('descarga el legajo de la solicitud elegida', () => {
+  it('descarga el legajo con el nombre enviado por el servidor', () => {
+    const crearElemento = spyOn(document, 'createElement').and.callThrough();
+    const click = spyOn(HTMLAnchorElement.prototype, 'click').and.stub();
+    spyOn(URL, 'createObjectURL').and.returnValue('blob:legajo');
     const [solicitud] = fixture.componentInstance.solicitudesFiltradas();
     fixture.componentInstance.exportarLegajo(solicitud);
 
     const req = httpMock.expectOne(`${base}/auditorias/solicitudes/3/legajo`);
     expect(req.request.method).toBe('GET');
-    req.flush(new Blob(['zip'], { type: 'application/zip' }));
+    req.flush(new Blob(['zip'], { type: 'application/zip' }), {
+      headers: {
+        'Content-Disposition': 'attachment; filename="solicitud-32123456-maria-lopez.zip"',
+      },
+    });
+
+    const link = crearElemento.calls.all()
+      .map(call => call.returnValue)
+      .find(element => element instanceof HTMLAnchorElement) as HTMLAnchorElement;
+    expect(link.download).toBe('solicitud-32123456-maria-lopez.zip');
+    expect(click).toHaveBeenCalled();
     expect(fixture.componentInstance.exportandoLegajo()).toBeNull();
   });
 
