@@ -201,7 +201,7 @@ def exportar_legajo(solicitud_id: int, db: Session = Depends(get_db),
                     store: ObjectStore = Depends(get_store),
                     claims: dict = Depends(require_roles("auditor", "admin"))):
     usuario = db.query(Usuario).filter_by(email=claims.get("sub"), activo=True).first()
-    if usuario is None or usuario.rol not in ("auditor", "admin"):
+    if usuario is None or usuario.rol not in ("auditor", "admin", "superadmin"):
         raise HTTPException(403, "auditor no autorizado")
     sol = db.get(Solicitud, solicitud_id)
     alumno = db.get(Alumno, sol.alumno_id) if sol else None

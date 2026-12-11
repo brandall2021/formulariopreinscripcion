@@ -171,6 +171,46 @@ def test_rechazo_registra_motivo_y_auditor(solicitud_en_auditoria, db: Session):
     assert json.loads(audit.notas) == [decision]
 
 
+def test_superadmin_puede_exportar_legajo(solicitud_en_auditoria, db: Session):
+    import jwt
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.auditorias.router import router as auditorias_router
+    from app.auth.models import Usuario
+    from app.documentos.router import get_store
+    from app.infra.config import get_settings
+    from app.infra.db import get_db
+
+    sol, _, _ = solicitud_en_auditoria
+    settings = get_settings()
+    superadmin = Usuario(
+        email=settings.superadmin_email,
+        password_hash=None,
+        rol="superadmin",
+        activo=True,
+    )
+    db.add(superadmin)
+    db.commit()
+
+    app = FastAPI()
+    app.include_router(auditorias_router)
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_store] = lambda: object()
+    token = jwt.encode(
+        {"sub": settings.superadmin_email, "rol": "superadmin", "exp": 9999999999},
+        settings.secret_key,
+        algorithm="HS256",
+    )
+
+    response = TestClient(app).get(
+        f"/auditorias/solicitudes/{sol.id}/legajo",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/zip"
+
+
 def test_reauditoria_audita_solo_documentos_pendientes(solicitud_en_auditoria,
                                                        db: Session):
     sol, aprobado, auditor_id = solicitud_en_auditoria
