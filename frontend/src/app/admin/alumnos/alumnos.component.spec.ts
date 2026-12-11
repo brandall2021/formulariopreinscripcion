@@ -361,7 +361,13 @@ describe('AdminAlumnosComponent', () => {
     await crear('superadmin');
     esperarListado().flush(pagina([ficha]));
     fixture.detectChanges();
-    fixture.nativeElement.querySelector('[data-purge]').click();
+    const opener = fixture.nativeElement.querySelector(
+      '[data-purge] button',
+    ) as HTMLButtonElement;
+    const focusSpy = spyOn(HTMLElement.prototype, 'focus').and.callThrough();
+    opener.focus();
+    focusSpy.calls.reset();
+    opener.click();
     http.expectOne(req => req.url.endsWith(
       '/admin/alumnos/7/eliminacion-activa',
     )).flush({}, { status: 503, statusText: 'Unavailable' });
@@ -386,7 +392,10 @@ describe('AdminAlumnosComponent', () => {
 
     (dialog.querySelector('button[aria-label="Cancelar purga"]') as HTMLButtonElement).click();
     fixture.detectChanges();
+    await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(focusSpy.calls.mostRecent().object).toBe(opener);
   });
 
   it('polls hasta completar, elimina la ficha y detiene las consultas', fakeAsync(() => {

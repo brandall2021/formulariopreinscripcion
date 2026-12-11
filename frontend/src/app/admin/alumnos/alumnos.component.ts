@@ -343,9 +343,11 @@ export class AdminAlumnosComponent implements OnInit {
 
   abrirPurga(alumno: AlumnoFicha, activador?: EventTarget | null) {
     if (!this.esSuperadmin()) return;
-    this.elementoQueAbrioPurga = activador instanceof HTMLElement
-      ? activador
-      : document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const activadorElemento = activador instanceof HTMLElement ? activador : null;
+    this.elementoQueAbrioPurga = activadorElemento instanceof HTMLButtonElement
+      ? activadorElemento
+      : activadorElemento?.querySelector<HTMLButtonElement>('button')
+        ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     this.purgaAlumno.set(alumno);
     this.dniConfirmacion.set('');
     this.purgaOperacionId.set(null);
