@@ -18,10 +18,15 @@ const fechaArgentina = new Intl.DateTimeFormat('es-AR', {
     th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
   `],
   template: `
-    <h1>Auditoría documental</h1>
-    <p class="muted">Historial de aprobación y rechazo de documentos.</p>
+    <div class="admin-page">
+      <header class="admin-page-header">
+        <div>
+          <h1 class="admin-page-title">Auditoría documental</h1>
+          <p class="admin-page-intro">Historial de aprobación y rechazo de documentos.</p>
+        </div>
+      </header>
 
-    <form class="card filtros" (ngSubmit)="cargar()">
+    <form class="admin-panel filtros" (ngSubmit)="cargar()">
       <label>Resultado
         <select [value]="resultado()" (change)="resultado.set($any($event.target).value)">
           <option value="">Aprobados y rechazados</option>
@@ -47,7 +52,7 @@ const fechaArgentina = new Intl.DateTimeFormat('es-AR', {
         <input type="search" [value]="texto()" (input)="texto.set($any($event.target).value)"
                placeholder="Alumno, solicitud, documento o auditor" autocomplete="off">
       </label>
-      <div class="acciones">
+      <div class="acciones admin-toolbar">
         <button type="submit" [disabled]="cargando()">Filtrar</button>
         <button type="button" class="button button-ghost" (click)="limpiar()">Limpiar</button>
         <button type="button" class="button button-ghost" (click)="exportar()"
@@ -59,14 +64,14 @@ const fechaArgentina = new Intl.DateTimeFormat('es-AR', {
     </form>
 
     @if (cargando()) {
-      <p role="status">Cargando aprobaciones…</p>
+      <p class="admin-panel" role="status">Cargando aprobaciones…</p>
     } @else if (error()) {
       <p role="alert">{{ error() }}</p>
       <button type="button" (click)="cargar()">Reintentar</button>
     } @else if (aprobaciones().length) {
       <p class="muted">{{ aprobaciones().length }} decisiones encontradas.</p>
-      <div class="tabla-aprobaciones">
-        <table aria-label="Historial de aprobación y rechazo de documentos">
+      <div class="tabla-aprobaciones admin-table-wrap">
+        <table class="admin-table" aria-label="Historial de aprobación y rechazo de documentos">
           <thead>
             <tr>
               <th scope="col">Solicitud</th>
@@ -92,8 +97,9 @@ const fechaArgentina = new Intl.DateTimeFormat('es-AR', {
         </table>
       </div>
     } @else {
-      <p>No hay aprobaciones ni rechazos para los filtros elegidos.</p>
+      <p class="admin-panel" role="status">No hay aprobaciones ni rechazos para los filtros elegidos.</p>
     }
+    </div>
   `,
 })
 export class HistorialComponent implements OnInit {

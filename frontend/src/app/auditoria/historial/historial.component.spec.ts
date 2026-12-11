@@ -36,6 +36,11 @@ describe('HistorialComponent', () => {
     expect(texto).toContain('RECHAZADO · Ilegible');
     expect(texto).toContain('auditor@face.unt.edu.ar');
     expect(texto).toContain('1 decisiones encontradas.');
+    expect(fixture.nativeElement.querySelector('.admin-page')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('header.admin-page-header h1.admin-page-title'))
+      .toBeTruthy();
+    expect(fixture.nativeElement.querySelector('form.admin-panel')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.admin-table-wrap table.admin-table')).toBeTruthy();
   });
 
   it('envía los filtros elegidos al historial y valida el rango de fechas', () => {

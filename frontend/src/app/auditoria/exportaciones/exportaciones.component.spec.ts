@@ -43,6 +43,11 @@ describe('ExportacionesComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('FACE-3');
     expect(fixture.nativeElement.textContent).not.toContain('FACE-4');
+    expect(fixture.nativeElement.querySelector('.admin-page')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('header.admin-page-header h1.admin-page-title'))
+      .toBeTruthy();
+    expect(fixture.nativeElement.querySelectorAll('.admin-panel').length).toBe(2);
+    expect(fixture.nativeElement.querySelector('table.admin-table')).toBeTruthy();
   });
 
   it('descarga el legajo con el nombre enviado por el servidor', () => {

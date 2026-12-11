@@ -60,36 +60,71 @@ const CIRCUNFERENCIA = 2 * Math.PI * 40;
     .leyenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
     .leyenda li { display: flex; align-items: center; gap: 8px; }
     .punto { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+    .admin-kpi-strip {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      overflow: hidden; border: 1px solid var(--admin-border);
+      border-radius: var(--admin-radius); background: var(--admin-panel);
+      box-shadow: var(--admin-shadow);
+    }
+    .admin-kpi {
+      min-width: 0; padding: 16px; border-right: 1px solid var(--admin-border);
+      border-top: 3px solid transparent;
+    }
+    .admin-kpi:last-child { border-right: 0; }
+    .admin-kpi p { margin: 0 0 4px; }
+    .admin-kpi h2 { margin: 0; font-size: clamp(1.4rem, 2.4vw, 2rem); font-variant-numeric: tabular-nums; }
+    .admin-kpi .muted { margin-top: 4px; font-size: .88rem; }
+    .admin-kpi--total { border-top-color: var(--red); }
+    .admin-kpi--alert { border-top-color: var(--gold); }
     .barras { display: grid; gap: 10px; }
     .barra { display: grid; grid-template-columns: minmax(120px, 1fr) 3fr auto; gap: 10px; align-items: center; }
     .barra-nombre { overflow-wrap: anywhere; }
     .barra-pista { background: #e8ebf1; border-radius: 999px; height: 14px; }
     .barra-valor { background: #1f3763; border-radius: 999px; height: 100%; min-width: 4px; }
     .barra-total { font-weight: 700; font-variant-numeric: tabular-nums; }
+    @media (max-width: 900px) { .admin-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 520px) {
+      .graficos { grid-template-columns: minmax(0, 1fr); }
+      .barra { grid-template-columns: minmax(0, 1fr) auto; }
+      .barra-pista { grid-column: 1 / -1; grid-row: 2; }
+    }
   `],
   template: `
-    <div class="stack">
-      <header>
+    <div class="admin-page">
+      <header class="admin-page-header">
+        <div>
         <p class="muted">Administración</p>
-        <h1>Tablero FACE</h1>
-        <p>Una vista rápida del estado de las preinscripciones.</p>
+        <h1 class="admin-page-title">Tablero FACE</h1>
+        <p class="admin-page-intro">Una vista rápida del estado de las preinscripciones.</p>
+        </div>
       </header>
-      @if (loading()) { <p class="card" role="status">Cargando indicadores…</p> }
+      @if (loading()) { <p class="admin-panel" role="status">Cargando indicadores…</p> }
       @if (error()) {
         <p class="error" role="alert">{{ error() }}
           <button type="button" (click)="cargar()">Reintentar</button>
         </p>
       }
       @if (!loading() && !error()) {
-        <div class="grid-2">
-          <article class="card"><p class="muted">Total</p><h2>{{ resumen().total }}</h2><p>solicitudes registradas</p></article>
-          <article class="card"><p class="muted">Correos enviados</p><h2>{{ resumen().notificaciones_enviadas }}</h2><p>notificaciones entregadas</p></article>
-          <article class="card"><p class="muted">Correos fallidos</p><h2>{{ resumen().notificaciones_fallidas }}</h2><p>requieren atención</p></article>
-          <article class="card"><p class="muted">Carreras con inscripciones</p><h2>{{ resumen().por_carrera.length }}</h2><p>en el período</p></article>
+        <div class="admin-kpi-strip" aria-label="Indicadores de administración">
+          <article class="admin-kpi admin-kpi--total">
+            <p class="muted">Total</p><h2>{{ resumen().total }}</h2><p class="muted">solicitudes registradas</p>
+          </article>
+          <article class="admin-kpi">
+            <p class="muted">Correos enviados</p><h2>{{ resumen().notificaciones_enviadas }}</h2>
+            <p class="muted">notificaciones entregadas</p>
+          </article>
+          <article class="admin-kpi admin-kpi--alert">
+            <p class="muted">Correos fallidos</p><h2>{{ resumen().notificaciones_fallidas }}</h2>
+            <p class="muted">requieren atención</p>
+          </article>
+          <article class="admin-kpi">
+            <p class="muted">Carreras con inscripciones</p><h2>{{ resumen().por_carrera.length }}</h2>
+            <p class="muted">en el período</p>
+          </article>
         </div>
 
         <div class="graficos">
-          <section class="card" aria-labelledby="grafico-estados">
+          <section class="admin-panel" aria-labelledby="grafico-estados">
             <h2 id="grafico-estados">Solicitudes por estado</h2>
             @if (segmentos().length) {
               <div class="torta">
@@ -118,7 +153,7 @@ const CIRCUNFERENCIA = 2 * Math.PI * 40;
             }
           </section>
 
-          <section class="card" aria-labelledby="grafico-carreras">
+          <section class="admin-panel" aria-labelledby="grafico-carreras">
             <h2 id="grafico-carreras">Solicitudes por carrera</h2>
             @if (resumen().por_carrera.length) {
               <div class="barras">

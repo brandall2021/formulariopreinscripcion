@@ -88,12 +88,12 @@ type VistaPreviaDocumento = {
     }
   `],
   template: `
-    <section class="stack" aria-labelledby="alumnos-title">
-      <header class="cabecera">
+    <section class="stack admin-page" aria-labelledby="alumnos-title">
+      <header class="cabecera admin-page-header">
         <div>
           <p class="muted">Administración</p>
-          <h2 id="alumnos-title" tabindex="-1">Alumnos</h2>
-          <p>Padrón general de alumnos, inscripciones y comunicaciones.</p>
+          <h1 id="alumnos-title" class="admin-page-title" tabindex="-1">Alumnos</h1>
+          <p class="admin-page-intro">Padrón general de alumnos, inscripciones y comunicaciones.</p>
         </div>
         @if (esAdmin()) {
           <app-icon-action-button icon="person-add" label="Nuevo alumno" variant="primary"
@@ -101,7 +101,7 @@ type VistaPreviaDocumento = {
         }
       </header>
 
-      <form class="filtros" [formGroup]="filtros" role="search" (ngSubmit)="buscar()">
+      <form class="filtros admin-panel" [formGroup]="filtros" role="search" (ngSubmit)="buscar()">
         <label>
           DNI, nombre, apellido o correo
           <input formControlName="q" type="search" autocomplete="off"
@@ -134,8 +134,8 @@ type VistaPreviaDocumento = {
         @if (datos.items.length === 0) {
           <p role="status">No hay alumnos para mostrar.</p>
         } @else {
-          <div class="card">
-            <table class="tabla">
+          <div class="admin-table-wrap">
+            <table class="tabla admin-table">
               <thead>
                 <tr><th>Alumno</th><th>DNI</th><th>Correo</th><th>Estado</th><th>Acciones</th></tr>
               </thead>
@@ -174,8 +174,8 @@ type VistaPreviaDocumento = {
                   </tr>
                   @if (detalleAbierto() === ficha.id) {
                     <tr>
-                      <td colspan="5">
-                        <div class="detalle stack">
+                                     <td colspan="5">
+                        <div class="detalle stack admin-panel admin-panel--quiet">
                           <dl class="datos">
                             <div><dt>Fecha de nacimiento</dt><dd>{{ ficha.fecha_nacimiento || 'Sin registrar' }}</dd></div>
                             <div><dt>Celular</dt><dd>{{ ficha.celular || 'Sin registrar' }}</dd></div>
@@ -186,7 +186,7 @@ type VistaPreviaDocumento = {
                           @if (ficha.solicitudes.length === 0) {
                             <p class="muted">Sin solicitudes registradas.</p>
                           } @else {
-                            <table class="tabla">
+                            <table class="tabla admin-table">
                               <thead><tr><th>Número</th><th>Carrera</th><th>Estado</th><th>Acciones</th></tr></thead>
                               <tbody>
                                 @for (sol of ficha.solicitudes; track sol.id) {

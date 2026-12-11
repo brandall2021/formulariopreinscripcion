@@ -13,11 +13,16 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
     .tabla tr:last-child td { border-bottom: 0; }
   `],
   template: `
-    <h1>Auditoría documental</h1>
-    <p class="muted">Exportaciones del legajo de un alumno y del listado de solicitudes.</p>
-    @if (errorCarga()) { <p role="alert">{{ errorCarga() }}</p> }
+    <div class="admin-page">
+      <header class="admin-page-header">
+        <div>
+          <h1 class="admin-page-title">Auditoría documental</h1>
+          <p class="admin-page-intro">Exportaciones del legajo de un alumno y del listado de solicitudes.</p>
+        </div>
+      </header>
+      @if (errorCarga()) { <p role="alert">{{ errorCarga() }}</p> }
 
-    <section class="card">
+    <section class="admin-panel">
       <h2>Exportar legajo del alumno</h2>
       <p>El ZIP incluye los datos del alumno, sus solicitudes y todas las versiones disponibles de los documentos. El archivo legajo.json identifica las versiones faltantes.</p>
       <div class="buscador">
@@ -35,7 +40,8 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
         </label>
       </div>
       @if (solicitudesFiltradas().length) {
-        <table class="tabla" aria-label="Solicitudes disponibles para exportar el legajo">
+        <div class="admin-table-wrap">
+        <table class="tabla admin-table" aria-label="Solicitudes disponibles para exportar el legajo">
           <thead>
             <tr><th scope="col">Solicitud</th><th scope="col">DNI</th><th scope="col">Carrera</th><th scope="col">Acción</th></tr>
           </thead>
@@ -56,13 +62,14 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
             }
           </tbody>
         </table>
+        </div>
       } @else {
-        <p>No hay solicitudes que coincidan con la búsqueda.</p>
+        <p class="admin-panel--quiet" role="status">No hay solicitudes que coincidan con la búsqueda.</p>
       }
       @if (errorLegajo()) { <p role="alert">{{ errorLegajo() }}</p> }
     </section>
 
-    <section class="card">
+    <section class="admin-panel">
       <h2>Listado de alumnos</h2>
       <p>Exporta el listado de solicitudes con su estado actual y la última resolución de auditoría.</p>
       <div class="grid-2">
@@ -83,13 +90,14 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
           </select>
         </label>
       </div>
-      <div class="acciones">
+      <div class="acciones admin-toolbar">
         <button type="button" (click)="exportarListado()" [disabled]="exportandoListado()">
           {{ exportandoListado() ? 'Generando listado…' : 'Exportar listado CSV' }}
         </button>
       </div>
       @if (errorListado()) { <p role="alert">{{ errorListado() }}</p> }
     </section>
+    </div>
   `,
 })
 export class ExportacionesComponent implements OnInit {

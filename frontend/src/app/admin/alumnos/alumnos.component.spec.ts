@@ -316,6 +316,26 @@ describe('AdminAlumnosComponent', () => {
     expect(getComputedStyle(fixture.nativeElement.querySelector('.acciones')).flexWrap).toBe('wrap');
   });
 
+  it('presenta el padrón con las estructuras visuales compartidas de administración', async () => {
+    await crear('admin');
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    fixture.nativeElement.classList.add('admin-content');
+
+    const paginaAdmin = fixture.nativeElement.querySelector('.admin-page') as HTMLElement;
+    expect(paginaAdmin).toBeTruthy();
+    if (!paginaAdmin) return;
+    const tabla = paginaAdmin.querySelector('.admin-table-wrap') as HTMLElement;
+    expect(paginaAdmin.querySelector('header.admin-page-header h1.admin-page-title')).toBeTruthy();
+    expect(paginaAdmin.querySelector('form.admin-panel')).toBeTruthy();
+    expect(tabla).toBeTruthy();
+    if (!tabla) return;
+    expect(tabla.querySelector('table.admin-table')).toBeTruthy();
+    expect(getComputedStyle(tabla).overflowX).toBe('auto');
+    const celda = tabla.querySelector('td') as HTMLTableCellElement;
+    expect(getComputedStyle(celda).overflowWrap).toBe('anywhere');
+  });
+
   it('oculta la acción de purga al admin regular', async () => {
     await crear('admin');
     esperarListado().flush(pagina([ficha]));

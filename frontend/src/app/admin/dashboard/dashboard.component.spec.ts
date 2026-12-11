@@ -39,4 +39,14 @@ describe('DashboardComponent', () => {
     const torta = fixture.nativeElement.querySelector('svg[role="img"]') as SVGElement;
     expect(torta.getAttribute('aria-label')).toContain('En auditoría 2 (67%)');
   });
+
+  it('organiza el tablero con encabezado y paneles administrativos compartidos', () => {
+    fixture.detectChanges();
+
+    const pagina = fixture.nativeElement.querySelector('.admin-page') as HTMLElement;
+    expect(pagina).toBeTruthy();
+    if (!pagina) return;
+    expect(pagina.querySelector('header.admin-page-header h1.admin-page-title')).toBeTruthy();
+    expect(pagina.querySelectorAll('.admin-panel').length).toBeGreaterThanOrEqual(2);
+  });
 });

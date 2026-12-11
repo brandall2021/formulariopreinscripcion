@@ -20,16 +20,21 @@ import { AuditoriaService, SolicitudAuditoria } from '../auditoria.service';
     }
   `],
   template: `
-    <h1>Auditoría documental</h1>
-    <p class="muted">Solicitudes en auditoría o reauditoría pendientes de resolución.</p>
-    @if (cargando()) {
-      <p role="status">Cargando solicitudes…</p>
-    } @else if (error()) {
-      <p role="alert">{{ error() }}</p>
-      <button type="button" (click)="cargar()">Reintentar</button>
-    } @else if (filas().length) {
-      <div class="tabla-solicitudes">
-        <table aria-label="Solicitudes pendientes de auditoría">
+    <div class="admin-page">
+      <header class="admin-page-header">
+        <div>
+          <h1 class="admin-page-title">Auditoría documental</h1>
+          <p class="admin-page-intro">Solicitudes en auditoría o reauditoría pendientes de resolución.</p>
+        </div>
+      </header>
+      @if (cargando()) {
+        <p class="admin-panel" role="status">Cargando solicitudes…</p>
+      } @else if (error()) {
+        <p role="alert">{{ error() }}</p>
+        <button type="button" (click)="cargar()">Reintentar</button>
+      } @else if (filas().length) {
+        <div class="tabla-solicitudes admin-table-wrap">
+        <table class="admin-table" aria-label="Solicitudes pendientes de auditoría">
           <thead>
             <tr>
               <th scope="col">Solicitud</th>
@@ -53,10 +58,11 @@ import { AuditoriaService, SolicitudAuditoria } from '../auditoria.service';
             }
           </tbody>
         </table>
-      </div>
-    } @else {
-      <p>No hay solicitudes pendientes de auditoría.</p>
-    }
+        </div>
+      } @else {
+        <p class="admin-panel" role="status">No hay solicitudes pendientes de auditoría.</p>
+      }
+    </div>
   `,
 })
 export class PendientesComponent implements OnInit {

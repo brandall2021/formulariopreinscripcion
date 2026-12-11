@@ -34,6 +34,10 @@ describe('PendientesComponent', () => {
     expect(texto).toContain('FACE-2');
     expect(texto).not.toContain('FACE-3');
     expect(fixture.nativeElement.querySelector('a[href="/admin/auditoria/1"]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.admin-page')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('header.admin-page-header h1.admin-page-title'))
+      .toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.admin-table-wrap table.admin-table')).toBeTruthy();
   });
 
   it('avisa cuando no hay solicitudes pendientes', () => {
