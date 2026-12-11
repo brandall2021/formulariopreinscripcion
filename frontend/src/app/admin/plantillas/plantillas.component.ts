@@ -19,36 +19,48 @@ const ETIQUETAS: Record<string, string> = {
   standalone: true,
   imports: [ReactiveFormsModule, DatePipe, EditorCorreoComponent],
   styles: [`
-    .plantilla { display: grid; gap: 14px; }
-    .plantilla-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .plantilla {
+      display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 14px;
+    }
+    .plantilla > * { min-width: 0; }
+    .plantilla-head {
+      display: flex; min-width: 0; align-items: baseline; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap;
+    }
     .plantilla-head h3 { margin: 0; }
+    .admin-editor { display: block; min-width: 0; }
     .variables { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .variable {
-      min-height: 36px; padding: 4px 10px; border-radius: 999px;
+      min-height: 44px; padding: 4px 10px; border-radius: 999px;
       border: 1px solid var(--line); background: #fff; color: var(--navy);
       font-size: .82rem; font-weight: 650; cursor: pointer;
     }
     .variable:hover { border-color: var(--navy); }
-    .vista-previa { background: #f7f8fa; border: 1px dashed var(--line); border-radius: 8px; padding: 12px; }
+    .vista-previa {
+      min-width: 0; background: #f7f8fa; border: 1px dashed var(--line);
+      border-radius: 8px; padding: 12px;
+    }
     .vista-previa .asunto { display: block; margin-bottom: 6px; }
-    .vista-previa .texto { white-space: pre-wrap; }
+    .vista-previa .texto, .vista-previa .contenido-html { overflow-wrap: anywhere; }
     .aviso-error { color: #8a0f19; font-weight: 650; }
     .aviso-ok { color: #14532d; font-weight: 650; }
     .meta { font-size: .8rem; }
   `],
   template: `
-    <section class="stack" aria-labelledby="plantillas-title">
-      <header>
-        <p class="muted">Administración</p>
-        <h2 id="plantillas-title">Plantillas de correo</h2>
-        <p>Editá el asunto y el cuerpo de cada correo automático. Las notificaciones ya enviadas conservan su copia.</p>
+    <section class="stack admin-page" aria-labelledby="plantillas-title">
+      <header class="admin-page-header">
+        <div>
+          <p class="muted">Administración</p>
+          <h1 id="plantillas-title" class="admin-page-title">Plantillas de correo</h1>
+          <p class="admin-page-intro">Editá el asunto y el cuerpo de cada correo automático. Las notificaciones ya enviadas conservan su copia.</p>
+        </div>
       </header>
 
-      @if (cargando()) { <p role="status">Cargando plantillas…</p> }
+      @if (cargando()) { <p class="admin-panel admin-panel--quiet" role="status">Cargando plantillas…</p> }
       @if (errorCarga()) { <p class="aviso-error" role="alert">{{ errorCarga() }}</p> }
 
       @for (p of plantillas(); track p.evento) {
-        <article class="card plantilla" [attr.aria-labelledby]="'plantilla-' + p.evento">
+        <article class="admin-panel plantilla" [attr.aria-labelledby]="'plantilla-' + p.evento">
           <div class="plantilla-head">
             <h3 [id]="'plantilla-' + p.evento">{{ etiqueta(p.evento) }}</h3>
             <span class="muted meta">Última edición: {{ p.updated_by }}{{ p.updated_at ? ' · ' + (p.updated_at | date: 'short') : '' }}</span>
@@ -61,7 +73,7 @@ const ETIQUETAS: Record<string, string> = {
                      (focus)="campoActivo[p.evento] = 'asunto'">
             </label>
             <span>Cuerpo</span>
-            <app-editor-correo #editor [html]="htmlInicial(p)"
+            <app-editor-correo #editor class="admin-editor" [html]="htmlInicial(p)"
                                (focusin)="campoActivo[p.evento] = 'cuerpo'"
                                (htmlChange)="actualizarHtml(p.evento, $event)" />
             @if (!htmlValido(p.evento)) {

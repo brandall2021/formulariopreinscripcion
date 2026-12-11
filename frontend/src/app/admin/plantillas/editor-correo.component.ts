@@ -11,9 +11,13 @@ import Link from '@tiptap/extension-link';
   standalone: true,
   styles: [`
     .barra { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-    .barra button { min-height: 36px; }
+    .barra button { min-height: 44px; }
     .barra button[aria-pressed="true"] { font-weight: 700; background: #e7edf4; }
-    .editor { min-height: 190px; border: 1px solid var(--line, #aaa); border-radius: 6px; padding: 10px; }
+    .editor {
+      min-width: 0; min-height: 190px; border: 1px solid var(--line, #aaa);
+      border-radius: 8px; padding: 14px; overflow-wrap: anywhere;
+    }
+    .editor p { overflow-wrap: anywhere; }
     .editor:focus-within { outline: 2px solid var(--navy, #183754); outline-offset: 2px; }
     .enlace { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
     .error { color: #8a0f19; }

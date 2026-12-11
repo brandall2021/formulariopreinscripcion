@@ -90,6 +90,18 @@ describe('EditorCorreoComponent', () => {
     fixture.destroy();
   });
 
+  it('respeta el panel de edición administrativo y los objetivos táctiles', () => {
+    const fixture = crear('<p>Contenido de plantilla</p>');
+    const root: HTMLElement = fixture.nativeElement;
+    const editor = root.querySelector('.editor') as HTMLElement;
+    const button = root.querySelector('button[aria-label="Negrita"]') as HTMLButtonElement;
+
+    expect(getComputedStyle(editor).borderRadius).toBe('8px');
+    expect(getComputedStyle(editor).padding).toBe('14px');
+    expect(getComputedStyle(button).minHeight).toBe('44px');
+    fixture.destroy();
+  });
+
   it('inserta la variable en la selección, no al final, y emite htmlChange', () => {
     const fixture = crear('<p>Hola mundo</p>');
     const emitidos: string[] = [];

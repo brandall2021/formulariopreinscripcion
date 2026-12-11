@@ -21,24 +21,18 @@ export interface AdminUser {
       padding: 12px 8px; border-bottom: 1px solid var(--line); text-align: left;
     }
     .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    @media (max-width: 720px) {
-      .users-table, .users-table tbody, .users-table tr, .users-table td {
-        display: block; width: 100%;
-      }
-      .users-table thead { display: none; }
-      .users-table tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
-      .users-table td { border: 0; padding: 4px 0; }
-    }
   `],
   template: `
-    <section class="stack" aria-labelledby="users-title">
-      <header>
-        <p class="muted">Accesos administrativos</p>
-        <h2 id="users-title">Usuarios</h2>
-        <p>Habilitá cuentas Google y asignales un rol dentro de FACE.</p>
+    <section class="stack admin-page" aria-labelledby="users-title">
+      <header class="admin-page-header">
+        <div>
+          <p class="muted">Accesos administrativos</p>
+          <h1 id="users-title" class="admin-page-title">Usuarios</h1>
+          <p class="admin-page-intro">Habilitá cuentas Google y asignales un rol dentro de FACE.</p>
+        </div>
       </header>
 
-      <form [formGroup]="form" (ngSubmit)="crear()">
+      <form class="admin-panel" [formGroup]="form" (ngSubmit)="crear()">
         <h3>Crear usuario</h3>
         <label>
           Correo de Google
@@ -56,13 +50,13 @@ export interface AdminUser {
         </button>
       </form>
 
-      @if (loading) { <p role="status">Cargando usuarios…</p> }
+      @if (loading) { <p class="admin-panel admin-panel--quiet" role="status">Cargando usuarios…</p> }
       @if (success) { <p class="success" role="status">{{ success }}</p> }
       @if (error) { <p class="error" role="alert">{{ error }}</p> }
 
       @if (!loading) {
-        <div class="card">
-          <table class="users-table">
+        <div class="admin-table-wrap">
+          <table class="users-table admin-table">
             <thead>
               <tr>
                 <th>Correo</th><th>Rol</th><th>Estado</th><th>Acceso</th><th>Acción</th>

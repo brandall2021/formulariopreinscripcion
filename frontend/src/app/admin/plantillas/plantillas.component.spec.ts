@@ -40,12 +40,38 @@ describe('AdminPlantillasComponent', () => {
   }
 
   it('lista las tres plantillas con sus variables', () => {
+    fixture.nativeElement.classList.add('admin-content');
     cargar();
     const texto = fixture.nativeElement.textContent as string;
     expect(texto).toContain('Documentación observada');
     expect(texto).toContain('Documentación aprobada');
     expect(texto).toContain('Solicitud rechazada');
     expect(texto).toContain('{{alumno_nombre}}');
+    expect(fixture.nativeElement.querySelector('.admin-page')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('header.admin-page-header h1.admin-page-title'))
+      .toBeTruthy();
+    expect(fixture.nativeElement.querySelectorAll('article.admin-panel').length).toBe(3);
+    expect(fixture.nativeElement.querySelector('app-editor-correo.admin-editor')).toBeTruthy();
+  });
+
+  it('envuelve cuerpos de plantilla extensos sin desbordar en móvil', () => {
+    fixture.nativeElement.classList.add('admin-content');
+    fixture.nativeElement.style.cssText = 'display: block; width: 390px';
+    cargar({
+      ...respuesta,
+      plantillas: [
+        { ...respuesta.plantillas[0], cuerpo: 'contenido'.repeat(80) },
+        ...respuesta.plantillas.slice(1),
+      ],
+    });
+
+    const editor = fixture.nativeElement.querySelector('.editor') as HTMLElement;
+    const page = fixture.nativeElement.querySelector('.admin-page') as HTMLElement;
+    expect(getComputedStyle(editor).overflowWrap).toBe('anywhere');
+    expect(getComputedStyle(page).minWidth).toBe('0px');
+    expect(fixture.nativeElement.scrollWidth).toBeLessThanOrEqual(
+      fixture.nativeElement.clientWidth,
+    );
   });
 
   it('convierte la plantilla anterior en párrafos escapados con barra accesible', () => {

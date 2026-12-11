@@ -66,11 +66,15 @@ describe('AdminLayoutComponent', () => {
     const shell = fixture.nativeElement.querySelector('.admin-shell') as HTMLElement;
     const content = fixture.nativeElement.querySelector('#admin-content') as HTMLElement;
     const sidebar = fixture.nativeElement.querySelector('.admin-sidebar') as HTMLElement;
+    const submenuLink = fixture.nativeElement.querySelector('.submenu a') as HTMLAnchorElement;
+    const logout = fixture.nativeElement.querySelector('.sidebar-foot .button-small') as HTMLButtonElement;
 
     expect(getComputedStyle(shell).getPropertyValue('--admin-gap').trim()).toBe('24px');
     expect(getComputedStyle(shell).getPropertyValue('--admin-radius').trim()).toBe('12px');
     expect(content.classList).toContain('admin-content');
     expect(getComputedStyle(sidebar).borderRadius).toBe('12px');
+    expect(getComputedStyle(submenuLink).minHeight).toBe('44px');
+    expect(getComputedStyle(logout).minHeight).toBe('44px');
   });
 
   it('permite plegar el menú en pantallas chicas', async () => {

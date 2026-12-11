@@ -35,6 +35,8 @@
 - Modify: `frontend/src/styles.scss`
 - Modify: `frontend/src/app/admin/layout/admin-layout.component.ts`
 - Modify: `frontend/src/app/admin/layout/admin-layout.component.spec.ts`
+- Modify: `frontend/src/app/admin/layout/admin-layout.component.ts`
+- Modify: `frontend/src/app/admin/layout/admin-layout.component.spec.ts`
 - Create: `docs/superpowers/specs/2026-12-11-admin-visual-refresh-design.md`
 - Create: `docs/superpowers/plans/2026-12-11-admin-visual-refresh.md`
 
@@ -139,6 +141,7 @@ git commit -m "feat: refresh admin operational screens"
 ### Task 3: Refresh audit detail and management screens
 
 **Files:**
+- Modify: `frontend/src/styles.scss`
 - Modify: `frontend/src/app/auditoria/detalle/detalle.component.ts`
 - Modify: `frontend/src/app/auditoria/detalle/detalle.component.spec.ts`
 - Modify: `frontend/src/app/admin/users/admin-users.component.ts`
@@ -152,28 +155,32 @@ git commit -m "feat: refresh admin operational screens"
 - Consumes the same Task 1 shared classes and admin-scoped variables.
 - Produces consistent document-preview panels, account-management tables/forms, and email-template editing panels; preserves all existing permission checks, preview behavior, validation, and save actions.
 
-- [ ] **Step 1: Write failing shared-pattern assertions for detail and management screens**
+- [x] **Step 1: Write failing shared-pattern assertions for detail and management screens**
 
 In the affected component specs, assert the page header/panel structure is
 present and existing preview, user-role, template-validation, save, and error
 states remain visible. Include a long email/template-content fixture and assert
-it wraps without creating horizontal overflow at `390px`.
+it wraps without creating horizontal overflow at `390px`. Assert `data-user-action`
+and editor-toolbar controls have a computed minimum height of `44px`.
 
-- [ ] **Step 2: Run focused detail and management tests and verify RED**
+- [x] **Step 2: Run focused detail and management tests and verify RED**
 
 Run from `frontend/`:
-`npm.cmd test -- --watch=false --browsers=ChromeHeadless --include src/app/auditoria/detalle/detalle.component.spec.ts --include src/app/admin/users/admin-users.component.spec.ts --include src/app/admin/plantillas/plantillas.component.spec.ts --include src/app/admin/plantillas/editor-correo.component.spec.ts`
+`npm.cmd test -- --watch=false --browsers=ChromeHeadless --include src/app/auditoria/detalle/detalle.component.spec.ts --include src/app/admin/users/admin-users.component.spec.ts --include src/app/admin/plantillas/plantillas.component.spec.ts --include src/app/admin/plantillas/editor-correo.component.spec.ts --include src/app/admin/layout/admin-layout.component.spec.ts`
 
 Expected: FAIL because these screens have not adopted the shared classes and
 visual assertions yet.
 
-- [ ] **Step 3: Migrate detail and management screens to the shared patterns**
+- [x] **Step 3: Migrate detail and management screens to the shared patterns**
 
 Use the common page-header and panel styles; maintain editor readability, status
 contrast, and content wrapping. Preserve existing forms, role logic, audit
 decisions, template validation, network requests, and outputs.
+Scope `44px` minimum targets to admin actions, submenu links, and template-editor
+toolbar buttons beneath `.admin-shell` / `.admin-content`; round the rich-text
+surface consistently with the nested panel design.
 
-- [ ] **Step 4: Run focused detail and management tests and verify GREEN**
+- [x] **Step 4: Run focused detail and management tests and verify GREEN**
 
 Run the same focused command from Step 2.
 
@@ -183,7 +190,7 @@ management or audit behavior.
 - [ ] **Step 5: Commit detail and management screens**
 
 ```bash
-git add frontend/src/app/auditoria/detalle frontend/src/app/admin/users frontend/src/app/admin/plantillas
+git add frontend/src/styles.scss frontend/src/app/admin/layout frontend/src/app/auditoria/detalle frontend/src/app/admin/users frontend/src/app/admin/plantillas
 git commit -m "feat: refresh admin detail and management screens"
 ```
 

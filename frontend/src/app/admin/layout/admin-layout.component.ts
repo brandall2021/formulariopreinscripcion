@@ -53,7 +53,7 @@ interface ItemMenu {
       display: grid; gap: 2px; margin: 2px 0 8px 12px; padding-left: 10px;
       border-left: 1px solid rgba(255, 255, 255, .22);
     }
-    .submenu a { min-height: 38px; padding: 6px 10px; font-size: .88rem; font-weight: 550; }
+    .submenu a { min-height: 44px; padding: 6px 10px; font-size: .88rem; font-weight: 550; }
     .sidebar-foot {
       display: grid; gap: 8px; padding-top: 14px;
       border-top: 1px solid rgba(255, 255, 255, .18);

@@ -13,23 +13,36 @@ type VistaPrevia = { id: number; url: string; pdf: SafeResourceUrl | null };
   standalone: true,
   imports: [RouterLink],
   styles: [`
-    .volver { display: inline-block; margin-bottom: 12px; }
-    .vista { display: grid; gap: 10px; margin-block: 12px; }
+    .volver { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 4px; }
+    .vista { display: grid; min-width: 0; gap: 10px; margin-block: 12px; }
     .vista iframe { display: block; width: 100%; height: min(70vh, 720px); border: 1px solid var(--line); }
     .vista img { display: block; max-width: 100%; max-height: 70vh; object-fit: contain; }
     .decision { margin-block: 12px 24px; padding-top: 12px; border-top: 1px solid var(--line); }
     ul.documentos { list-style: none; padding: 0; display: grid; gap: 14px; }
-    ul.documentos > li { border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+    ul.documentos > li {
+      min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 14px;
+      overflow-wrap: anywhere;
+    }
   `],
   template: `
+    <div class="admin-page">
     <a class="volver" routerLink="/admin/auditoria/pendientes">← Volver a pendientes</a>
+    <header class="admin-page-header">
+      <div>
+        <p class="muted">Revisión de documentación</p>
+        <h1 class="admin-page-title">Auditoría documental</h1>
+        <p class="admin-page-intro">Revisá los archivos y registrá una decisión para cada documento pendiente.</p>
+      </div>
+    </header>
     @if (cargando()) {
-      <p role="status">Cargando la solicitud…</p>
+      <p class="admin-panel" role="status">Cargando la solicitud…</p>
     } @else if (error()) {
-      <p role="alert">{{ error() }}</p>
-      <button type="button" (click)="cargar()">Reintentar</button>
+      <div class="admin-panel">
+        <p role="alert">{{ error() }}</p>
+        <button type="button" (click)="cargar()">Reintentar</button>
+      </div>
     } @else if (fila(); as solicitud) {
-      <h1>Auditoría documental</h1>
+      <section class="admin-panel">
       <p>
         <strong>{{ solicitud.numero || ('Borrador ' + solicitud.id) }}</strong> · DNI {{ solicitud.dni }} ·
         {{ solicitud.carrera }} · <span class="status">{{ solicitud.estado }}</span>
@@ -52,7 +65,7 @@ type VistaPrevia = { id: number; url: string; pdf: SafeResourceUrl | null };
                 }
                 @if (vista(); as archivo) {
                   @if (archivo.id === doc.documento_id) {
-                    <div class="vista">
+                    <div class="vista admin-panel admin-panel--quiet">
                       <button type="button" (click)="cerrarVista()">Cerrar vista previa</button>
                       @if (archivo.pdf; as pdf) {
                         <iframe [src]="pdf" [title]="'Vista previa del documento ' + doc.documento_id"></iframe>
@@ -62,7 +75,7 @@ type VistaPrevia = { id: number; url: string; pdf: SafeResourceUrl | null };
                     </div>
                   }
                 }
-                <div class="decision">
+                <div class="decision admin-panel admin-panel--quiet">
                   <h3>Decisión de auditoría</h3>
                   @if (selecciones()[doc.documento_id]; as decision) {
                     <p role="status">Decisión seleccionada: {{ decision.resultado }}</p>
@@ -97,7 +110,9 @@ type VistaPrevia = { id: number; url: string; pdf: SafeResourceUrl | null };
       <button type="button" [disabled]="registrando() || !puedeRegistrar()" (click)="registrar()">
         {{ registrando() ? 'Registrando…' : 'Registrar auditoría' }}
       </button>
+      </section>
     }
+    </div>
   `,
 })
 export class DetalleComponent implements OnInit {

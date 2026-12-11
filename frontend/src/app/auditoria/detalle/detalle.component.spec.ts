@@ -44,6 +44,10 @@ describe('DetalleComponent', () => {
 
     expect(component.pendientes().map(doc => doc.documento_id)).toEqual([22]);
     expect(component.puedeRegistrar()).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.admin-page')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('header.admin-page-header h1.admin-page-title'))
+      .toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.admin-panel')).toBeTruthy();
 
     component.aprobar(component.pendientes()[0]);
     expect(component.puedeRegistrar()).toBeTrue();

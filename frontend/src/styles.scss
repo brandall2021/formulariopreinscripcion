@@ -90,6 +90,12 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .admin-content .admin-table tr:last-child td { border-bottom: 0; }
 .admin-content .admin-table td { overflow-wrap: anywhere; }
 .admin-content .admin-state { display: inline-flex; align-items: center; gap: 6px; }
+.admin-shell .button-small,
+.admin-content .button-small,
+.admin-content app-editor-correo .barra button { min-height: 44px; }
+.admin-content .admin-panel form {
+  padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+}
 
 @media (max-width: 680px) {
   app-root { display: flex; min-height: 100dvh; flex-direction: column; }

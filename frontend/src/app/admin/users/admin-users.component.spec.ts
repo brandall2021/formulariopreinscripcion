@@ -37,6 +37,7 @@ describe('AdminUsersComponent', () => {
   });
 
   it('carga y muestra correo, rol, estado y método de acceso', () => {
+    fixture.nativeElement.classList.add('admin-content');
     fixture.detectChanges();
 
     expect(api.get).toHaveBeenCalledWith('/admin/usuarios');
@@ -47,6 +48,33 @@ describe('AdminUsersComponent', () => {
     expect(text).toContain('Inactivo');
     expect(text).toContain('Google');
     expect(text).not.toContain('contraseña');
+    expect(fixture.nativeElement.querySelector('.admin-page')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('header.admin-page-header h1.admin-page-title'))
+      .toBeTruthy();
+    expect(fixture.nativeElement.querySelector('form.admin-panel')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.admin-table-wrap table.admin-table')).toBeTruthy();
+    expect(getComputedStyle(fixture.nativeElement.querySelector('[data-user-action]')).minHeight)
+      .toBe('44px');
+    expect(getComputedStyle(fixture.nativeElement.querySelector('.admin-table-wrap')).overflowX)
+      .toBe('auto');
+  });
+
+  it('envuelve correos extensos en una tabla adaptable a pantallas angostas', () => {
+    api.get.and.returnValue(of([{
+      id: 4,
+      email: `${'cuenta'.repeat(16)}@ejemplo.com`,
+      rol: 'auditor',
+      activo: true,
+    }]));
+    fixture.nativeElement.classList.add('admin-content');
+    fixture.nativeElement.style.cssText = 'display: block; width: 390px';
+    fixture.detectChanges();
+
+    const correo = fixture.nativeElement.querySelector('.admin-table td') as HTMLElement;
+    expect(getComputedStyle(correo).overflowWrap).toBe('anywhere');
+    expect(fixture.nativeElement.scrollWidth).toBeLessThanOrEqual(
+      fixture.nativeElement.clientWidth,
+    );
   });
 
   it('exige un correo válido y un rol administrativo', () => {
