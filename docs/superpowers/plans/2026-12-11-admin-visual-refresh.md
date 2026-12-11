@@ -187,7 +187,7 @@ Run the same focused command from Step 2.
 Expected: PASS; the shared hierarchy is applied without changing existing
 management or audit behavior.
 
-- [ ] **Step 5: Commit detail and management screens**
+- [x] **Step 5: Commit detail and management screens**
 
 ```bash
 git add frontend/src/styles.scss frontend/src/app/admin/layout frontend/src/app/auditoria/detalle frontend/src/app/admin/users frontend/src/app/admin/plantillas
@@ -196,7 +196,7 @@ git commit -m "feat: refresh admin detail and management screens"
 
 ### Final Verification
 
-- [ ] Run the full frontend suite from `frontend/`: `npm.cmd test -- --watch=false --browsers=ChromeHeadless` — all tests pass.
-- [ ] Run the production frontend build from `frontend/`: `npm.cmd run build` — succeeds without configured budget warnings.
-- [ ] Inspect the Admin dashboard, Alumnos, Auditoría, Usuarios, and Plantillas at desktop and narrow mobile widths; confirm no horizontal clipping and visible focus.
-- [ ] Run `git diff --check`.
+- [x] Run the full frontend suite from `frontend/`: `npm.cmd test -- --watch=false --browsers=ChromeHeadless` — all tests pass.
+- [x] Run the production frontend build from `frontend/`: `npm.cmd run build` — succeeds without configured budget warnings.
+- [x] Inspect the Admin dashboard, Alumnos, Auditoría, Usuarios, and Plantillas at desktop and narrow mobile widths; confirm no horizontal clipping and visible focus.
+- [x] Run `git diff --check`.

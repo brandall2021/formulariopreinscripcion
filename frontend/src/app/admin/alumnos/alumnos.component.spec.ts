@@ -331,6 +331,9 @@ describe('AdminAlumnosComponent', () => {
     expect(tabla).toBeTruthy();
     if (!tabla) return;
     expect(tabla.querySelector('table.admin-table')).toBeTruthy();
+    const tablaDatos = tabla.querySelector('table.admin-table') as HTMLElement;
+    expect(tablaDatos.classList).toContain('admin-table--stacked');
+    expect(getComputedStyle(tablaDatos).minWidth).toBe('0px');
     expect(getComputedStyle(tabla).overflowX).toBe('auto');
     const celda = tabla.querySelector('td') as HTMLTableCellElement;
     expect(getComputedStyle(celda).overflowWrap).toBe('anywhere');

@@ -23,6 +23,7 @@ describe('PendientesComponent', () => {
   afterEach(() => httpMock.verify());
 
   it('muestra solo las solicitudes en auditoría o reauditoría', () => {
+    fixture.nativeElement.classList.add('admin-content');
     httpMock.expectOne(`${base}/auditorias/solicitudes`).flush([
       { id: 1, numero: 'FACE-1', dni: '111', carrera: 'A', estado: 'EN_AUDITORIA' },
       { id: 2, numero: 'FACE-2', dni: '222', carrera: 'B', estado: 'EN_REAUDITORIA' },
@@ -38,6 +39,9 @@ describe('PendientesComponent', () => {
     expect(fixture.nativeElement.querySelector('header.admin-page-header h1.admin-page-title'))
       .toBeTruthy();
     expect(fixture.nativeElement.querySelector('.admin-table-wrap table.admin-table')).toBeTruthy();
+    const tabla = fixture.nativeElement.querySelector('table.admin-table') as HTMLElement;
+    expect(tabla.classList).toContain('admin-table--stacked');
+    expect(getComputedStyle(tabla).minWidth).toBe('0px');
   });
 
   it('avisa cuando no hay solicitudes pendientes', () => {

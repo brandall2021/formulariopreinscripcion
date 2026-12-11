@@ -135,7 +135,7 @@ type VistaPreviaDocumento = {
           <p role="status">No hay alumnos para mostrar.</p>
         } @else {
           <div class="admin-table-wrap">
-            <table class="tabla admin-table">
+            <table class="tabla admin-table admin-table--stacked">
               <thead>
                 <tr><th>Alumno</th><th>DNI</th><th>Correo</th><th>Estado</th><th>Acciones</th></tr>
               </thead>
@@ -186,7 +186,7 @@ type VistaPreviaDocumento = {
                           @if (ficha.solicitudes.length === 0) {
                             <p class="muted">Sin solicitudes registradas.</p>
                           } @else {
-                            <table class="tabla admin-table">
+                            <table class="tabla admin-table admin-table--stacked">
                               <thead><tr><th>Número</th><th>Carrera</th><th>Estado</th><th>Acciones</th></tr></thead>
                               <tbody>
                                 @for (sol of ficha.solicitudes; track sol.id) {

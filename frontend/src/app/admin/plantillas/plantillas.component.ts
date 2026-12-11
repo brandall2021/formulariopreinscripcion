@@ -28,6 +28,7 @@ const ETIQUETAS: Record<string, string> = {
       gap: 10px; flex-wrap: wrap;
     }
     .plantilla-head h3 { margin: 0; }
+    .plantilla-head .meta { min-width: 0; overflow-wrap: anywhere; }
     .admin-editor { display: block; min-width: 0; }
     .variables { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .variable {
@@ -40,8 +41,11 @@ const ETIQUETAS: Record<string, string> = {
       min-width: 0; background: #f7f8fa; border: 1px dashed var(--line);
       border-radius: 8px; padding: 12px;
     }
-    .vista-previa .asunto { display: block; margin-bottom: 6px; }
-    .vista-previa .texto, .vista-previa .contenido-html { overflow-wrap: anywhere; }
+    .vista-previa .asunto {
+      display: block; min-width: 0; margin-bottom: 6px; overflow-wrap: anywhere;
+    }
+    .vista-previa .texto { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .vista-previa .contenido-html { overflow-wrap: anywhere; }
     .aviso-error { color: #8a0f19; font-weight: 650; }
     .aviso-ok { color: #14532d; font-weight: 650; }
     .meta { font-size: .8rem; }

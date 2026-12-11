@@ -78,6 +78,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .admin-content table.admin-table {
   width: 100%; border-collapse: separate; border-spacing: 0; text-align: left;
 }
+.admin-content table.admin-table.admin-table--stacked { min-width: 0; }
 .admin-content .admin-table th,
 .admin-content .admin-table td {
   padding: 12px 14px; border-bottom: 1px solid var(--admin-border);

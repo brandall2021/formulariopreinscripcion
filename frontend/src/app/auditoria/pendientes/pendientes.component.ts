@@ -34,7 +34,7 @@ import { AuditoriaService, SolicitudAuditoria } from '../auditoria.service';
         <button type="button" (click)="cargar()">Reintentar</button>
       } @else if (filas().length) {
         <div class="tabla-solicitudes admin-table-wrap">
-        <table class="admin-table" aria-label="Solicitudes pendientes de auditoría">
+        <table class="admin-table admin-table--stacked" aria-label="Solicitudes pendientes de auditoría">
           <thead>
             <tr>
               <th scope="col">Solicitud</th>

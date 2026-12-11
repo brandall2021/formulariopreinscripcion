@@ -74,6 +74,36 @@ describe('AdminPlantillasComponent', () => {
     );
   });
 
+  it('envuelve el asunto de preview y el editor en contenido móvil', () => {
+    fixture.nativeElement.classList.add('admin-content');
+    fixture.nativeElement.style.cssText = 'display: block; width: 390px';
+    cargar({
+      ...respuesta,
+      plantillas: [
+        { ...respuesta.plantillas[0], updated_by: `${'editor'.repeat(18)}@face.unt.edu.ar` },
+        ...respuesta.plantillas.slice(1),
+      ],
+    });
+
+    const card: HTMLElement = fixture.nativeElement.querySelector('article');
+    (card.querySelector('.acciones button[type="button"]') as HTMLButtonElement).click();
+    http.expectOne(r => r.url.endsWith('/OBSERVADA/preview')).flush({
+      asunto: 'a'.repeat(200),
+      cuerpo: 'Texto de prueba',
+      cuerpo_html: null,
+    });
+    fixture.detectChanges();
+
+    const asunto = card.querySelector('.vista-previa .asunto') as HTMLElement;
+    const meta = card.querySelector('.meta') as HTMLElement;
+    expect(getComputedStyle(asunto).overflowWrap).toBe('anywhere');
+    expect(getComputedStyle(meta).overflowWrap).toBe('anywhere');
+    expect(getComputedStyle(meta).minWidth).toBe('0px');
+    expect(fixture.nativeElement.scrollWidth).toBeLessThanOrEqual(
+      fixture.nativeElement.clientWidth,
+    );
+  });
+
   it('convierte la plantilla anterior en párrafos escapados con barra accesible', () => {
     cargar({ ...respuesta, plantillas: [
       { ...respuesta.plantillas[0], cuerpo: 'Hola <script>alert(1)</script>\n\nSegundo párrafo' },
@@ -156,7 +186,9 @@ describe('AdminPlantillasComponent', () => {
       asunto: 'Observaciones', cuerpo: 'Hola Ana Pérez\nSegundo párrafo', cuerpo_html: null,
     });
     fixture.detectChanges();
-    expect(card.querySelector('.vista-previa .texto')?.textContent).toContain('Hola Ana Pérez\nSegundo párrafo');
+    const texto = card.querySelector('.vista-previa .texto') as HTMLElement;
+    expect(texto.textContent).toContain('Hola Ana Pérez\nSegundo párrafo');
+    expect(getComputedStyle(texto).whiteSpace).toBe('pre-wrap');
     expect(card.querySelector('.vista-previa .contenido-html')).toBeNull();
   });
 
