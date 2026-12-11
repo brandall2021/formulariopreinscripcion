@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AdminLayoutComponent } from './admin-layout.component';
 
-function token(rol: 'admin' | 'auditor'): string {
+function token(rol: 'admin' | 'auditor' | 'superadmin'): string {
   const payload = btoa(JSON.stringify({ sub: `${rol}@face.unt.edu.ar`, rol }))
     .replace(/=+$/, '');
   return `x.${payload}.y`;
@@ -11,7 +11,7 @@ function token(rol: 'admin' | 'auditor'): string {
 describe('AdminLayoutComponent', () => {
   let fixture: ComponentFixture<AdminLayoutComponent>;
 
-  async function crear(rol: 'admin' | 'auditor') {
+  async function crear(rol: 'admin' | 'auditor' | 'superadmin') {
     localStorage.setItem('face_token', token(rol));
     await TestBed.configureTestingModule({
       imports: [AdminLayoutComponent],
@@ -49,6 +49,16 @@ describe('AdminLayoutComponent', () => {
     expect(texto).toContain('Alumnos');
     expect(texto).not.toContain('Tablero');
     expect(texto).not.toContain('Usuarios');
+  });
+
+  it('muestra al superadmin todas las secciones administrativas', async () => {
+    await crear('superadmin');
+    const texto = fixture.nativeElement.querySelector('nav').textContent as string;
+    expect(texto).toContain('Auditoría documental');
+    expect(texto).toContain('Alumnos');
+    expect(texto).toContain('Tablero');
+    expect(texto).toContain('Plantillas');
+    expect(texto).toContain('Usuarios');
   });
 
   it('permite plegar el menú en pantallas chicas', async () => {

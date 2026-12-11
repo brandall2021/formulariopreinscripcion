@@ -56,6 +56,29 @@ describe('AdminUsersComponent', () => {
 
     component.form.setValue({ email: 'persona@gmail.com', rol: 'auditor' });
     expect(component.form.valid).toBeTrue();
+    expect(Array.from(
+      fixture.nativeElement.querySelectorAll('select option') as NodeListOf<HTMLOptionElement>,
+    ).map(option => option.getAttribute('value'))).toEqual([
+      'auditor', 'admin',
+    ]);
+  });
+
+  it('muestra la cuenta superadmin como tal sin ofrecerla para asignación', () => {
+    api.get.and.returnValue(of([
+      ...USERS,
+      { id: 3, email: 'cpereyra@face.unt.edu.ar', rol: 'superadmin', activo: true },
+    ] as AdminUser[]));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Superadministrador');
+    const superadminRow = Array.from(
+      fixture.nativeElement.querySelectorAll('tbody tr') as NodeListOf<HTMLTableRowElement>,
+    ).find(row => row.textContent?.includes('cpereyra@face.unt.edu.ar'));
+    expect(superadminRow?.querySelector('[data-user-action]')).toBeNull();
+    const values = Array.from(
+      fixture.nativeElement.querySelectorAll('select option') as NodeListOf<HTMLOptionElement>,
+    ).map(option => option.getAttribute('value'));
+    expect(values).toEqual(['auditor', 'admin']);
   });
 
   it('crea el usuario, lo agrega al listado y limpia el correo', () => {

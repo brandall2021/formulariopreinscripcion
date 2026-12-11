@@ -92,6 +92,55 @@ async def test_crear_usuario_rechaza_rol_desconocido(client):
 
 
 @pytest.mark.asyncio
+async def test_admin_no_puede_crear_usuario_superadmin(client):
+    response = await client.post(
+        "/admin/usuarios",
+        json={"email": "nuevo-super@face.unt.edu.ar", "rol": "superadmin"},
+        headers=_headers(),
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_superadmin_hereda_acceso_a_gestion_de_usuarios(client, db, monkeypatch):
+    monkeypatch.setattr(get_settings(), "superadmin_email",
+                        "cpereyra@face.unt.edu.ar", raising=False)
+    db.add(Usuario(email="cpereyra@face.unt.edu.ar", password_hash=None,
+                   rol="superadmin", activo=True))
+    db.commit()
+
+    response = await client.get(
+        "/admin/usuarios",
+        headers=_headers("cpereyra@face.unt.edu.ar", "superadmin"),
+    )
+
+    assert response.status_code == 200
+    assert any(user["rol"] == "superadmin" for user in response.json())
+
+
+@pytest.mark.asyncio
+async def test_admin_no_puede_desactivar_superadmin_configurado(
+    client, db, monkeypatch
+):
+    monkeypatch.setattr(get_settings(), "superadmin_email",
+                        "cpereyra@face.unt.edu.ar", raising=False)
+    superadmin = Usuario(email="cpereyra@face.unt.edu.ar", password_hash=None,
+                         rol="superadmin", activo=True)
+    db.add(superadmin)
+    db.commit()
+
+    response = await client.post(
+        f"/admin/usuarios/{superadmin.id}/desactivar",
+        headers=_headers(),
+    )
+
+    assert response.status_code == 409
+    db.refresh(superadmin)
+    assert superadmin.activo is True
+
+
+@pytest.mark.asyncio
 async def test_admin_activa_y_desactiva_otro_usuario(client, db):
     usuario = Usuario(
         email="auditora@gmail.com", password_hash=None, rol="auditor", activo=True

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_claims, require_roles
 from app.auth.models import Usuario
+from app.infra.config import get_settings
 from app.infra.db import get_db
 
 
@@ -107,6 +108,9 @@ def desactivar_usuario(
     claims: dict = Depends(get_current_claims),
 ):
     usuario = _buscar_usuario(db, usuario_id)
+    configured_superadmin = get_settings().superadmin_email.strip().lower()
+    if configured_superadmin and usuario.email.strip().lower() == configured_superadmin:
+        raise HTTPException(409, "no puede desactivar el superadmin configurado")
     actor = str(claims.get("sub", "")).strip().lower()
     if usuario.email == actor:
         raise HTTPException(409, "no puede desactivar su propia cuenta")

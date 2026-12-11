@@ -1,14 +1,16 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { AuthService } from '../../core/auth.service';
+import { EMPTY, Subscription, catchError, switchMap, takeWhile, timer } from 'rxjs';
 import {
   AdminAlumnosService,
   AlumnoFicha,
   AlumnoInput,
   AlumnoPage,
   AlumnoSolicitud,
+  EstadoPurga,
   EventoNotificacion,
 } from './admin-alumnos.service';
 import { AlumnoFormComponent } from './alumno-form.component';
@@ -34,6 +36,25 @@ import { AlumnoFormComponent } from './alumno-form.component';
     .paginacion { justify-content: center; }
     .aviso-error { color: #8a0f19; font-weight: 650; }
     .aviso-ok { color: #14532d; font-weight: 650; }
+    .purga-dialogo {
+      width: min(calc(100% - 32px), 540px); max-height: calc(100dvh - 32px); overflow: auto;
+      margin: auto;
+      padding: clamp(20px, 4vw, 32px); border: 1px solid var(--line);
+      border-top: 8px solid var(--red); border-radius: var(--radius);
+      background: var(--surface); box-shadow: 0 24px 70px rgba(15, 23, 42, .28);
+    }
+    .purga-dialogo::backdrop { background: rgba(20, 34, 56, .72); }
+    .purga-dialogo h2 { margin-top: 0; color: var(--navy); }
+    .purga-advertencia {
+      margin: 14px 0; padding: 12px 14px; border-left: 4px solid var(--red);
+      background: #fff0ee; color: #7f1d1d; font-weight: 650;
+    }
+    .purga-acciones { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+    .purga-cancelar { border: 1px solid var(--line) !important; background: #fff !important; color: var(--navy) !important; }
+    .purga-destruir { background: #9f1239 !important; }
+    .purga-estado { padding: 12px 14px; border-left: 4px solid var(--gold); background: #f8fafc; }
+    .purga-estado[data-state="COMPLETADA"] { border-left-color: var(--success); }
+    .purga-estado[data-state="REINTENTABLE"] { border-left-color: var(--red); }
     @media (max-width: 760px) {
       .filtros { grid-template-columns: 1fr; }
       .tabla, .tabla tbody, .tabla tr, .tabla td { display: block; width: 100%; }
@@ -47,7 +68,7 @@ import { AlumnoFormComponent } from './alumno-form.component';
       <header class="cabecera">
         <div>
           <p class="muted">Administración</p>
-          <h2 id="alumnos-title">Alumnos</h2>
+          <h2 id="alumnos-title" tabindex="-1">Alumnos</h2>
           <p>Padrón general de alumnos, inscripciones y comunicaciones.</p>
         </div>
         @if (esAdmin()) {
@@ -113,6 +134,12 @@ import { AlumnoFormComponent } from './alumno-form.component';
                             {{ cambiando() === ficha.id
                               ? 'Guardando…'
                               : (ficha.activo ? 'Desactivar' : 'Reactivar') }}
+                          </button>
+                        }
+                        @if (esSuperadmin()) {
+                          <button type="button" class="button-small purga-destruir"
+                                  data-purge (click)="abrirPurga(ficha, $event.currentTarget)">
+                            Eliminar definitivamente
                           </button>
                         }
                       </div>
@@ -189,6 +216,81 @@ import { AlumnoFormComponent } from './alumno-form.component';
                   (click)="irPagina(datos.page + 1)">Siguiente</button>
         </nav>
       }
+
+      @if (purgaAlumno(); as alumno) {
+        <dialog #purgaDialog class="purga-dialogo stack" role="dialog"
+                aria-modal="true" aria-labelledby="purga-titulo"
+                aria-describedby="purga-aviso" (cancel)="cancelarDialogo($event)">
+            <header>
+              <h2 id="purga-titulo">Eliminar definitivamente</h2>
+              @if (purgaEstado() !== 'COMPLETADA') {
+                <p>{{ alumno.apellido }}, {{ alumno.nombres }}</p>
+              }
+            </header>
+            <p id="purga-aviso" class="purga-advertencia">
+              Esta acción es permanente y no se puede deshacer. Se eliminarán el alumno,
+              sus solicitudes y todos sus documentos.
+            </p>
+
+            @if (purgaConsultando()) {
+              <p role="status">Comprobando si ya existe una purga para este alumno…</p>
+            } @else if (!purgaOperacionId()) {
+              @if (purgaAviso()) {
+                <p role="alert">{{ purgaAviso() }}</p>
+                <div class="purga-acciones">
+                  <button type="button" data-purge-check
+                          (click)="consultarPurgaActiva()">Volver a consultar</button>
+                  <button type="button" class="purga-cancelar" (click)="cerrarPurga()">
+                    Cerrar
+                  </button>
+                </div>
+              } @else {
+                <label>
+                  Escribí el DNI completo para confirmar
+                  <input
+                    type="text"
+                    aria-label="Confirmación del DNI"
+                    data-purge-dni
+                    autofocus
+                    autocomplete="off"
+                    autocapitalize="off"
+                    [value]="dniConfirmacion()"
+                    (input)="dniConfirmacion.set($any($event.target).value)">
+                </label>
+                <div class="purga-acciones">
+                  <button type="button" class="purga-cancelar"
+                          [disabled]="purgaSolicitando()" (click)="cerrarPurga()">
+                    Cancelar
+                  </button>
+                  <button type="button" class="purga-destruir" data-purge-confirm
+                          [disabled]="!puedeConfirmarPurga() || purgaSolicitando()"
+                          (click)="confirmarPurga()">
+                    {{ purgaSolicitando() ? 'Enviando…' : 'Eliminar definitivamente' }}
+                  </button>
+                </div>
+              }
+            } @else {
+              @if (purgaEstado(); as estado) {
+                <p class="purga-estado" role="status" aria-live="polite"
+                   [attr.data-state]="estado">{{ mensajeEstadoPurga(estado) }}</p>
+              }
+              @if (purgaAviso()) { <p role="alert">{{ purgaAviso() }}</p> }
+              <div class="purga-acciones">
+                @if (purgaEstado() === 'REINTENTABLE' && esSuperadmin()) {
+                  <button type="button" data-purge-retry [disabled]="reintentandoPurga()"
+                          (click)="reintentarPurga()">
+                    {{ reintentandoPurga() ? 'Reintentando…' : 'Reintentar purga' }}
+                  </button>
+                }
+                @if (purgaEstado() === 'COMPLETADA' || purgaEstado() === 'REINTENTABLE') {
+                  <button type="button" class="purga-cancelar" (click)="cerrarPurga()">
+                    Cerrar
+                  </button>
+                }
+              </div>
+            }
+        </dialog>
+      }
     </section>
   `,
 })
@@ -212,12 +314,219 @@ export class AdminAlumnosComponent implements OnInit {
   readonly cambiando = signal<number | null>(null);
   readonly reenviando = signal<number | null>(null);
   readonly descargando = signal<number | null>(null);
+  readonly purgaAlumno = signal<AlumnoFicha | null>(null);
+  readonly dniConfirmacion = signal('');
+  readonly purgaOperacionId = signal<string | null>(null);
+  readonly purgaEstado = signal<EstadoPurga | null>(null);
+  readonly purgaSolicitando = signal(false);
+  readonly purgaConsultando = signal(false);
+  readonly reintentandoPurga = signal(false);
+  readonly purgaAviso = signal('');
+  private purgaPolling?: Subscription;
+  private elementoQueAbrioPurga: HTMLElement | null = null;
+  private purgaDialogNativo?: HTMLDialogElement;
+
+  @ViewChild('purgaDialog')
+  set dialogoPurga(elemento: ElementRef<HTMLDialogElement> | undefined) {
+    const dialogo = elemento?.nativeElement;
+    if (!dialogo) return;
+    this.purgaDialogNativo = dialogo;
+    if (!dialogo.open) dialogo.showModal();
+  }
 
   ngOnInit() {
     this.cargar(1);
   }
 
-  esAdmin() { return this.auth.role() === 'admin'; }
+  esAdmin() { return this.auth.hasRole('admin'); }
+  esSuperadmin() { return this.auth.role() === 'superadmin'; }
+
+  abrirPurga(alumno: AlumnoFicha, activador?: EventTarget | null) {
+    if (!this.esSuperadmin()) return;
+    this.elementoQueAbrioPurga = activador instanceof HTMLElement
+      ? activador
+      : document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.purgaAlumno.set(alumno);
+    this.dniConfirmacion.set('');
+    this.purgaOperacionId.set(null);
+    this.purgaEstado.set(null);
+    this.purgaAviso.set('');
+    this.consultarPurgaActiva();
+  }
+
+  consultarPurgaActiva() {
+    const alumno = this.purgaAlumno();
+    if (!this.esSuperadmin() || !alumno || this.purgaConsultando()) return;
+    this.purgaConsultando.set(true);
+    this.purgaAviso.set('');
+    this.service.estadoPurgaActiva(alumno.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: operacion => {
+          this.purgaConsultando.set(false);
+          this.purgaOperacionId.set(operacion.operacion_id);
+          this.aplicarEstadoPurga(operacion.estado);
+          if (operacion.estado === 'PENDIENTE' || operacion.estado === 'PROCESANDO') {
+            this.seguirPurga(operacion.operacion_id);
+          }
+        },
+        error: err => {
+          this.purgaConsultando.set(false);
+          if (err?.status === 404) return;
+          this.purgaAviso.set(
+            'No pudimos comprobar si ya existe una purga. Consultá de nuevo antes de confirmar.',
+          );
+        },
+      });
+  }
+
+  puedeConfirmarPurga(): boolean {
+    const alumno = this.purgaAlumno();
+    const ingresado = this.normalizarDni(this.dniConfirmacion());
+    return !!alumno && !!ingresado && ingresado === this.normalizarDni(alumno.dni);
+  }
+
+  confirmarPurga() {
+    const alumno = this.purgaAlumno();
+    if (!this.esSuperadmin() || !alumno || !this.puedeConfirmarPurga()
+      || this.purgaSolicitando()) return;
+    this.purgaSolicitando.set(true);
+    this.purgaAviso.set('');
+    this.error.set('');
+    this.service.solicitarPurga(alumno.id, this.dniConfirmacion())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: operacion => {
+          this.purgaSolicitando.set(false);
+          this.purgaOperacionId.set(operacion.operacion_id);
+          this.aplicarEstadoPurga(operacion.estado);
+          if (operacion.estado === 'PENDIENTE' || operacion.estado === 'PROCESANDO') {
+            this.seguirPurga(operacion.operacion_id);
+          }
+        },
+        error: () => {
+          this.purgaSolicitando.set(false);
+          this.purgaAviso.set('No pudimos iniciar la purga. Actualizá el padrón e intentá nuevamente.');
+        },
+      });
+  }
+
+  reintentarPurga() {
+    const operacionId = this.purgaOperacionId();
+    if (!this.esSuperadmin() || !operacionId || this.reintentandoPurga()) return;
+    this.reintentandoPurga.set(true);
+    this.purgaAviso.set('');
+    this.service.reintentarPurga(operacionId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: operacion => {
+          this.reintentandoPurga.set(false);
+          this.aplicarEstadoPurga(operacion.estado);
+          if (operacion.estado === 'PENDIENTE' || operacion.estado === 'PROCESANDO') {
+            this.seguirPurga(operacion.operacion_id);
+          }
+        },
+        error: () => {
+          this.reintentandoPurga.set(false);
+          this.purgaAviso.set('No se pudo reintentar. El alumno permanece inactivo; volvé a intentarlo.');
+        },
+      });
+  }
+
+  cerrarPurga() {
+    if (this.purgaSolicitando() || this.purgaConsultando() || this.reintentandoPurga()) return;
+    const estado = this.purgaEstado();
+    if (estado === 'PENDIENTE' || estado === 'PROCESANDO') return;
+    this.purgaPolling?.unsubscribe();
+    if (this.purgaDialogNativo?.open) this.purgaDialogNativo.close();
+    const activador = this.elementoQueAbrioPurga;
+    this.elementoQueAbrioPurga = null;
+    this.purgaAlumno.set(null);
+    this.dniConfirmacion.set('');
+    this.purgaOperacionId.set(null);
+    this.purgaEstado.set(null);
+    this.purgaAviso.set('');
+    queueMicrotask(() => {
+      if (activador?.isConnected) activador.focus();
+      else document.getElementById('alumnos-title')?.focus();
+    });
+  }
+
+  cancelarDialogo(event: Event) {
+    event.preventDefault();
+    const estado = this.purgaEstado();
+    if (estado === 'PENDIENTE' || estado === 'PROCESANDO'
+      || this.purgaSolicitando() || this.purgaConsultando() || this.reintentandoPurga()) return;
+    this.cerrarPurga();
+  }
+
+  mensajeEstadoPurga(estado: EstadoPurga): string {
+    switch (estado) {
+      case 'PENDIENTE':
+        return 'Purga pendiente. El alumno quedó inactivo mientras se eliminan sus archivos y registros.';
+      case 'PROCESANDO':
+        return 'Purga en curso. El alumno permanece inactivo hasta que termine la eliminación.';
+      case 'REINTENTABLE':
+        return 'La purga no se completó. El alumno permanece inactivo y sus datos siguen guardados; podés reintentar.';
+      case 'COMPLETADA':
+        return 'Purga completada. Se eliminaron el alumno, sus solicitudes y documentos.';
+    }
+  }
+
+  private normalizarDni(dni: string): string {
+    return dni.replace(/\D/g, '');
+  }
+
+  private seguirPurga(operacionId: string) {
+    this.purgaPolling?.unsubscribe();
+    this.purgaPolling = timer(2000, 2000).pipe(
+      switchMap(() => this.service.estadoPurga(operacionId).pipe(
+        catchError(() => {
+          this.purgaAviso.set('No pudimos consultar el estado; seguimos intentando.');
+          return EMPTY;
+        }),
+      )),
+      takeWhile(
+        estado => estado.estado !== 'COMPLETADA' && estado.estado !== 'REINTENTABLE',
+        true,
+      ),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(estado => {
+      this.purgaAviso.set('');
+      this.aplicarEstadoPurga(estado.estado);
+    });
+  }
+
+  private aplicarEstadoPurga(estado: EstadoPurga) {
+    this.purgaEstado.set(estado);
+    const alumno = this.purgaAlumno();
+    if (!alumno) return;
+    if (estado === 'COMPLETADA') {
+      this.quitarAlumnoLocal(alumno.id);
+      this.mensaje.set('Purga completada. El alumno y sus documentos fueron eliminados.');
+      this.purgaPolling?.unsubscribe();
+    } else {
+      this.actualizarLocal({ ...alumno, activo: false });
+      if (estado === 'REINTENTABLE') this.purgaPolling?.unsubscribe();
+    }
+  }
+
+  private quitarAlumnoLocal(alumnoId: number) {
+    this.pagina.update(actual => {
+      if (!actual) return actual;
+      const items = actual.items.filter(alumno => alumno.id !== alumnoId);
+      const total = Math.max(0, actual.total - (actual.items.length - items.length));
+      const pages = Math.ceil(total / actual.page_size);
+      return {
+        ...actual,
+        items,
+        total,
+        pages,
+        page: Math.min(actual.page, Math.max(1, pages)),
+      };
+    });
+    if (this.detalleAbierto() === alumnoId) this.detalleAbierto.set(null);
+  }
 
   cargar(page = 1) {
     this.cargando.set(true);

@@ -69,6 +69,20 @@ export interface AlumnoQuery {
   page_size: number;
 }
 
+export type EstadoPurga = 'PENDIENTE' | 'PROCESANDO' | 'REINTENTABLE' | 'COMPLETADA';
+
+export interface PurgaAceptada {
+  operacion_id: string;
+  estado: EstadoPurga;
+}
+
+export interface PurgaStatus extends PurgaAceptada {
+  intentos: number;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AdminAlumnosService {
   private api = inject(ApiService);
@@ -108,5 +122,31 @@ export class AdminAlumnosService {
 
   descargarConstancia(solicitudId: number) {
     return this.api.descargar(`/solicitudes/${solicitudId}/constancia`);
+  }
+
+  solicitarPurga(alumnoId: number, confirmacionDni: string) {
+    return this.api.post<PurgaAceptada>(
+      `/admin/alumnos/${alumnoId}/eliminacion`,
+      { confirmacion_dni: confirmacionDni },
+    );
+  }
+
+  estadoPurgaActiva(alumnoId: number) {
+    return this.api.get<PurgaAceptada>(
+      `/admin/alumnos/${alumnoId}/eliminacion-activa`,
+    );
+  }
+
+  estadoPurga(operacionId: string) {
+    return this.api.get<PurgaStatus>(
+      `/admin/alumnos/eliminaciones/${operacionId}`,
+    );
+  }
+
+  reintentarPurga(operacionId: string) {
+    return this.api.post<PurgaAceptada>(
+      `/admin/alumnos/eliminaciones/${operacionId}/reintentar`,
+      {},
+    );
   }
 }

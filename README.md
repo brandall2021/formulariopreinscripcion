@@ -54,6 +54,8 @@ Sistema local/self-hosted para la **preinscripción** de ingresantes y la **audi
 Documentos de referencia:
 - Spec: `docs/superpowers/specs/2026-11-24-sistema-preinscripciones-face-design.md`
 - Plan: `docs/superpowers/plans/2026-11-24-sistema-preinscripciones-face.md`
+- Spec de superadmin/purga: `docs/superpowers/specs/2026-12-10-superadmin-purga-alumnos-design.md`
+- Plan de superadmin/purga: `docs/superpowers/plans/2026-12-10-superadmin-purga-alumnos.md`
 
 ## Ejecución local
 
@@ -120,6 +122,7 @@ Base: `infra/.env.example`.
 | `SMTP_TLS` / `SMTP_SSL` | Seguridad SMTP | Gmail: `TLS=true`, `SSL=false` |
 | `SECRET_KEY` | Secreto JWT/app | valor largo aleatorio |
 | `GOOGLE_CLIENT_ID` | OAuth Client ID Web usado por API y frontend para el acceso administrativo con Google | `123456.apps.googleusercontent.com` |
+| `SUPERADMIN_EMAIL` | Cuenta Google verificada que recibe el rol superadmin al iniciar la API; vacío deshabilita la purga | `cpereyra@face.unt.edu.ar` |
 | `OTP_TTL_SECONDS` | Vigencia OTP | `600` |
 | `OTP_MAX_INTENTOS` | Intentos OTP | `5` |
 | `UPLOAD_URL_TTL` | Presigned PUT | `900` |
@@ -212,9 +215,13 @@ restantes deben mantenerse fuera de Git.
 
 #### Alta inicial y recuperación
 
-Antes de depender de Google, crear el primer administrador mediante la CLI,
-ingresar y habilitar desde Administración los correos y roles restantes. La
-CLI se conserva como vía de recuperación:
+La API provisiona automáticamente la cuenta superadmin configurada en
+`SUPERADMIN_EMAIL` al iniciar, aunque `SEED_DEMO=false`. La persona debe ingresar
+con Google usando exactamente ese correo verificado. No se puede crear,
+promover ni desactivar esa cuenta desde la CLI ni desde **Administración →
+Usuarios**; hereda los permisos de admin y es la única que puede purgar. Para
+transferir el rol se cambia `SUPERADMIN_EMAIL`. Después del primer acceso, las
+cuentas ordinarias `admin` y `auditor` se habilitan desde la interfaz o la CLI:
 
 ```bash
 # Listar
@@ -233,14 +240,14 @@ docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 \
   python -m app.auth.cli activar --email auditor@face.unt.edu.ar
 ```
 
-Para producción: crear las cuentas reales, verificar el acceso Google y recién
-entonces desactivar desde Administración o CLI las cuentas demo y/o poner
-`SEED_DEMO=false`.
+En producción, configurar y verificar primero el correo de superadmin; luego
+crear las cuentas administrativas ordinarias y desactivar las cuentas demo o
+poner `SEED_DEMO=false`.
 
 ### Padrón general de alumnos
 
 **Administración → Alumnos** carga el listado general con búsqueda, filtro por
-estado y páginas de 25 registros. Un administrador puede:
+estado y páginas de 25 registros. Admin y superadmin pueden:
 
 - crear alumnos sin generar una solicitud;
 - modificar apellido, nombres, DNI, nacimiento, correo, celular, domicilio y
@@ -252,6 +259,44 @@ historial permanecen intactos. Un alumno desactivado sigue visible para el
 personal, pero no recibe nuevos códigos OTP ni puede continuar usando un token
 anterior. Los auditores pueden consultar el padrón y las fichas, sin
 modificarlas.
+
+### Purga definitiva de alumnos
+
+La acción **Eliminar definitivamente** aparece únicamente para superadmin en
+**Administración → Alumnos**. Pide escribir el DNI completo y elimina de forma
+irreversible el alumno, solicitudes, consentimientos, OTP asociados a su correo,
+auditorías, observaciones, historiales, notificaciones y todos los PDFs de todas
+las versiones, incluso documentos reemplazados y versiones/borradores de
+eliminación del bucket MinIO versionado. Admin y auditor no pueden llamar la API
+de purga ni reintentar operaciones.
+
+La operación se procesa en segundo plano: MinIO se borra antes que PostgreSQL.
+El estado solo llega a `COMPLETADA` tras completar ambos sistemas; ante fallas,
+el alumno queda inactivo y la operación pasa a `REINTENTABLE`. El registro
+operativo conserva actor, intentos, estado y fechas; al completarse no conserva
+ID, DNI ni correo del alumno, claves de objetos ni errores crudos.
+
+Antes de habilitarlo:
+
+1. Configurar `SUPERADMIN_EMAIL` en Dokploy y verificar que esa dirección de Google
+   pertenece a la persona autorizada.
+2. Desplegar API, worker y frontend con migración Alembic `0009`.
+3. Confirmar el primer acceso Google y que la cuenta local quedó activa con rol
+   `superadmin`; `SEED_DEMO=false` no impide este bootstrap.
+4. Ensayar flujo y reintento en un entorno no productivo con alumnos y PDFs
+   desechables.
+5. En producción, ensayar solo con un alumno expresamente designado como
+   descartable y archivos de prueba. Nunca probar con un alumno real.
+
+Cuando la UI muestre `REINTENTABLE`, confirmar que los servicios MinIO/Redis/
+worker estén recuperados y usar **Reintentar purga**. Si una operación permanece
+`PROCESANDO` después de una caída del worker, verificar primero en Celery/Redis
+que ese trabajo ya no esté activo; no editar claves ni borrar registros a mano.
+La recuperación manual de un `PROCESANDO` está detallada en
+`docs/OPERACION_PRODUCCION.md`. Nunca marcar manualmente una operación como
+`COMPLETADA`. Si se recarga la página, al volver a abrir **Eliminar
+definitivamente** la interfaz consulta la operación activa existente y permite
+continuar el seguimiento/reintento sin crear otra.
 
 ## Verificación
 
@@ -269,7 +314,7 @@ cd frontend && npm run build
 docker compose -f infra/docker-compose.yml config --quiet
 ```
 
-Resultado de verificación reciente: backend **49 passed**, `npm run build` OK, compose config OK y E2E completo ejecutado contra el deploy de Dokploy (alta de solicitud, carga de documentos, validación, auditoría, subsanación/reauditoría y notificaciones enviadas).
+Verificación del cambio de superadmin y purga (2026-12-10): backend **228 passed**, frontend **101 passed** y `npm run build` OK. La purga se probó con PostgreSQL de test y MinIO fake, incluido un bucket versionado; no se ejecutó contra datos reales.
 
 ## Lo que falta
 

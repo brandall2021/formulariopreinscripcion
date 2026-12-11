@@ -14,7 +14,7 @@ Este documento resume lo que falta para pasar de demo a producción y los pasos 
   - `SMTP_SSL=false`
   Luego redeploy y probar OTP/notificación.
 - **Rotar secretos expuestos**: revocar/rotar token GitHub y API key Dokploy que fueron compartidos en chat; revisar logs de deploy.
-- **Usuarios demo**: desactivar usuarios seed `auditor@face.unt.edu.ar` y `admin@face.unt.edu.ar` o poner `SEED_DEMO=false`. El acceso administrativo es exclusivamente Google. Para crear la primera cuenta autorizada usar la CLI:
+- **Cuenta superadmin y usuarios demo**: definir `SUPERADMIN_EMAIL=cpereyra@face.unt.edu.ar` (o el correo autorizado) en Dokploy. Si la variable no está definida, Compose usa ese valor; si se define vacía, se deshabilita el bootstrap. La API crea/activa la cuenta configurada con rol `superadmin` al iniciar, incluso con `SEED_DEMO=false`; la persona debe usar ese correo Google verificado. No crear ni elevar esa cuenta con CLI/UI. Crear las cuentas ordinarias `admin`/`auditor` y desactivar las demos o usar `SEED_DEMO=false`:
   ```bash
   docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 \
     python -m app.auth.cli crear --email administradora@face.unt.edu.ar --rol admin
@@ -23,7 +23,7 @@ Este documento resume lo que falta para pasar de demo a producción y los pasos 
   docker exec face-preinscripciones-6bf2d3-fhxt9q-api-1 \
     python -m app.auth.cli activar --email auditor@face.unt.edu.ar
   ```
-  Crear y verificar las cuentas reales **antes** de desactivar las demo para no perder acceso.
+  Verificar primero el acceso superadmin y las cuentas reales antes de desactivar las demo para no perder acceso.
 - **Acceso administrativo con Google**:
   1. Crear en Google Cloud Console un OAuth Client ID de tipo **Aplicación web**.
   2. Registrar los orígenes JavaScript exactos del frontend local y productivo,
@@ -33,14 +33,19 @@ Este documento resume lo que falta para pasar de demo a producción y los pasos 
      GOOGLE_CLIENT_ID=123456.apps.googleusercontent.com
      ```
   4. Redeployar `api` y `frontend`; ambos deben usar el mismo Client ID.
-  5. Crear primero un administrador por CLI, ingresar y habilitar los demás
-     correos y roles desde **Administración → Usuarios**.
+  5. Configurar `SUPERADMIN_EMAIL`, ingresar con esa cuenta y habilitar desde
+     **Administración → Usuarios** los correos ordinarios con rol `admin` o
+     `auditor`.
   6. Probar una cuenta habilitada, una no habilitada y una desactivada antes de
      retirar las credenciales demo.
 
   No existe acceso administrativo por usuario/clave. No se requiere Client
   Secret: FACE solo verifica ID tokens y no solicita acceso a Gmail, Drive ni
   otras APIs. La CLI debe conservarse como recuperación.
+- **Habilitación y ensayo de purga**: antes de dar acceso, confirmar la cuenta
+  configurada en `SUPERADMIN_EMAIL` y completar el checklist de seguridad de
+  abajo. Ensayar primero en un entorno no productivo con archivos descartables.
+  No ejecutar pruebas de purga contra un alumno real.
 - **Dominios oficiales FACE**: reemplazar `sslip.io` por dominios institucionales, configurar DNS, habilitar Let’s Encrypt/Traefik y forzar HTTPS.
 - **Datos oficiales FACE §7**: carreras, tipos de ingresante, requisitos por convocatoria, importes/fechas reales, política de conservación, número WhatsApp habilitado.
 
@@ -53,7 +58,73 @@ Este documento resume lo que falta para pasar de demo a producción y los pasos 
 - `/documentos/{version_id}/validar` exige rol auditor/admin.
 - Docs OpenAPI deshabilitables con `EXPOSE_DOCS=false`.
 - Seed demo deshabilitable con `SEED_DEMO=false`.
+- Cuenta superadmin inicializada por `SUPERADMIN_EMAIL`; las rutas de purga exigen el rol y la identidad configurados.
 - SMTP configurable con TLS/SSL/login para Gmail/SMTP institucional.
+
+### Purga definitiva de alumnos
+
+La purga es una acción irreversible, disponible solo desde el padrón para
+superadmin. Exige escribir el DNI completo. Antes de habilitar la acción, comprobar
+que `SUPERADMIN_EMAIL` apunta a la identidad Google institucional correcta, que
+esa persona puede iniciar sesión y que API, worker, Redis, PostgreSQL y MinIO
+están listos. Alembic `0009` crea la tabla operativa al desplegar la API. La
+policy MinIO de la API debe permitir `s3:ListBucketVersions` en el bucket y
+`s3:DeleteObjectVersion` sobre sus objetos, además de los permisos habituales de
+lectura/escritura/borrado; limitarla al bucket de FACE.
+
+La operación Celery borra primero en MinIO todas las claves de todas las
+versiones lógicas; en buckets versionados elimina cada versión física y cada
+delete marker. Solo después elimina, en una transacción PostgreSQL, los registros
+relacionados. `COMPLETADA` significa que ambos pasos finalizaron. Si falla el
+almacenamiento, la base o el broker, no se informa éxito: el alumno queda
+inactivo y el estado es `REINTENTABLE`. Los objetos ya borrados se aceptan como
+ausentes en un nuevo intento. La operación completada conserva actor, intentos,
+estado y fechas; no conserva `alumno_id`, DNI, correo del alumno, claves MinIO ni
+el error crudo.
+
+#### Recuperación normal
+
+1. En **Administración → Alumnos**, revisar el mensaje/estado de la operación.
+2. Si está `REINTENTABLE`, revisar y recuperar primero Redis, worker y MinIO.
+3. Usar **Reintentar purga**. La API reencola la misma operación solo desde ese
+   estado; las operaciones pendientes, en curso o completadas no se reintentan
+   desde la UI.
+4. Esperar `COMPLETADA` antes de considerar eliminado el registro.
+
+Un fallo del broker al solicitar o reintentar queda registrado como
+`REINTENTABLE`, sin mostrar el mensaje técnico. La operación se recupera desde
+la misma interfaz. Tras recargar la página, **Eliminar definitivamente**
+consulta primero si el alumno ya tiene una operación activa; puede continuarse
+el seguimiento o reintentarse con el mismo UUID. La ruta de consulta es
+`GET /admin/alumnos/{alumno_id}/eliminacion-activa`.
+
+#### Recuperar una operación `PROCESANDO` tras caída del worker
+
+No cambiar el estado mientras exista un worker que pueda estar ejecutando esa
+operación. Comprobar todos los workers (por ejemplo,
+`celery -A app.infra.celery_app:celery_app inspect active`) y revisar los logs
+con el UUID de operación. No se requiere ni se debe consultar el DNI/correo del
+alumno.
+
+Solo cuando el trabajo ya no esté activo en ningún worker, una persona operadora
+autorizada puede cambiar esa operación a `REINTENTABLE` y usar luego el botón
+**Reintentar purga**. Sustituir `<UUID>` por el ID entregado por la API:
+
+```sql
+BEGIN;
+UPDATE eliminaciones_alumnos
+SET estado = 'REINTENTABLE',
+    ultimo_error_code = 'WORKER_RECOVERY',
+    updated_at = now()
+WHERE id = '<UUID>'
+  AND estado = 'PROCESANDO';
+-- Confirmar que el resultado sea UPDATE 1; si no, ejecutar ROLLBACK.
+COMMIT;
+```
+
+No borrar filas ni objetos manualmente, ni cambiar nunca una operación a
+`COMPLETADA` desde SQL. Ante cualquier duda sobre un worker activo, no reencolar:
+es preferible mantener la operación en curso hasta verificar su estado.
 
 ## 3. Backups (ejecutar y automatizar)
 
@@ -95,6 +166,7 @@ Usar `mc mirror` o versión/replicación del bucket. Probar restauración de un 
 - [ ] Secretos rotados y fuera de git/chat.
 - [ ] `SEED_DEMO=false` en producción y usuarios reales creados.
 - [ ] `GOOGLE_CLIENT_ID` configurado igual en API/frontend y orígenes OAuth autorizados.
+- [ ] `SUPERADMIN_EMAIL` configurado, cuenta Google verificada e inicio superadmin confirmado.
 - [ ] Acceso Google probado con cuentas habilitada, no habilitada y desactivada.
 - [ ] Padrón probado: alta, edición, desactivación/reactivación y conservación de historial.
 - [ ] Alumno desactivado sin envío OTP y sin acceso con token anterior.

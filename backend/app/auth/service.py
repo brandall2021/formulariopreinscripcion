@@ -68,6 +68,11 @@ def authenticate_google(db: Session, credential: str, verifier=None) -> str:
         raise ValueError("acceso no autorizado")
     email = identity.email.strip().lower()
     user = db.query(Usuario).filter_by(email=email, activo=True).first()
-    if user is None or user.rol not in ("admin", "auditor"):
+    if user is None:
+        raise ValueError("acceso no autorizado")
+    configured_superadmin = settings.superadmin_email.strip().lower()
+    if configured_superadmin and email == configured_superadmin:
+        return _issue_admin_token(email, "superadmin")
+    if user.rol not in ("admin", "auditor"):
         raise ValueError("acceso no autorizado")
     return _issue_admin_token(email, user.rol)

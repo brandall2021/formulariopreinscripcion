@@ -28,12 +28,23 @@ def require_roles(*roles: str):
         # OTP session tokens have no rol; treat them as alumno.
         if rol is None:
             rol = "alumno"
-        if roles and rol not in roles:
+        requested_roles = set(roles)
+        effective_admin = rol == "superadmin" and "admin" in requested_roles
+        if roles and rol not in requested_roles and not effective_admin:
             raise HTTPException(403, "rol no autorizado")
-        if rol in ("admin", "auditor"):
+        if rol in ("admin", "auditor", "superadmin"):
             email = str(claims.get("sub", "")).strip().lower()
             user = db.query(Usuario).filter_by(email=email, activo=True).first()
-            if user is None or user.rol != rol:
+            configured_superadmin = get_settings().superadmin_email.strip().lower()
+            if rol == "superadmin":
+                if (
+                    not configured_superadmin
+                    or email != configured_superadmin
+                    or user is None
+                    or user.rol != "superadmin"
+                ):
+                    raise HTTPException(401, "usuario inactivo o no autorizado")
+            elif user is None or user.rol != rol:
                 raise HTTPException(401, "usuario inactivo o no autorizado")
         elif rol == "alumno":
             email = str(claims.get("sub", "")).strip().lower()

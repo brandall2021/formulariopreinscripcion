@@ -6,7 +6,7 @@ import { ApiService } from '../../core/api.service';
 export interface AdminUser {
   id: number;
   email: string;
-  rol: 'admin' | 'auditor';
+  rol: 'admin' | 'auditor' | 'superadmin';
   activo: boolean;
 }
 
@@ -72,20 +72,24 @@ export interface AdminUser {
               @for (user of usuarios; track user.id) {
                 <tr>
                   <td>{{ user.email }}</td>
-                  <td>{{ user.rol === 'admin' ? 'Administrador' : 'Auditor' }}</td>
+                  <td>{{ user.rol === 'admin'
+                    ? 'Administrador'
+                    : (user.rol === 'superadmin' ? 'Superadministrador' : 'Auditor') }}</td>
                   <td><span class="status">{{ user.activo ? 'Activo' : 'Inactivo' }}</span></td>
                   <td>Google</td>
                   <td class="actions">
-                    <button
-                      type="button"
-                      class="button-small"
-                      data-user-action
-                      [disabled]="busyIds.has(user.id)"
-                      (click)="cambiarEstado(user)">
-                      {{ busyIds.has(user.id)
-                        ? 'Guardando…'
-                        : (user.activo ? 'Desactivar' : 'Activar') }}
-                    </button>
+                    @if (user.rol !== 'superadmin') {
+                      <button
+                        type="button"
+                        class="button-small"
+                        data-user-action
+                        [disabled]="busyIds.has(user.id)"
+                        (click)="cambiarEstado(user)">
+                        {{ busyIds.has(user.id)
+                          ? 'Guardando…'
+                          : (user.activo ? 'Desactivar' : 'Activar') }}
+                      </button>
+                    }
                   </td>
                 </tr>
               } @empty {

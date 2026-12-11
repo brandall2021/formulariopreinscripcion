@@ -29,3 +29,54 @@ def recordar_observaciones():
     from app.notificaciones.recordatorios import enviar_recordatorios
     with SessionLocal() as db:
         return enviar_recordatorios(db, on_enqueue=enviar_notificacion.delay)
+
+
+@celery_app.task(name="alumnos.purgar", bind=True, max_retries=5)
+def purgar_alumno(self, operacion_id: str):
+    from app.alumnos.purge_service import (
+        COMPLETADA,
+        PENDIENTE,
+        PROCESANDO,
+        REINTENTABLE,
+        marcar_purga_reintentable,
+        procesar_purga,
+    )
+    from app.alumnos.purge_models import PurgaAlumno
+    from app.infra.config import get_settings
+    from app.infra.storage import ObjectStore
+
+    with SessionLocal() as db:
+        try:
+            store = ObjectStore(get_settings())
+            operacion = procesar_purga(operacion_id, db, store)
+            return {"id": str(operacion.id), "estado": operacion.estado}
+        except Exception:
+            actual = None
+            try:
+                actual = db.get(PurgaAlumno, operacion_id)
+                if actual is not None:
+                    if actual.estado == COMPLETADA:
+                        return {"id": str(operacion_id), "estado": COMPLETADA}
+                    if actual.estado == PENDIENTE:
+                        marcar_purga_reintentable(
+                            db, operacion_id, "WORKER_ERROR",
+                            expected_states=(PENDIENTE,),
+                        )
+                    if (
+                        self.request.retries >= self.max_retries
+                        and actual.estado in (PENDIENTE, REINTENTABLE)
+                    ):
+                        marcar_purga_reintentable(
+                            db, operacion_id, "REINTENTOS_AGOTADOS",
+                            expected_states=(PENDIENTE, REINTENTABLE),
+                        )
+            except Exception:
+                db.rollback()
+            if self.request.retries >= self.max_retries:
+                if actual is not None and actual.estado == PROCESANDO:
+                    return {"id": str(operacion_id), "estado": PROCESANDO}
+                return {"id": str(operacion_id), "estado": REINTENTABLE}
+            raise self.retry(
+                exc=RuntimeError("purga reintentable"),
+                countdown=60 * 2 ** self.request.retries,
+            )

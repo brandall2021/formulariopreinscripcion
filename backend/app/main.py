@@ -8,12 +8,14 @@ from sqlalchemy import text
 from starlette.responses import JSONResponse
 
 from app import alumnos, auditorias, auth, catalogos, consentimientos, consulta, documentos, historial, notificaciones, solicitudes  # noqa: F401
+from app.alumnos import purge_models  # noqa: F401
 from app.auditorias.router import router as auditorias_router
 from app.alumnos.router import router as alumnos_router, solicitudes_router as alumnos_solicitudes_router
+from app.alumnos.purge_router import router as alumno_purge_router
 from app.auth.router import router as auth_router
 from app.auth.users_router import router as users_router
 from app.catalogos.router import router as catalogos_router
-from app.catalogos.seed import seed_catalogos, seed_usuarios
+from app.catalogos.seed import ensure_superadmin, seed_catalogos, seed_usuarios
 from app.consulta.router import router as consulta_router
 from app.documentos.router import router as documentos_router
 from app.infra.config import get_settings
@@ -79,6 +81,7 @@ async def security_and_rate_limit(request: Request, call_next):
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(alumnos_router)
+app.include_router(alumno_purge_router)
 app.include_router(alumnos_solicitudes_router)
 app.include_router(catalogos_router)
 app.include_router(documentos_router)
@@ -94,6 +97,7 @@ app.include_router(admin_router)
 @app.on_event("startup")
 def startup_seed():
     with SessionLocal() as db:
+        ensure_superadmin(db, settings.superadmin_email)
         if settings.seed_demo:
             seed_usuarios(db)
             seed_catalogos(db)
