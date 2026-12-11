@@ -262,7 +262,8 @@ def test_nombre_base_legajo_maneja_componentes_vacios():
     assert nombre_base_legajo(alumno) == "solicitud-sin-dni-maria-sin-nombre"
 
 
-def test_superadmin_puede_exportar_legajo(solicitud_en_auditoria, db: Session):
+def test_superadmin_exporta_legajo_con_dni_unicode_en_nombre_ascii(
+        solicitud_en_auditoria, db: Session):
     import jwt
     from fastapi.testclient import TestClient
     from app.auth.models import Usuario
@@ -272,6 +273,9 @@ def test_superadmin_puede_exportar_legajo(solicitud_en_auditoria, db: Session):
     from app.main import app, origins
 
     sol, _, _ = solicitud_en_auditoria
+    alumno = db.get(Alumno, sol.alumno_id)
+    alumno.dni = "३२.१२३.४५६"
+    db.flush()
     settings = get_settings()
     superadmin = Usuario(
         email=settings.superadmin_email,

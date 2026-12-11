@@ -27,7 +27,11 @@ def nombre_base_legajo(alumno: Alumno) -> str:
         texto = texto.encode("ascii", "ignore").decode("ascii").lower()
         return re.sub(r"[^a-z0-9]+", "-", texto).strip("-") or fallback
 
-    dni = re.sub(r"\D", "", alumno.dni or "") or "sin-dni"
+    dni = "".join(
+        str(unicodedata.decimal(caracter))
+        for caracter in (alumno.dni or "")
+        if caracter.isdecimal()
+    ) or "sin-dni"
     nombres = componente(alumno.nombres, "sin-nombre")
     apellido = componente(alumno.apellido, "sin-nombre")
     return f"solicitud-{dni}-{nombres}-{apellido}"
