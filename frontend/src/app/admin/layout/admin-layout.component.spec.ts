@@ -61,6 +61,18 @@ describe('AdminLayoutComponent', () => {
     expect(texto).toContain('Usuarios');
   });
 
+  it('usa tokens y estructura visual propios de administración', async () => {
+    await crear('admin');
+    const shell = fixture.nativeElement.querySelector('.admin-shell') as HTMLElement;
+    const content = fixture.nativeElement.querySelector('#admin-content') as HTMLElement;
+    const sidebar = fixture.nativeElement.querySelector('.admin-sidebar') as HTMLElement;
+
+    expect(getComputedStyle(shell).getPropertyValue('--admin-gap').trim()).toBe('24px');
+    expect(getComputedStyle(shell).getPropertyValue('--admin-radius').trim()).toBe('12px');
+    expect(content.classList).toContain('admin-content');
+    expect(getComputedStyle(sidebar).borderRadius).toBe('12px');
+  });
+
   it('permite plegar el menú en pantallas chicas', async () => {
     await crear('admin');
     const toggle: HTMLButtonElement = fixture.nativeElement.querySelector('.menu-toggle');

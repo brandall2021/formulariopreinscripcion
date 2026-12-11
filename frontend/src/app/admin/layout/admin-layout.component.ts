@@ -21,14 +21,17 @@ interface ItemMenu {
     }
     .skip-link:focus { left: 16px; top: 12px; }
     .admin-shell {
-      display: grid; grid-template-columns: 244px minmax(0, 1fr); gap: 24px;
+      --admin-gap: 24px; --admin-radius: 12px; --admin-panel: #ffffff;
+      --admin-panel-muted: #f3f6fa; --admin-border: #e5e7eb;
+      --admin-shadow: 0 2px 8px rgba(31, 55, 99, .07);
+      display: grid; grid-template-columns: 244px minmax(0, 1fr); gap: var(--admin-gap);
       align-items: start;
     }
     .admin-sidebar {
       position: sticky; top: 16px; display: grid; gap: 18px;
       background: var(--navy); border-top: 6px solid var(--red);
-      border-radius: var(--radius); padding: 18px 14px;
-      box-shadow: var(--shadow);
+      border-radius: var(--admin-radius); padding: 18px 14px;
+      box-shadow: var(--admin-shadow);
     }
     .eyebrow {
       margin: 0; color: #c9d6e6; font-size: .72rem; font-weight: 750;
@@ -56,7 +59,9 @@ interface ItemMenu {
       border-top: 1px solid rgba(255, 255, 255, .18);
     }
     .sidebar-foot .muted { margin: 0; color: #c9d6e6; font-size: .82rem; overflow-wrap: anywhere; }
-    .admin-content { min-width: 0; }
+    .admin-content {
+      min-width: 0; display: grid; gap: var(--admin-gap); align-content: start;
+    }
     @media (max-width: 900px) {
       .admin-shell { grid-template-columns: 1fr; gap: 14px; }
       .admin-sidebar { position: static; }
