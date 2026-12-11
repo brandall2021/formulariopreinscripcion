@@ -109,4 +109,43 @@ describe('AlumnoFormComponent', () => {
     expect(cancelar).toHaveBeenCalled();
     expect(guardar).not.toHaveBeenCalled();
   });
+
+  it('muestra guardar y cancelar como iconos con nombres accesibles', () => {
+    const buttons = Array.from(
+      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+    ) as HTMLButtonElement[];
+
+    expect(buttons).toHaveSize(2);
+    expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
+      'Guardar',
+      'Cancelar',
+    ]);
+    expect(buttons[0].type).toBe('submit');
+    expect(buttons[1].type).toBe('button');
+    for (const button of buttons) {
+      expect(button.textContent?.trim()).toBe('');
+      expect(button.title).toBe(button.getAttribute('aria-label') ?? '');
+      expect(button.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+    }
+  });
+
+  it('guarda al activar el icono submit dentro del formulario', () => {
+    const emitted: AlumnoInput[] = [];
+    component.guardar.subscribe(value => emitted.push(value));
+    component.form.patchValue({
+      apellido: 'Pérez',
+      nombres: 'Ana',
+      dni: '30123456',
+      email: 'ana@example.com',
+    });
+    fixture.detectChanges();
+
+    const save = fixture.nativeElement.querySelector(
+      'button[aria-label="Guardar"]',
+    ) as HTMLButtonElement;
+    save.click();
+
+    expect(emitted).toHaveSize(1);
+    expect(emitted[0].email).toBe('ana@example.com');
+  });
 });

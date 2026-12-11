@@ -52,9 +52,9 @@ describe('IconActionButtonComponent', () => {
     for (const icon of ICONS) {
       fixture.componentRef.setInput('icon', icon);
       fixture.detectChanges();
-      expect(button.querySelector('svg path'))
+      expect(button.querySelector('svg')?.getAttribute('data-icon'))
         .withContext(`icon ${icon}`)
-        .toBeTruthy();
+        .toBe(icon);
     }
   });
 

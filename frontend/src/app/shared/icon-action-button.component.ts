@@ -53,8 +53,10 @@ export type IconButtonVariant = 'normal' | 'primary' | 'danger';
       [disabled]="disabled()"
       [attr.aria-label]="label()"
       [attr.title]="label()"
-      [attr.aria-busy]="busy() ? 'true' : null">
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      [attr.aria-busy]="busy() ? 'true' : null"
+      [attr.aria-expanded]="expanded()">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
+           [attr.data-icon]="icon()">
         @switch (icon()) {
           @case ('person-add') {
             <circle cx="9" cy="8" r="3" />
@@ -112,4 +114,5 @@ export class IconActionButtonComponent {
   readonly variant = input<IconButtonVariant>('normal');
   readonly disabled = input(false);
   readonly busy = input(false);
+  readonly expanded = input<boolean | null>(null);
 }

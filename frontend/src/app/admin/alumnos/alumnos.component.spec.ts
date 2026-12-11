@@ -40,6 +40,22 @@ function pagina(items: AlumnoFicha[], page = 1, pages = 1): AlumnoPage {
   return { items, page, page_size: 25, total: items.length, pages: items.length ? pages : 0 };
 }
 
+function expectIconOnly(root: ParentNode) {
+  const buttons = Array.from(
+    root.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+  );
+  expect(buttons.length).toBeGreaterThan(0);
+  for (const button of buttons) {
+    const label = button.getAttribute('aria-label');
+    expect(button.textContent?.trim()).withContext('visible button text').toBe('');
+    expect(label).withContext('accessible action name').toBeTruthy();
+    expect(button.title).withContext(`tooltip for ${label}`).toBe(label ?? '');
+    expect(button.querySelector('svg[aria-hidden="true"]'))
+      .withContext(`hidden icon for ${label}`)
+      .toBeTruthy();
+  }
+}
+
 
 describe('AdminAlumnosComponent', () => {
   let fixture: ComponentFixture<AdminAlumnosComponent>;
@@ -93,8 +109,8 @@ describe('AdminAlumnosComponent', () => {
     expect(texto).toContain('Pérez, Ana');
     expect(texto).toContain('30123456');
     expect(texto).toContain('Activo');
-    expect(texto).toContain('Editar');
-    expect(texto).toContain('Desactivar');
+    expect(fixture.nativeElement.querySelector('button[aria-label^="Editar "]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('button[aria-label^="Desactivar "]')).toBeTruthy();
   });
 
   it('búsqueda y filtro reinician la primera página', async () => {
@@ -102,8 +118,9 @@ describe('AdminAlumnosComponent', () => {
     esperarListado().flush(pagina([ficha], 1, 3));
     fixture.detectChanges();
 
-    const siguiente = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((button: any) => button.textContent.includes('Siguiente')) as HTMLButtonElement;
+    const siguiente = fixture.nativeElement.querySelector(
+      'button[aria-label="Página siguiente"]',
+    ) as HTMLButtonElement;
     siguiente.click();
     fixture.detectChanges();
     esperarListado('2').flush(pagina([ficha], 2, 3));
@@ -132,24 +149,21 @@ describe('AdminAlumnosComponent', () => {
     await crear();
     esperarListado().flush(pagina([ficha], 1, 2));
     fixture.detectChanges();
-    const botones = () => Array.from(fixture.nativeElement.querySelectorAll('button'));
-    const anterior = botones().find((b: any) => b.textContent.includes('Anterior')) as HTMLButtonElement;
-    const siguiente = botones().find((b: any) => b.textContent.includes('Siguiente')) as HTMLButtonElement;
-    expect(anterior.disabled).toBeTrue();
-    expect(siguiente.disabled).toBeFalse();
+    const anterior = () => fixture.nativeElement.querySelector(
+      'button[aria-label="Página anterior"]',
+    ) as HTMLButtonElement;
+    const siguiente = () => fixture.nativeElement.querySelector(
+      'button[aria-label="Página siguiente"]',
+    ) as HTMLButtonElement;
+    expect(anterior().disabled).toBeTrue();
+    expect(siguiente().disabled).toBeFalse();
 
-    siguiente.click();
+    siguiente().click();
     fixture.detectChanges();
     esperarListado('2').flush(pagina([ficha], 2, 2));
     fixture.detectChanges();
-    const anteriorPagina2 = botones().find(
-      (b: any) => b.textContent.includes('Anterior'),
-    ) as HTMLButtonElement;
-    const siguientePagina2 = botones().find(
-      (b: any) => b.textContent.includes('Siguiente'),
-    ) as HTMLButtonElement;
-    expect(anteriorPagina2.disabled).toBeFalse();
-    expect(siguientePagina2.disabled).toBeTrue();
+    expect(anterior().disabled).toBeFalse();
+    expect(siguiente().disabled).toBeTrue();
   });
 
   it('muestra un estado vacío sin exigir una búsqueda', async () => {
@@ -164,8 +178,9 @@ describe('AdminAlumnosComponent', () => {
     esperarListado().flush(pagina([ficha]));
     fixture.detectChanges();
 
-    const nuevo = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((b: any) => b.textContent.includes('Nuevo alumno')) as HTMLButtonElement;
+    const nuevo = fixture.nativeElement.querySelector(
+      'button[aria-label="Nuevo alumno"]',
+    ) as HTMLButtonElement;
     nuevo.click();
     fixture.detectChanges();
     let formulario = fixture.debugElement.query(
@@ -185,8 +200,9 @@ describe('AdminAlumnosComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Alumno creado.');
 
-    const editar = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((b: any) => b.textContent.trim() === 'Editar') as HTMLButtonElement;
+    const editar = fixture.nativeElement.querySelector(
+      'button[aria-label="Editar Pérez, Ana"]',
+    ) as HTMLButtonElement;
     editar.click();
     fixture.detectChanges();
     formulario = fixture.debugElement.query(
@@ -206,10 +222,14 @@ describe('AdminAlumnosComponent', () => {
     fixture.detectChanges();
     spyOn(window, 'confirm').and.returnValue(true);
 
-    const desactivar = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((b: any) => b.textContent.trim() === 'Desactivar') as HTMLButtonElement;
+    const desactivar = fixture.nativeElement.querySelector(
+      'button[aria-label="Desactivar Pérez, Ana"]',
+    ) as HTMLButtonElement;
     desactivar.click();
     fixture.detectChanges();
+    expect(desactivar.disabled).toBeTrue();
+    expect(desactivar.getAttribute('aria-busy')).toBe('true');
+    expect(desactivar.title).toBe('Desactivar Pérez, Ana');
 
     const request = http.expectOne(req => req.url.endsWith('/alumnos/7/desactivar'));
     request.flush({ ...ficha, activo: false });
@@ -219,17 +239,18 @@ describe('AdminAlumnosComponent', () => {
     fixture.detectChanges();
     expect(window.confirm).toHaveBeenCalled();
     expect(fixture.nativeElement.textContent).toContain('Inactivo');
-    expect(fixture.nativeElement.textContent).toContain('Reactivar');
+    expect(fixture.nativeElement.querySelector(
+      'button[aria-label="Reactivar Pérez, Ana"]',
+    )).toBeTruthy();
   });
 
   it('oculta todas las mutaciones al auditor', async () => {
     await crear('auditor');
     esperarListado().flush(pagina([ficha]));
     fixture.detectChanges();
-    const texto = fixture.nativeElement.textContent as string;
-    expect(texto).not.toContain('Nuevo alumno');
-    expect(texto).not.toContain('Editar');
-    expect(texto).not.toContain('Desactivar');
+    expect(fixture.nativeElement.querySelector('button[aria-label="Nuevo alumno"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('button[aria-label^="Editar "]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('button[aria-label^="Desactivar "]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[data-purge]')).toBeNull();
   });
 
@@ -239,9 +260,42 @@ describe('AdminAlumnosComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[data-purge]')).toBeTruthy();
-    expect(fixture.nativeElement.textContent).toContain('Nuevo alumno');
-    expect(fixture.nativeElement.textContent).toContain('Editar');
-    expect(fixture.nativeElement.textContent).toContain('Desactivar');
+    expect(fixture.nativeElement.querySelector('button[aria-label="Nuevo alumno"]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('button[aria-label^="Editar "]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('button[aria-label^="Desactivar "]')).toBeTruthy();
+  });
+
+  it('renderiza las acciones del padrón y el detalle con iconos accesibles', async () => {
+    await crear('superadmin');
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+
+    const detalle = Array.from(
+      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+    )
+      .find(button => button.getAttribute('aria-label') === 'Ver detalle de Pérez, Ana') as HTMLButtonElement;
+    detalle.click();
+    fixture.detectChanges();
+
+    expectIconOnly(fixture.nativeElement);
+    const names = Array.from(
+      fixture.nativeElement.querySelectorAll('button[aria-label]') as NodeListOf<HTMLButtonElement>,
+    ).map(button => button.getAttribute('aria-label'));
+    expect(names).toContain('Nuevo alumno');
+    expect(names).toContain('Buscar');
+    expect(names).toContain('Página anterior');
+    expect(names).toContain('Página siguiente');
+    expect(names).toContain('Reenviar notificación de solicitud FACE-2026-00011');
+    expect(names).toContain('Descargar constancia de solicitud FACE-2026-00011');
+    expect(fixture.nativeElement.querySelector(
+      'button[aria-label="Buscar"] svg',
+    )?.getAttribute('data-icon')).toBe('search');
+    expect(fixture.nativeElement.querySelector(
+      'button[aria-label="Página anterior"] svg',
+    )?.getAttribute('data-icon')).toBe('chevron-left');
+    expect(detalle.getAttribute('aria-expanded')).toBe('true');
+    expect(detalle.querySelector('svg')?.getAttribute('data-icon')).toBe('eye-off');
+    expect(getComputedStyle(fixture.nativeElement.querySelector('.acciones')).flexWrap).toBe('wrap');
   });
 
   it('oculta la acción de purga al admin regular', async () => {
@@ -265,7 +319,13 @@ describe('AdminAlumnosComponent', () => {
     const dialog = fixture.nativeElement.querySelector('[role="dialog"]');
     expect(dialog).toBeTruthy();
     expect(dialog.textContent).toContain('no se puede deshacer');
-    const confirm = dialog.querySelector('[data-purge-confirm]') as HTMLButtonElement;
+    expectIconOnly(dialog);
+    const confirm = dialog.querySelector(
+      '[data-purge-confirm] button',
+    ) as HTMLButtonElement;
+    expect(confirm.getAttribute('aria-label')).toBe('Confirmar eliminación definitiva');
+    expect(confirm.querySelector('svg')?.getAttribute('data-icon')).toBe('trash');
+    expect(dialog.querySelector('button[aria-label="Cancelar purga"]')).toBeTruthy();
     const input = dialog.querySelector(
       'input[aria-label="Confirmación del DNI"]',
     ) as HTMLInputElement;
@@ -297,12 +357,45 @@ describe('AdminAlumnosComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Inactivo');
   });
 
+  it('permite volver a consultar y cerrar el diálogo tras un error de comprobación', async () => {
+    await crear('superadmin');
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('[data-purge]').click();
+    http.expectOne(req => req.url.endsWith(
+      '/admin/alumnos/7/eliminacion-activa',
+    )).flush({}, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+
+    const dialog = fixture.nativeElement.querySelector('[role="dialog"]');
+    const retry = dialog.querySelector(
+      'button[aria-label="Volver a consultar purga"]',
+    ) as HTMLButtonElement;
+    const close = dialog.querySelector(
+      'button[aria-label="Cerrar diálogo de purga"]',
+    ) as HTMLButtonElement;
+    expect(retry.querySelector('svg')?.getAttribute('data-icon')).toBe('retry');
+    expect(close.querySelector('svg')?.getAttribute('data-icon')).toBe('close');
+
+    retry.click();
+    http.expectOne(req => req.url.endsWith(
+      '/admin/alumnos/7/eliminacion-activa',
+    )).flush({}, { status: 404, statusText: 'Not Found' });
+    fixture.detectChanges();
+    expect(dialog.querySelector('input[aria-label="Confirmación del DNI"]')).toBeTruthy();
+
+    (dialog.querySelector('button[aria-label="Cancelar purga"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
+  });
+
   it('polls hasta completar, elimina la ficha y detiene las consultas', fakeAsync(() => {
     crearSincrono('superadmin');
     esperarListado().flush(pagina([ficha]));
     fixture.detectChanges();
-    const verDetalle = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((button: any) => button.textContent.includes('Ver detalle')) as HTMLButtonElement;
+    const verDetalle = fixture.nativeElement.querySelector(
+      'button[aria-label="Ver detalle de Pérez, Ana"]',
+    ) as HTMLButtonElement;
     verDetalle.click();
     fixture.detectChanges();
     expect(fixture.componentInstance.detalleAbierto()).toBe(7);
@@ -318,7 +411,7 @@ describe('AdminAlumnosComponent', () => {
     input.value = ficha.dni;
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    (dialog.querySelector('[data-purge-confirm]') as HTMLButtonElement).click();
+    (dialog.querySelector('[data-purge-confirm] button') as HTMLButtonElement).click();
     http.expectOne(req => req.url.endsWith('/admin/alumnos/7/eliminacion'))
       .flush({
         operacion_id: '5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
@@ -361,7 +454,7 @@ describe('AdminAlumnosComponent', () => {
     input.value = ficha.dni;
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    (dialog.querySelector('[data-purge-confirm]') as HTMLButtonElement).click();
+    (dialog.querySelector('[data-purge-confirm] button') as HTMLButtonElement).click();
     http.expectOne(req => req.url.endsWith('/admin/alumnos/7/eliminacion'))
       .flush({
         operacion_id: '5cc83b0b-a30b-4ac7-97d0-412f35e10b26',
@@ -381,15 +474,20 @@ describe('AdminAlumnosComponent', () => {
     });
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('permanece inactivo');
-    expect(fixture.nativeElement.textContent).toContain('Reintentar purga');
+    expect(fixture.nativeElement.querySelector(
+      '[data-purge-retry] button[aria-label="Reintentar purga"]',
+    )).toBeTruthy();
     expect(fixture.nativeElement.textContent).toContain('Inactivo');
     tick(6000);
     http.expectNone(req => req.url.includes('/eliminaciones/'));
 
     const retry = fixture.nativeElement.querySelector(
-      '[data-purge-retry]',
+      '[data-purge-retry] button',
     ) as HTMLButtonElement;
     retry.click();
+    fixture.detectChanges();
+    expect(retry.disabled).toBeTrue();
+    expect(retry.getAttribute('aria-busy')).toBe('true');
     const request = http.expectOne(req => req.url.endsWith(
       '/admin/alumnos/eliminaciones/5cc83b0b-a30b-4ac7-97d0-412f35e10b26/reintentar',
     ));
@@ -431,7 +529,7 @@ describe('AdminAlumnosComponent', () => {
     const dialog = fixture.nativeElement.querySelector('[role="dialog"]');
     expect(dialog.querySelector('[data-purge-dni]')).toBeNull();
     expect(dialog.textContent).toContain('permanece inactivo');
-    const retry = dialog.querySelector('[data-purge-retry]') as HTMLButtonElement;
+    const retry = dialog.querySelector('[data-purge-retry] button') as HTMLButtonElement;
     retry.click();
     http.expectOne(req => req.url.endsWith(
       '/admin/alumnos/eliminaciones/5cc83b0b-a30b-4ac7-97d0-412f35e10b26/reintentar',
@@ -463,16 +561,21 @@ describe('AdminAlumnosComponent', () => {
     fixture.detectChanges();
     spyOn(window, 'confirm').and.returnValue(true);
 
-    const ver = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((b: any) => b.textContent.includes('Ver detalle')) as HTMLButtonElement;
+    const ver = fixture.nativeElement.querySelector(
+      'button[aria-label="Ver detalle de Pérez, Ana"]',
+    ) as HTMLButtonElement;
     ver.click();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('FACE-2026-00011');
     expect(fixture.nativeElement.textContent).toContain('OBSERVADA');
 
-    const reenviar = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((b: any) => b.textContent.trim() === 'Reenviar') as HTMLButtonElement;
+    const reenviar = fixture.nativeElement.querySelector(
+      'button[aria-label="Reenviar notificación de solicitud FACE-2026-00011"]',
+    ) as HTMLButtonElement;
     reenviar.click();
+    fixture.detectChanges();
+    expect(reenviar.disabled).toBeTrue();
+    expect(reenviar.getAttribute('aria-busy')).toBe('true');
     const post = http.expectOne(req =>
       req.url.endsWith('/solicitudes/11/notificaciones/reenviar')
     );
@@ -480,8 +583,9 @@ describe('AdminAlumnosComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Correo reenviado a ana@example.com.');
 
-    const constancia = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((b: any) => b.textContent.trim() === 'Constancia') as HTMLButtonElement;
+    const constancia = fixture.nativeElement.querySelector(
+      'button[aria-label="Descargar constancia de solicitud FACE-2026-00011"]',
+    ) as HTMLButtonElement;
     constancia.click();
     http.expectOne(req => req.url.endsWith('/solicitudes/11/constancia'))
       .flush(new Blob(), { status: 409, statusText: 'Conflict' });
@@ -497,13 +601,15 @@ describe('AdminAlumnosComponent', () => {
     fixture.detectChanges();
     spyOn(window, 'confirm').and.returnValue(true);
 
-    const ver = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((b: any) => b.textContent.includes('Ver detalle')) as HTMLButtonElement;
+    const ver = fixture.nativeElement.querySelector(
+      'button[aria-label="Ver detalle de Pérez, Ana"]',
+    ) as HTMLButtonElement;
     ver.click();
     fixture.detectChanges();
 
-    const reenviar = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((b: any) => b.textContent.trim() === 'Reenviar') as HTMLButtonElement;
+    const reenviar = fixture.nativeElement.querySelector(
+      'button[aria-label="Reenviar notificación de solicitud FACE-2026-00011"]',
+    ) as HTMLButtonElement;
     reenviar.click();
     http.expectOne(req => req.url.endsWith('/solicitudes/11/notificaciones/reenviar'))
       .flush(
@@ -523,12 +629,14 @@ describe('AdminAlumnosComponent', () => {
     fixture.detectChanges();
     spyOn(window, 'confirm').and.returnValue(true);
 
-    const ver = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((b: any) => b.textContent.includes('Ver detalle')) as HTMLButtonElement;
+    const ver = fixture.nativeElement.querySelector(
+      'button[aria-label="Ver detalle de Pérez, Ana"]',
+    ) as HTMLButtonElement;
     ver.click();
     fixture.detectChanges();
-    const reenviar = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((b: any) => b.textContent.trim() === 'Reenviar') as HTMLButtonElement;
+    const reenviar = fixture.nativeElement.querySelector(
+      'button[aria-label="Reenviar notificación de solicitud FACE-2026-00011"]',
+    ) as HTMLButtonElement;
     reenviar.click();
     http.expectOne(req => req.url.endsWith('/solicitudes/11/notificaciones/reenviar'))
       .flush({ detail: 'Not Found' }, { status: 404, statusText: 'Not Found' });
@@ -543,8 +651,9 @@ describe('AdminAlumnosComponent', () => {
     await crear();
     esperarListado().flush(pagina([ficha]));
     fixture.detectChanges();
-    const editar = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((b: any) => b.textContent.trim() === 'Editar') as HTMLButtonElement;
+    const editar = fixture.nativeElement.querySelector(
+      'button[aria-label="Editar Pérez, Ana"]',
+    ) as HTMLButtonElement;
     editar.click();
     fixture.detectChanges();
     const formulario = fixture.debugElement.query(

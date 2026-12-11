@@ -1,4 +1,5 @@
 import { Component, effect, input, output, inject } from '@angular/core';
+import { IconActionButtonComponent } from '../../shared/icon-action-button.component';
 import {
   AbstractControl,
   FormBuilder,
@@ -28,7 +29,7 @@ function emailValido(control: AbstractControl): ValidationErrors | null {
 @Component({
   selector: 'app-alumno-form',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, IconActionButtonComponent],
   styles: [`
     form { display: grid; gap: 10px; }
     .campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
@@ -54,10 +55,10 @@ function emailValido(control: AbstractControl): ValidationErrors | null {
         </label>
       </div>
       <div class="acciones">
-        <button type="submit" [disabled]="form.invalid">Guardar</button>
-        <button type="button" class="button button-ghost" (click)="cancelarFormulario()">
-          Cancelar
-        </button>
+        <app-icon-action-button icon="save" label="Guardar" variant="primary"
+                                type="submit" [disabled]="form.invalid" />
+        <app-icon-action-button icon="close" label="Cancelar"
+                                (click)="cancelarFormulario()" />
       </div>
     </form>
   `,

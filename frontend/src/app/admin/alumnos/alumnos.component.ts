@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { AuthService } from '../../core/auth.service';
 import { EMPTY, Subscription, catchError, switchMap, takeWhile, timer } from 'rxjs';
+import { IconActionButtonComponent } from '../../shared/icon-action-button.component';
 import {
   AdminAlumnosService,
   AlumnoFicha,
@@ -19,7 +20,7 @@ import { AlumnoFormComponent } from './alumno-form.component';
 @Component({
   selector: 'app-admin-alumnos',
   standalone: true,
-  imports: [ReactiveFormsModule, DatePipe, AlumnoFormComponent],
+  imports: [ReactiveFormsModule, DatePipe, AlumnoFormComponent, IconActionButtonComponent],
   styles: [`
     .cabecera, .filtros, .acciones, .paginacion {
       display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -50,8 +51,6 @@ import { AlumnoFormComponent } from './alumno-form.component';
       background: #fff0ee; color: #7f1d1d; font-weight: 650;
     }
     .purga-acciones { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
-    .purga-cancelar { border: 1px solid var(--line) !important; background: #fff !important; color: var(--navy) !important; }
-    .purga-destruir { background: #9f1239 !important; }
     .purga-estado { padding: 12px 14px; border-left: 4px solid var(--gold); background: #f8fafc; }
     .purga-estado[data-state="COMPLETADA"] { border-left-color: var(--success); }
     .purga-estado[data-state="REINTENTABLE"] { border-left-color: var(--red); }
@@ -72,7 +71,8 @@ import { AlumnoFormComponent } from './alumno-form.component';
           <p>Padrón general de alumnos, inscripciones y comunicaciones.</p>
         </div>
         @if (esAdmin()) {
-          <button type="button" (click)="nuevo()">Nuevo alumno</button>
+          <app-icon-action-button icon="person-add" label="Nuevo alumno" variant="primary"
+                                  (click)="nuevo()" />
         }
       </header>
 
@@ -90,7 +90,8 @@ import { AlumnoFormComponent } from './alumno-form.component';
             <option value="inactivos">Inactivos</option>
           </select>
         </label>
-        <button type="submit" [disabled]="cargando()">Buscar</button>
+        <app-icon-action-button icon="search" label="Buscar" type="submit"
+                                [disabled]="cargando()" [busy]="cargando()" />
       </form>
 
       @if (mostrarFormulario()) {
@@ -122,25 +123,26 @@ import { AlumnoFormComponent } from './alumno-form.component';
                     <td><span class="status">{{ ficha.activo ? 'Activo' : 'Inactivo' }}</span></td>
                     <td>
                       <div class="acciones">
-                        <button type="button" class="button-small" (click)="alternarDetalle(ficha.id)">
-                          {{ detalleAbierto() === ficha.id ? 'Ocultar detalle' : 'Ver detalle' }}
-                        </button>
+                        <app-icon-action-button
+                          [icon]="detalleAbierto() === ficha.id ? 'eye-off' : 'eye'"
+                          [label]="(detalleAbierto() === ficha.id ? 'Ocultar detalle de ' : 'Ver detalle de ') + ficha.apellido + ', ' + ficha.nombres"
+                          [expanded]="detalleAbierto() === ficha.id"
+                          (click)="alternarDetalle(ficha.id)" />
                         @if (esAdmin()) {
-                          <button type="button" class="button button-ghost button-small"
-                                  (click)="editar(ficha)">Editar</button>
-                          <button type="button" class="button button-ghost button-small"
-                                  [disabled]="cambiando() === ficha.id"
-                                  (click)="cambiarEstado(ficha)">
-                            {{ cambiando() === ficha.id
-                              ? 'Guardando…'
-                              : (ficha.activo ? 'Desactivar' : 'Reactivar') }}
-                          </button>
+                          <app-icon-action-button icon="edit"
+                            [label]="'Editar ' + ficha.apellido + ', ' + ficha.nombres"
+                            (click)="editar(ficha)" />
+                          <app-icon-action-button
+                            [icon]="ficha.activo ? 'person-minus' : 'person-check'"
+                            [label]="(ficha.activo ? 'Desactivar ' : 'Reactivar ') + ficha.apellido + ', ' + ficha.nombres"
+                            [disabled]="cambiando() === ficha.id"
+                            [busy]="cambiando() === ficha.id"
+                            (click)="cambiarEstado(ficha)" />
                         }
                         @if (esSuperadmin()) {
-                          <button type="button" class="button-small purga-destruir"
-                                  data-purge (click)="abrirPurga(ficha, $event.currentTarget)">
-                            Eliminar definitivamente
-                          </button>
+                          <app-icon-action-button icon="trash" variant="danger"
+                            [label]="'Eliminar definitivamente a ' + ficha.apellido + ', ' + ficha.nombres"
+                            data-purge (click)="abrirPurga(ficha, $event.currentTarget)" />
                         }
                       </div>
                     </td>
@@ -174,12 +176,16 @@ import { AlumnoFormComponent } from './alumno-form.component';
                                           <option value="APROBADA">Aprobación</option>
                                           <option value="RECHAZADA">Rechazo</option>
                                         </select>
-                                        <button type="button" class="button-small"
-                                                [disabled]="reenviando() === sol.id"
-                                                (click)="reenviar(sol, evento.value)">Reenviar</button>
-                                        <button type="button" class="button button-ghost button-small"
-                                                [disabled]="descargando() === sol.id"
-                                                (click)="constancia(sol)">Constancia</button>
+                                        <app-icon-action-button icon="mail-forward"
+                                          [label]="'Reenviar notificación de solicitud ' + (sol.numero || sol.id)"
+                                          [disabled]="reenviando() === sol.id"
+                                          [busy]="reenviando() === sol.id"
+                                          (click)="reenviar(sol, evento.value)" />
+                                        <app-icon-action-button icon="file-down"
+                                          [label]="'Descargar constancia de solicitud ' + (sol.numero || sol.id)"
+                                          [disabled]="descargando() === sol.id"
+                                          [busy]="descargando() === sol.id"
+                                          (click)="constancia(sol)" />
                                       </div>
                                     </td>
                                   </tr>
@@ -208,12 +214,12 @@ import { AlumnoFormComponent } from './alumno-form.component';
           </div>
         }
         <nav class="paginacion" aria-label="Paginación del padrón">
-          <button type="button" [disabled]="datos.page <= 1" (click)="irPagina(datos.page - 1)">
-            Anterior
-          </button>
+          <app-icon-action-button icon="chevron-left" label="Página anterior"
+                                  [disabled]="datos.page <= 1" (click)="irPagina(datos.page - 1)" />
           <span>Página {{ datos.page }} de {{ datos.pages || 1 }}</span>
-          <button type="button" [disabled]="datos.page >= datos.pages"
-                  (click)="irPagina(datos.page + 1)">Siguiente</button>
+          <app-icon-action-button icon="chevron-right" label="Página siguiente"
+                                  [disabled]="datos.page >= datos.pages"
+                                  (click)="irPagina(datos.page + 1)" />
         </nav>
       }
 
@@ -238,11 +244,10 @@ import { AlumnoFormComponent } from './alumno-form.component';
               @if (purgaAviso()) {
                 <p role="alert">{{ purgaAviso() }}</p>
                 <div class="purga-acciones">
-                  <button type="button" data-purge-check
-                          (click)="consultarPurgaActiva()">Volver a consultar</button>
-                  <button type="button" class="purga-cancelar" (click)="cerrarPurga()">
-                    Cerrar
-                  </button>
+                  <app-icon-action-button icon="retry" label="Volver a consultar purga"
+                    data-purge-check (click)="consultarPurgaActiva()" />
+                  <app-icon-action-button icon="close" label="Cerrar diálogo de purga"
+                    (click)="cerrarPurga()" />
                 </div>
               } @else {
                 <label>
@@ -258,15 +263,12 @@ import { AlumnoFormComponent } from './alumno-form.component';
                     (input)="dniConfirmacion.set($any($event.target).value)">
                 </label>
                 <div class="purga-acciones">
-                  <button type="button" class="purga-cancelar"
-                          [disabled]="purgaSolicitando()" (click)="cerrarPurga()">
-                    Cancelar
-                  </button>
-                  <button type="button" class="purga-destruir" data-purge-confirm
-                          [disabled]="!puedeConfirmarPurga() || purgaSolicitando()"
-                          (click)="confirmarPurga()">
-                    {{ purgaSolicitando() ? 'Enviando…' : 'Eliminar definitivamente' }}
-                  </button>
+                  <app-icon-action-button icon="close" label="Cancelar purga"
+                    [disabled]="purgaSolicitando()" (click)="cerrarPurga()" />
+                  <app-icon-action-button icon="trash" variant="danger"
+                    label="Confirmar eliminación definitiva" data-purge-confirm
+                    [disabled]="!puedeConfirmarPurga() || purgaSolicitando()"
+                    [busy]="purgaSolicitando()" (click)="confirmarPurga()" />
                 </div>
               }
             } @else {
@@ -277,15 +279,13 @@ import { AlumnoFormComponent } from './alumno-form.component';
               @if (purgaAviso()) { <p role="alert">{{ purgaAviso() }}</p> }
               <div class="purga-acciones">
                 @if (purgaEstado() === 'REINTENTABLE' && esSuperadmin()) {
-                  <button type="button" data-purge-retry [disabled]="reintentandoPurga()"
-                          (click)="reintentarPurga()">
-                    {{ reintentandoPurga() ? 'Reintentando…' : 'Reintentar purga' }}
-                  </button>
+                  <app-icon-action-button icon="retry" label="Reintentar purga"
+                    data-purge-retry [disabled]="reintentandoPurga()"
+                    [busy]="reintentandoPurga()" (click)="reintentarPurga()" />
                 }
                 @if (purgaEstado() === 'COMPLETADA' || purgaEstado() === 'REINTENTABLE') {
-                  <button type="button" class="purga-cancelar" (click)="cerrarPurga()">
-                    Cerrar
-                  </button>
+                  <app-icon-action-button icon="close" label="Cerrar purga"
+                    (click)="cerrarPurga()" />
                 }
               </div>
             }
