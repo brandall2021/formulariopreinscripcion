@@ -9,10 +9,7 @@ TIPOS = [
     ("titulo_secundario", "Título secundario", "Título o constancia sin materias adeudadas"),
     ("formulario_siu", "Formulario SIU Guaraní", "Formulario de preinscripción obtenido de SIU"),
     ("comprobante_pago", "Comprobante de pago", "Imagen o PDF legible"),
-    ("formulario_inscripcion_jtp", "Formulario de Inscripción JTP completado",
-     "Descargá el formulario, completalo y firmalo antes de subirlo."),
 ]
-TIPOS_REQUISITO_SEMILLA = [tipo for tipo in TIPOS if tipo[0] != "formulario_inscripcion_jtp"]
 CARRERAS = [("Contador Público", "CP"), ("Economía", "ECO"), ("Administración", "ADM")]
 
 def seed_usuarios(db: Session) -> None:
@@ -58,6 +55,5 @@ def seed_catalogos(db: Session) -> None:
     db.add_all(RequisitoDocumental(
         convocatoria_id=conv.id, carrera_id=car.id,
         tipo_ingresante="nuevo", tipo_documento_id=td.id, obligatorio=True,
-    ) for car in carreras for td in tipos
-      if td.codigo != "formulario_inscripcion_jtp")
+    ) for car in carreras for td in tipos)
     db.commit()

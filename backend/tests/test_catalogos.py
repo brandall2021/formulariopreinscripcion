@@ -18,7 +18,7 @@ def test_seed_y_endpoints(db: Session):
     assert [c["nombre"] for c in carreras] == ["Contador Público", "Economía", "Administración"]
     assert {t["codigo"] for t in tipos} == {
         "dni", "foto_carnet", "acta_nacimiento", "titulo_secundario",
-        "formulario_siu", "comprobante_pago", "formulario_inscripcion_jtp",
+        "formulario_siu", "comprobante_pago",
     }
     conv = db.query(Convocatoria).filter_by(nombre="Convocatoria 2026").one()
     car = db.query(Carrera).filter_by(codigo="CP").one()
