@@ -3,14 +3,19 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin, Observable } from 'rxjs';
 import { ArchivoCargado, SolicitudService } from '../solicitud.service';
 import { validateDocument } from './document-validation';
+import { IconActionButtonComponent } from '../../shared/icon-action-button.component';
 import { comprimirImagen } from './imagen';
 
-type RequisitoVista = { tipo_documento_id: number; nombre: string; tamano_maximo_bytes: number };
+type RequisitoVista = {
+  tipo_documento_id: number; codigo?: string; nombre: string;
+  descripcion?: string; tamano_maximo_bytes: number;
+};
 const MAX_ARCHIVOS_POR_REQUISITO = 3;
 
 @Component({
   selector: 'app-documentos',
   standalone: true,
+  imports: [IconActionButtonComponent],
   styles: [`
     .confirmacion { display: grid; justify-items: start; gap: 12px;
       border-top: 4px solid var(--navy); }
@@ -21,6 +26,12 @@ const MAX_ARCHIVOS_POR_REQUISITO = 3;
     .archivo { border-top: 1px solid var(--line); padding-block: 12px; }
     .archivo p { margin: 0 0 8px; }
     .archivo button { margin-bottom: 8px; }
+    .jtp-instruction {
+      display: flex; align-items: center; gap: 10px; margin: 10px 0 14px;
+      padding: 10px 12px; border: 1px solid #b9d7e5; border-radius: 10px;
+      background: #eef9fc; color: var(--navy);
+    }
+    .jtp-instruction strong { display: block; }
     @media (max-width: 680px) {
       .confirmacion button { width: 100%; }
       .solo-movil { display: block; margin-bottom: 8px; }
@@ -43,6 +54,17 @@ const MAX_ARCHIVOS_POR_REQUISITO = 3;
             <div>
               <h2>{{ req.nombre }}</h2>
               <p class="muted">Hasta 3 archivos · PDF, JPG o PNG · {{ req.tamano_maximo_bytes / 1048576 }} MB cada uno</p>
+              @if (req.codigo === 'formulario_inscripcion_jtp') {
+                <div class="jtp-instruction">
+                  <app-icon-action-button icon="file-down"
+                    label="Descargar Formulario de Inscripción JTP"
+                    (clicked)="descargarFormularioJtp()" />
+                  <span>
+                    <strong>Descargá el formulario, completalo y firmalo</strong>
+                    antes de subirlo.
+                  </span>
+                </div>
+              }
             </div>
             <span class="status">{{ archivosDe(req.tipo_documento_id).length ? 'Cargado' : 'Pendiente' }}</span>
           </div>
@@ -171,9 +193,13 @@ export class DocumentosComponent {
             }
             this.requisitos = tiposRequeridos.map(id => ({
               tipo_documento_id: id,
+              codigo: porId.get(id)?.codigo,
               nombre: porId.get(id)?.nombre ?? 'Documento requerido',
+              descripcion: porId.get(id)?.descripcion,
               tamano_maximo_bytes: porId.get(id)?.tamano_maximo_bytes ?? 10485760,
-            }));
+            })).sort((a, b) =>
+              Number(b.codigo === 'formulario_inscripcion_jtp')
+              - Number(a.codigo === 'formulario_inscripcion_jtp'));
             this.cargandoRequisitos = false;
           },
           error: () => this.errorCarga(),
@@ -181,6 +207,9 @@ export class DocumentosComponent {
       },
       error: () => this.errorCarga(),
     });
+  }
+  descargarFormularioJtp() {
+    window.open('/formularios/formulario-inscripcion-jtp.pdf', '_blank', 'noopener');
   }
 
   private errorCarga() {

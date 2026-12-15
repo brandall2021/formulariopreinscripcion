@@ -364,6 +364,22 @@ Ver runbook operativo: `docs/OPERACION_PRODUCCION.md`.
 - No exponer Mailpit en producción.
 - Limitar acceso a reportes/admin por rol y red.
 
+### Formulario de Inscripción JTP
+
+Para la convocatoria **Concurso de Docentes Auxiliares de la UNT**, el catálogo
+utiliza el tipo documental `formulario_inscripcion_jtp`. El portal lo prioriza
+al inicio y muestra la instrucción: **“Descargá el formulario, completalo y
+firmalo antes de subirlo.”**
+
+El PDF oficial debe publicarse como:
+
+```text
+frontend/public/formularios/formulario-inscripcion-jtp.pdf
+```
+
+No se incluye un formulario inventado: FACE debe proporcionar la versión oficial
+antes de habilitar la convocatoria.
+
 ## Licencia / propiedad
 
 Uso interno FACE/UNT. Definir licencia y política de distribución antes de publicar el repositorio.

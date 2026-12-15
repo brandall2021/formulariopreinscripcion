@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 
 export type IconName =
   | 'person-add'
@@ -54,7 +54,8 @@ export type IconButtonVariant = 'normal' | 'primary' | 'danger';
       [attr.aria-label]="label()"
       [attr.title]="label()"
       [attr.aria-busy]="busy() ? 'true' : null"
-      [attr.aria-expanded]="expanded()">
+      [attr.aria-expanded]="expanded()"
+      (click)="clicked.emit()">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
            [attr.data-icon]="icon()">
         @switch (icon()) {
@@ -115,4 +116,5 @@ export class IconActionButtonComponent {
   readonly disabled = input(false);
   readonly busy = input(false);
   readonly expanded = input<boolean | null>(null);
+  readonly clicked = output<void>();
 }
