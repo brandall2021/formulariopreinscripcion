@@ -2,7 +2,7 @@ import { Component, inject, OnInit } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
-import { ActiveConvocatoria, AvailableBlock, SolicitudService } from '../solicitud.service';
+import { ActiveConvocatoria, AvailableBlock, Solicitud, SolicitudService } from '../solicitud.service';
 
 @Component({
   selector: 'app-datos-personales',
@@ -94,7 +94,8 @@ import { ActiveConvocatoria, AvailableBlock, SolicitudService } from '../solicit
                <legend>Elegí un bloque horario (opcional)</legend>
                @for (block of blocks; track block.id) {
                  <label>
-                   <input type="radio" name="bloque" [value]="block.id" (change)="bloqueId = block.id">
+                   <input type="radio" name="bloque" [value]="block.id" [disabled]="!puedeEditarBloque"
+                          (change)="bloqueId = block.id">
                    <strong>{{ block.nombre }}</strong> · {{ block.disponibles }} cupos disponibles
                    <ul>
                      @for (schedule of block.materias; track $index) {
@@ -107,6 +108,9 @@ import { ActiveConvocatoria, AvailableBlock, SolicitudService } from '../solicit
            }
            @if (bloqueSeleccionado; as selected) {
              <p class="success" role="status">Bloque seleccionado: {{ selected.nombre }}</p>
+           }
+           @if (solicitudExistente && !puedeEditarBloque) {
+             <p class="muted" role="status">La solicitud ya no está en borrador; no se puede cambiar el bloque.</p>
            }
         </div>
         <label class="declaracion">
@@ -153,12 +157,19 @@ export class DatosPersonalesComponent implements OnInit {
   loading = false;
   saved = false;
   error = '';
+  solicitudExistente: Solicitud | null = null;
   ngOnInit() {
     let loaded = 0;
     const done = () => { loaded += 1; if (loaded === 2) this.catalogosLoading = false; };
     this.service.getActiveConvocatoria().subscribe({
       next: item => { this.convocatoria = item; if (!item) this.catalogosError = 'No hay una convocatoria activa y abierta.'; done(); },
-      error: ({ status }) => { this.catalogosError = status === 401 || status === 403 ? 'Tu sesión venció. Volvé a ingresar con tu correo.' : 'No se pudo consultar la convocatoria activa.'; done(); },
+      error: ({ status }) => {
+        this.catalogosError = status === 401 || status === 403
+          ? 'Tu sesión venció. Volvé a ingresar con tu correo.'
+          : status === 404 ? 'No hay una convocatoria activa y abierta.'
+            : 'No se pudo consultar la convocatoria activa.';
+        done();
+      },
     });
     this.service.carreras().subscribe({
       next: items => { this.carreras = items; done(); },
@@ -178,6 +189,24 @@ export class DatosPersonalesComponent implements OnInit {
         },
       });
     });
+    const solicitudId = Number(localStorage.getItem('solicitudId'));
+    if (Number.isSafeInteger(solicitudId) && solicitudId > 0) {
+      this.service.obtener(solicitudId).subscribe({
+        next: solicitud => {
+          this.solicitudExistente = solicitud;
+          if (solicitud.estado === 'BORRADOR' && solicitud.bloque_id) this.bloqueId = solicitud.bloque_id;
+          if (solicitud.carrera_id && !this.form.controls.carrera_id.value) {
+            this.form.controls.carrera_id.setValue(solicitud.carrera_id);
+          }
+        },
+        error: ({ status }) => {
+          if (status === 401 || status === 403) this.catalogosError = 'Tu sesión venció. Volvé a ingresar con tu correo.';
+        },
+      });
+    }
+  }
+  get puedeEditarBloque() {
+    return !this.solicitudExistente || this.solicitudExistente.estado === 'BORRADOR';
   }
   dia(day: number) {
     return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][day] ?? `día ${day}`;
@@ -189,7 +218,14 @@ export class DatosPersonalesComponent implements OnInit {
     if (this.loading || this.catalogosLoading || this.catalogosError) return;
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
     this.loading = true; this.error = ''; this.saved = false;
-    this.service.crear(this.form.getRawValue()).subscribe({
+    if (this.solicitudExistente && !this.puedeEditarBloque) {
+      this.error = 'La solicitud ya no está en borrador; no se puede cambiar el bloque.';
+      return;
+    }
+    const solicitud$ = this.solicitudExistente?.estado === 'BORRADOR'
+      ? this.service.obtener(this.solicitudExistente.id)
+      : this.service.crear(this.form.getRawValue());
+    solicitud$.subscribe({
       next: sol => {
         localStorage.setItem('solicitudId', String(sol.id));
         localStorage.setItem('solicitudVersion', String(sol.version ?? 1));

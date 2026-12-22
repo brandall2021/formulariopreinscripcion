@@ -7,6 +7,7 @@ export interface Solicitud {
   numero: string | null;
   estado: string;
   version?: number;
+  carrera_id?: number;
   bloque_id?: number | null;
   bloque?: string | null;
   horarios?: BlockSubjectSchedule[];

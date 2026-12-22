@@ -60,14 +60,15 @@ describe('SeguimientoComponent', () => {
   });
 
   it('muestra el bloque confirmado y todos sus horarios', () => {
-    fixture.componentInstance.solicitud = {
-      ...solicitud,
-      bloque: 'Bloque mañana',
-      horarios: [
+    fixture.componentInstance.cargar();
+    http.expectOne(r => r.url.endsWith('/solicitudes/7')).flush({
+      ...solicitud, bloque: 'Bloque mañana', bloque_id: 8, horarios: [
         { materia: 'Álgebra', dia_semana: 1, hora_inicio: '08:00:00', hora_fin: '10:00:00' },
         { materia: 'Historia', dia_semana: 3, hora_inicio: '10:00:00', hora_fin: '12:00:00' },
       ],
-    };
+    });
+    http.expectOne(r => r.url.endsWith('/solicitudes/7/documentos-observados')).flush([]);
+    http.expectOne(r => r.url.endsWith('/solicitudes/7/historial')).flush([]);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Bloque confirmado: Bloque mañana');
     expect(fixture.nativeElement.textContent).toContain('Álgebra');

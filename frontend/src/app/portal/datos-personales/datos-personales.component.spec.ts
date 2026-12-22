@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { DatosPersonalesComponent } from './datos-personales.component';
+import { SolicitudService } from '../solicitud.service';
 
 describe('DatosPersonalesComponent', () => {
   let fixture: ComponentFixture<DatosPersonalesComponent>;
@@ -26,6 +27,15 @@ describe('DatosPersonalesComponent', () => {
   });
 
   afterEach(() => http.verify());
+
+  it('envía únicamente bloque_id al seleccionar un bloque', () => {
+    const service = TestBed.inject(SolicitudService);
+    service.selectBlock(12, 8).subscribe();
+    const req = http.expectOne(r => r.url.endsWith('/solicitudes/12/bloque'));
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ bloque_id: 8 });
+    req.flush({ id: 12, estado: 'BORRADOR', version: 2 });
+  });
 
   it('muestra la convocatoria activa como información y no como selector', () => {
     expect(fixture.nativeElement.textContent).toContain('Ingreso 2026');
@@ -64,5 +74,38 @@ describe('DatosPersonalesComponent', () => {
     expect(component.form.valid).toBeTrue();
     component.form.controls.carrera_id.setValue(0);
     expect(component.form.controls.carrera_id.invalid).toBeTrue();
+  });
+
+  it('protege una solicitud confirmada contra el reemplazo de bloque', () => {
+    const component = fixture.componentInstance;
+    component.solicitudExistente = { id: 12, numero: null, estado: 'RECIBIDA', carrera_id: 1 };
+    component.blocks = [{ id: 8, nombre: 'Bloque', disponibles: 1, materias: [] }];
+    component.bloqueId = 8;
+    fixture.detectChanges();
+    expect(component.puedeEditarBloque).toBeFalse();
+    expect(fixture.nativeElement.textContent).toContain('no se puede cambiar el bloque');
+    expect(fixture.nativeElement.querySelector('input[type="radio"]').disabled).toBeTrue();
+  });
+
+  it('reemplaza el bloque de una solicitud en borrador sin crear otra solicitud', () => {
+    const component = fixture.componentInstance;
+    component.solicitudExistente = { id: 12, numero: null, estado: 'BORRADOR', carrera_id: 1, bloque_id: 7 };
+    component.blocks = [{ id: 8, nombre: 'Bloque nuevo', disponibles: 1, materias: [] }];
+    component.bloqueId = 8;
+    component.form.setValue({
+      apellido: 'Pérez', nombres: 'Ana', dni: '30123456', email: 'ana@example.com',
+      celular: '+5493815555555', fecha_nacimiento: '2000-01-01', domicilio: 'Av. Independencia 1900',
+      discapacidad: false, carrera_id: 1, tipo_ingresante: 'nuevo', acepta_declaracion: true,
+    });
+    http.expectOne(r => r.url.endsWith('/catalogos/bloques')).flush([]);
+    component.blocks = [{ id: 8, nombre: 'Bloque nuevo', disponibles: 1, materias: [] }];
+    component.bloqueId = 8;
+    component.guardar();
+    http.expectOne(r => r.url.endsWith('/solicitudes/12')).flush({
+      id: 12, estado: 'BORRADOR', version: 3, carrera_id: 1,
+    });
+    const req = http.expectOne(r => r.url.endsWith('/solicitudes/12/bloque'));
+    expect(req.request.body).toEqual({ bloque_id: 8 });
+    req.flush({ id: 12, estado: 'BORRADOR', version: 4 });
   });
 });
