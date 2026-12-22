@@ -56,6 +56,7 @@ def _nombre(alumno: dict) -> str:
 def generar_comprobante_pdf(detalle: dict, consulta_url: str, fecha_presentacion) -> bytes:
     sol, alumno = _datos(detalle)
     pdf = FPDF()
+    pdf.set_compression(False)
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
     _encabezado(pdf, "Comprobante de preinscripción")
@@ -68,6 +69,11 @@ def generar_comprobante_pdf(detalle: dict, consulta_url: str, fecha_presentacion
         ("Email", alumno.get("email") or "-"),
         ("Carrera", sol.get("carrera") or "-"),
         ("Bloque", sol.get("bloque") or "-"),
+        ("Horarios", " | ".join(
+            f"{h.get('materia', 'Materia')} (día {h.get('dia_semana')}: "
+            f"{h.get('hora_inicio')}-{h.get('hora_fin')})"
+            for h in detalle.get("horarios", [])
+        ) or "-"),
         ("Convocatoria", f"{sol.get('convocatoria') or '-'} ({sol.get('anio') or '-'})"),
         ("Tipo de ingresante", sol.get("tipo_ingresante") or "-"),
         ("Estado", sol.get("estado") or "-"),
@@ -86,6 +92,7 @@ def generar_comprobante_pdf(detalle: dict, consulta_url: str, fecha_presentacion
 def generar_constancia_pdf(detalle: dict, seguimiento_url: str) -> bytes:
     sol, alumno = _datos(detalle)
     pdf = FPDF()
+    pdf.set_compression(False)
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
     _encabezado(pdf, "Constancia de Preinscripción")
@@ -97,6 +104,11 @@ def generar_constancia_pdf(detalle: dict, seguimiento_url: str) -> bytes:
         ("Email", alumno.get("email") or "-"),
         ("Carrera", sol.get("carrera") or "-"),
         ("Bloque", sol.get("bloque") or "-"),
+        ("Horarios", " | ".join(
+            f"{h.get('materia', 'Materia')} (día {h.get('dia_semana')}: "
+            f"{h.get('hora_inicio')}-{h.get('hora_fin')})"
+            for h in detalle.get("horarios", [])
+        ) or "-"),
         ("Convocatoria", f"{sol.get('convocatoria') or '-'} ({sol.get('anio') or '-'})"),
         ("Tipo de ingresante", sol.get("tipo_ingresante") or "-"),
         ("Fecha de emisión", datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")),

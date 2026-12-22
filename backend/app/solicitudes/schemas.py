@@ -13,6 +13,8 @@ class SolicitudOut(BaseModel):
     convocatoria_id: int
     carrera_id: int
     bloque_id: int | None = None
+    bloque: str | None = None
+    horarios: list[dict] = []
 
     model_config = {"from_attributes": True}
 
@@ -21,6 +23,8 @@ class ConfirmacionOut(BaseModel):
     fecha: datetime
     estado: str
     comprobante: str
+    bloque: str | None = None
+    horarios: list[dict] = []
 
 class BloqueSeleccionIn(BaseModel):
     bloque_id: int

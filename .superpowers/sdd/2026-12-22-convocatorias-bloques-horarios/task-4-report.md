@@ -28,6 +28,22 @@ block/schedule data in request-facing responses and exports.
 
 ## Concerns
 
-The full suite cannot initialize its shared PostgreSQL test fixture because the
-database lacks the prerequisite `bloques_materias_horarios` table
-(`psycopg.errors.UndefinedTable`); the focused Task 4 suite passes.
+The initial full-suite run exposed a missing
+`bloques_materias_horarios` table (`psycopg.errors.UndefinedTable`).
+
+## Round 1 fixes
+
+Added block/schedule fields to confirmation and request response contracts,
+rendered every schedule in constancias, expanded report and audit-detail
+responses, registered academic metadata in test setup, and added a constancia
+contract test. The fixture restores the academic schema after migration tests
+without destructive database operations.
+
+Exact verification:
+
+- `cd backend && .venv/bin/pytest tests/test_solicitudes.py tests/test_constancia.py tests/test_consulta.py -q`
+  — `24 passed, 147 warnings in 2.77s`
+- `cd backend && .venv/bin/pytest -q`
+  — `249 passed, 1243 warnings in 28.95s`
+
+The prior missing-table concern is resolved; the full suite has no errors.

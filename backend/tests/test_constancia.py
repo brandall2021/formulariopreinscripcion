@@ -14,6 +14,7 @@ from app.infra.config import get_settings
 from app.infra.db import get_db
 from app.solicitudes.models import Solicitud
 from app.solicitudes.router import router as solicitudes_router
+from app.solicitudes.pdf import generar_constancia_pdf
 
 
 def _alumno_headers(email="ana@example.com"):
@@ -72,6 +73,24 @@ def test_constancia_pdf_para_dueno_aprobada(db: Session):
     assert "private, no-store" in r.headers.get("cache-control", "")
     assert r.content.startswith(b"%PDF")
     assert len(r.content) > 500
+
+
+def test_constancia_renderiza_bloque_y_todos_sus_horarios():
+    pdf = generar_constancia_pdf({
+        "solicitud": {"numero": "FACE-2026-1", "estado": "FINALIZADA",
+                      "carrera": "Contador", "bloque": "Turno mañana"},
+        "alumno": {"apellido": "Pérez", "nombres": "Ana", "dni": "1",
+                   "email": "ana@example.com"},
+        "horarios": [
+            {"materia": "Matemática", "dia_semana": 1,
+             "hora_inicio": "08:00:00", "hora_fin": "10:00:00"},
+            {"materia": "Derecho", "dia_semana": 2,
+             "hora_inicio": "10:00:00", "hora_fin": "12:00:00"},
+        ],
+        "documentos": [],
+    }, "https://example.test/seguimiento")
+    assert b"Turno ma" in pdf
+    assert b"Matem" in pdf and b"Derecho" in pdf
 
 
 def test_constancia_permitida_en_finalizada(db: Session):

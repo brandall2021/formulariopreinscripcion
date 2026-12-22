@@ -123,8 +123,10 @@ def confirmar(solicitud_id: int, data: ConfirmarIn, db: Session = Depends(get_db
                                 on_confirm=validar_documentos_solicitud.delay)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
+    bloque, horarios = service.bloque_detalle(db, sol)
     return {"numero": sol.numero, "fecha": sol.updated_at,
-            "estado": sol.estado, "comprobante": f"Recibido {sol.numero}"}
+            "estado": sol.estado, "comprobante": f"Recibido {sol.numero}",
+            "bloque": bloque, "horarios": horarios}
 
 @router.put("/{solicitud_id}/bloque", response_model=SolicitudOut)
 def seleccionar_bloque(solicitud_id: int, data: BloqueSeleccionIn,

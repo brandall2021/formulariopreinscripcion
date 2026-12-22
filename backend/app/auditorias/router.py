@@ -233,6 +233,11 @@ def exportar_legajo(solicitud_id: int, db: Session = Depends(get_db),
 
 @router.get("/solicitudes/{solicitud_id}/documentos")
 def documentos(solicitud_id: int, db: Session = Depends(get_db)):
+    sol = db.get(Solicitud, solicitud_id)
+    if sol is None:
+        raise HTTPException(404, "solicitud no encontrada")
+    from app.solicitudes.service import bloque_detalle
+    bloque, horarios = bloque_detalle(db, sol)
     filas = (db.query(Documento, DocumentoVersion, TipoDocumento)
              .join(TipoDocumento, Documento.tipo_documento_id == TipoDocumento.id)
              .outerjoin(DocumentoVersion,
@@ -248,8 +253,9 @@ def documentos(solicitud_id: int, db: Session = Depends(get_db)):
              "version": doc.version,
              "estado": doc.estado,
              "object_key": version.object_key if version else None,
-             "observaciones": [o.motivo for o in db.query(Observacion).filter_by(
-                 documento_id=doc.id, resuelta_en=None).all()]}
+              "observaciones": [o.motivo for o in db.query(Observacion).filter_by(
+                  documento_id=doc.id, resuelta_en=None).all()],
+              "bloque": bloque, "horarios": horarios}
             for doc, version, tipo in filas]
 
 @router.post("/solicitudes/{solicitud_id}")

@@ -5,11 +5,11 @@ from sqlalchemy.orm import Session
 from app.alumnos.models import Alumno
 from app.catalogos.models import Convocatoria, RequisitoDocumental, TipoDocumento
 from app.catalogos.academic_models import Bloque
-from app.catalogos.academic_service import available_capacity, effective_capacity
+from app.catalogos.academic_service import available_capacity
 from app.documentos.models import Documento
 from app.historial.models import HistorialEstado
 from app.solicitudes.models import Solicitud
-from app.solicitudes.state import transition, ALLOWED_TRANSITIONS
+from app.solicitudes.state import transition
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +75,28 @@ def _validar_bloque(db: Session, sol: Solicitud, bloque_id: int) -> Bloque:
             or block.carrera_id != sol.carrera_id):
         raise ValueError("El bloque no está disponible para la carrera y convocatoria.")
     return block
+
+
+def bloque_detalle(db: Session, sol: Solicitud) -> tuple[str | None, list[dict]]:
+    if sol.bloque_id is None:
+        return None, []
+    from app.catalogos.academic_models import BloqueMateriaHorario, Materia
+    block = db.get(Bloque, sol.bloque_id)
+    if block is None:
+        return None, []
+    horarios = [
+        {"materia": materia.nombre, "dia_semana": horario.dia_semana,
+         "hora_inicio": horario.hora_inicio.isoformat(),
+         "hora_fin": horario.hora_fin.isoformat()}
+        for horario, materia in (
+            db.query(BloqueMateriaHorario, Materia)
+            .join(Materia, Materia.id == BloqueMateriaHorario.materia_id)
+            .filter(BloqueMateriaHorario.bloque_id == block.id)
+            .order_by(Materia.nombre, BloqueMateriaHorario.dia_semana)
+            .all()
+        )
+    ]
+    return block.nombre, horarios
 
 
 def seleccionar_bloque(db: Session, solicitud_id: int, bloque_id: int) -> Solicitud:
