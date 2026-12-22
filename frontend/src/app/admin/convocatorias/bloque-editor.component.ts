@@ -1,28 +1,132 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { AdminConvocatoriasService, Bloque, Carrera, Convocatoria, Materia, Occupancy, Schedule } from './admin-convocatorias.service';
+import {
+  AdminConvocatoriasService, Bloque, BlockRequest, Carrera, Convocatoria, Materia,
+  Occupancy, Quota, Schedule,
+} from './admin-convocatorias.service';
+
+interface SubjectRow extends Schedule { name: string; }
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 @Component({
   selector: 'app-bloque-editor', standalone: true, imports: [ReactiveFormsModule],
+  styles: [`.actions{display:flex;gap:8px;flex-wrap:wrap}.error{color:#8a0f19;font-weight:650}.subject{display:grid;grid-template-columns:1.5fr repeat(3,1fr) auto;gap:8px;align-items:end;margin:8px 0}.filters{display:flex;gap:12px;flex-wrap:wrap}`],
   template: `
-    <section class="stack admin-page"><h1 class="admin-page-title">Bloques y horarios</h1>
-      <form class="admin-panel" [formGroup]="form" (ngSubmit)="guardar()"><label>Convocatoria<select formControlName="convocatoria_id">@for(c of convocatorias();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
-      <label>Carrera<select formControlName="carrera_id">@for(c of carreras();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
-      <label>Nombre<input formControlName="nombre"></label><label>Cupo inicial<input type="number" formControlName="cupo_inicial"></label><button [disabled]="form.invalid">Guardar bloque</button></form>
-      @if(subjectError()){<p role="alert">{{subjectError()}}</p>} @if(occupancy();as o){<p>Inicial: {{o.cupo_inicial}} · Adiciones: {{o.incrementos}} · Capacidad efectiva: {{o.capacidad_efectiva}} · Ocupados: {{o.ocupados}} · Disponibles: {{o.disponibles}}</p>}
+    <section class="stack admin-page" aria-labelledby="blocks-title"><h1 id="blocks-title" class="admin-page-title">Bloques y horarios</h1>
+      @if(error()){<p class="error" role="alert">{{error()}}</p>} @if(success()){<p role="status">{{success()}}</p>}
+      <div class="admin-panel filters"><label>Filtrar convocatoria<select [value]="convocatoriaFilter()" (change)="setConvocatoriaFilter($any($event.target).value)"><option value="0">Todas</option>@for(c of convocatorias();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
+      <label>Filtrar carrera<select [value]="carreraFilter()" (change)="setCarreraFilter($any($event.target).value)"><option value="0">Todas</option>@for(c of carreras();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label></div>
+      <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Bloque</th><th>Convocatoria</th><th>Carrera</th><th>Cupo inicial</th><th>Estado</th><th></th></tr></thead><tbody>
+      @for(b of bloquesFiltrados();track b.id){<tr><td>{{b.nombre}}</td><td>{{convocatoriaNombre(b.convocatoria_id)}}</td><td>{{carreraNombre(b.carrera_id)}}</td><td>{{b.cupo_inicial}}</td><td>{{b.activo?'Activo':'Inactivo'}}</td><td><button type="button" (click)="editarBloque(b)">Editar</button></td></tr>}@empty{<tr><td colspan="6">No hay bloques.</td></tr>}</tbody></table></div>
+      <form class="admin-panel" [formGroup]="form" (ngSubmit)="guardarBloque()"><h3>{{selectedBlock()?'Editar bloque':'Nuevo bloque'}}</h3>
+        <label>Convocatoria<select formControlName="convocatoria_id">@for(c of convocatorias();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
+        <label>Carrera<select formControlName="carrera_id">@for(c of carreras();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
+        <label>Nombre<input formControlName="nombre"></label><label>Cupo inicial<input type="number" formControlName="cupo_inicial"></label>
+        <label>Activo<input type="checkbox" formControlName="activo"></label><div class="actions"><button [disabled]="form.invalid || saving()">{{saving()?'Guardando…':'Guardar bloque'}}</button><button type="button" class="button button-ghost" (click)="nuevoBloque()">Nuevo</button></div>
+      </form>
+      @if(selectedBlock() || form.value.nombre){<div class="admin-panel"><h3>Materias y horarios</h3>
+        @for(s of subjects();track s.id ?? $index){<div class="subject"><label>Materia<select [value]="s.materia_id" (change)="editSubject(s,$any($event.target).value,'materia_id')">@for(m of materias();track m.id){<option [value]="m.id">{{m.nombre}}</option>}</select></label>
+          <label>Día (1–7)<input type="number" min="1" max="7" [value]="s.dia_semana" (change)="editSubject(s,$any($event.target).value,'dia_semana')"></label>
+          <label>Inicio<input type="time" pattern="[0-9]{2}:[0-9]{2}" [value]="s.hora_inicio" (change)="editSubject(s,$any($event.target).value,'hora_inicio')"></label>
+          <label>Fin<input type="time" pattern="[0-9]{2}:[0-9]{2}" [value]="s.hora_fin" (change)="editSubject(s,$any($event.target).value,'hora_fin')"></label><button type="button" (click)="removeSubject(s)">Quitar</button>
+          @if(subjectError(s)){<small class="error">{{subjectError(s)}}</small>}</div>}
+        <button type="button" (click)="addSubject()" [disabled]="!newSubjectValid()">Agregar materia</button>
+      </div>}
+      @if(selectedBlock();as b){<div class="admin-panel"><h3>Cupos y ocupación</h3>@if(occupancy();as o){<p>Inicial: {{o.cupo_inicial}} · Adiciones: {{o.incrementos}} · Capacidad efectiva: {{o.capacidad_efectiva}} · Ocupados: {{o.ocupados}} · Disponibles: {{o.disponibles}}</p>}
+        <form [formGroup]="quotaForm" (ngSubmit)="submitQuota()"><label>Cantidad positiva<input type="number" min="1" step="1" formControlName="cantidad"></label><label>Fecha<input type="date" formControlName="fecha"></label><button [disabled]="quotaForm.invalid || quotaSaving()">Agregar cupos</button></form>
+        <h4>Historial de incrementos enviados</h4><ul>@for(q of history();track q.id){<li>{{q.fecha}} · +{{q.cantidad}}</li>}@empty{<li>Aún no hay incrementos en esta sesión.</li>}</ul>
+      </div>}
     </section>`,
 })
 export class BloqueEditorComponent implements OnInit {
-  private service = inject(AdminConvocatoriasService); private fb = inject(FormBuilder);
-  readonly convocatorias = signal<Convocatoria[]>([]); readonly carreras = signal<Carrera[]>([]); readonly materias = signal<Materia[]>([]);
-  readonly occupancy = signal<Occupancy | null>(null); readonly subjects = signal<Schedule[]>([]); readonly quotaCantidad = signal(0);
-  readonly form = this.fb.nonNullable.group({ convocatoria_id: [0, Validators.required], carrera_id: [0, Validators.required], nombre: ['', Validators.required], cupo_inicial: [0, [Validators.required, Validators.min(0)]] });
-  private readonly key = crypto.randomUUID();
-  ngOnInit() { this.service.listConvocatorias().subscribe(v => this.convocatorias.set(v)); this.service.listCarreras().subscribe(v => this.carreras.set(v)); this.service.listMaterias().subscribe(v => this.materias.set(v)); }
-  subjectError() { const subjects = this.subjects(); if (new Set(subjects.map(s => s.materia_id)).size !== subjects.length) return 'Hay una materia duplicada dentro del bloque.'; if (subjects.some(s => s.hora_inicio >= s.hora_fin)) return 'La hora de inicio debe ser anterior a la hora de fin.'; return ''; }
-  validSubject() { return !this.subjectError(); }
-  quotaIdempotencyKey() { return this.key; }
-  quotaPayload(fecha: string) { return { cantidad: this.quotaCantidad(), fecha, idempotency_key: this.key }; }
-  guardar() { if (this.form.invalid || !this.validSubject()) return; this.service.createBlock({ ...this.form.getRawValue(), horarios: this.subjects() }).subscribe(); }
-  cargarOcupacion(id: number) { this.service.occupancy(id).subscribe(v => this.occupancy.set(v)); }
+  private service = inject(AdminConvocatoriasService);
+  private fb = inject(FormBuilder);
+  readonly convocatorias = signal<Convocatoria[]>([]); readonly carreras = signal<Carrera[]>([]);
+  readonly materias = signal<Materia[]>([]); readonly bloques = signal<Bloque[]>([]);
+  readonly subjects = signal<SubjectRow[]>([]); readonly selectedBlock = signal<Bloque | null>(null);
+  readonly occupancy = signal<Occupancy | null>(null); readonly history = signal<Quota[]>([]);
+  readonly convocatoriaFilter = signal(0); readonly carreraFilter = signal(0);
+  readonly error = signal(''); readonly success = signal(''); readonly saving = signal(false); readonly quotaSaving = signal(false);
+  readonly form = this.fb.nonNullable.group({
+    convocatoria_id: [0, Validators.required], carrera_id: [0, Validators.required], nombre: ['', Validators.required],
+    cupo_inicial: [0, [Validators.required, Validators.min(0)]], activo: [true],
+  });
+  readonly quotaForm = this.fb.nonNullable.group({
+    cantidad: [0, [Validators.required, Validators.min(1), Validators.pattern(/^[1-9]\d*$/)]],
+    fecha: ['', Validators.required],
+  });
+  private readonly idempotencyKey = crypto.randomUUID();
+
+  ngOnInit() { this.refreshCatalogs(); }
+  refreshCatalogs() {
+    this.service.listConvocatorias().subscribe(v => this.convocatorias.set(v), e => this.mensajeError(e));
+    this.service.listCarreras().subscribe(v => this.carreras.set(v), e => this.mensajeError(e));
+    this.service.listMaterias().subscribe(v => this.materias.set(v), e => this.mensajeError(e));
+    this.service.listBloques().subscribe(v => this.bloques.set(v), e => this.mensajeError(e));
+  }
+  bloquesFiltrados() { return this.bloques().filter(b => (!this.convocatoriaFilter() || b.convocatoria_id === this.convocatoriaFilter()) && (!this.carreraFilter() || b.carrera_id === this.carreraFilter())); }
+  setConvocatoriaFilter(value: string) { this.convocatoriaFilter.set(Number(value)); }
+  setCarreraFilter(value: string) { this.carreraFilter.set(Number(value)); }
+  convocatoriaNombre(id: number) { return this.convocatorias().find(c => c.id === id)?.nombre ?? `#${id}`; }
+  carreraNombre(id: number) { return this.carreras().find(c => c.id === id)?.nombre ?? `#${id}`; }
+  nuevoBloque() { this.selectedBlock.set(null); this.subjects.set([]); this.form.reset({ convocatoria_id: 0, carrera_id: 0, nombre: '', cupo_inicial: 0, activo: true }); }
+  editarBloque(block: Bloque) {
+    this.selectedBlock.set(block); this.form.patchValue({ convocatoria_id: block.convocatoria_id, carrera_id: block.carrera_id, nombre: block.nombre, cupo_inicial: block.cupo_inicial, activo: block.activo });
+    this.subjects.set(block.horarios.map(s => ({ ...s, name: this.materias().find(m => m.id === s.materia_id)?.nombre ?? '' })));
+    this.refreshOccupancy(block.id);
+  }
+  guardarBloque() {
+    if (this.form.invalid || !this.validSubjects() || this.saving()) return;
+    this.saving.set(true); const value = this.form.getRawValue();
+    const body: BlockRequest = { ...value, horarios: this.subjects().filter(s => !s.id).map(this.schedule) };
+    const request = this.selectedBlock()
+      ? this.service.updateBlock(this.selectedBlock()!.id, { nombre: value.nombre, cupo_inicial: value.cupo_inicial, activo: value.activo })
+      : this.service.createBlock(body);
+    request.subscribe({ next: block => {
+      const current = this.selectedBlock(); this.success.set('Bloque guardado.'); this.saving.set(false);
+      if (current) this.syncSchedules(current.id); else { this.selectedBlock.set(block); this.subjects.set(block.horarios.map(s => ({ ...s, name: this.materiaNombre(s.materia_id) }))); }
+      this.service.listBloques().subscribe(v => this.bloques.set(v));
+    }, error: e => { this.saving.set(false); this.mensajeError(e); } });
+  }
+  private syncSchedules(blockId: number) {
+    for (const subject of this.subjects()) if (subject.id) this.service.updateSchedule(blockId, subject.id, this.schedule(subject)).subscribe({ error: e => this.mensajeError(e) });
+    this.service.listBloques().subscribe(v => { this.bloques.set(v); const b = v.find(item => item.id === blockId); if (b) this.editarBloque(b); });
+  }
+  addSubject() {
+    const first = this.materias().find(m => m.activa && !this.subjects().some(s => s.materia_id === m.id));
+    if (!first) { this.error.set('No hay materias disponibles o la materia ya está repetida.'); return; }
+    this.subjects.update(rows => [...rows, { materia_id: first.id, dia_semana: 1, hora_inicio: '08:00', hora_fin: '09:00', name: first.nombre }]);
+  }
+  editSubject(subject: SubjectRow, raw: string, field: keyof Schedule) {
+    const value = field === 'materia_id' || field === 'dia_semana' ? Number(raw) : raw;
+    this.subjects.update(rows => rows.map(s => s === subject ? { ...s, [field]: value, name: field === 'materia_id' ? this.materiaNombre(Number(raw)) : s.name } : s));
+    if (subject.id && this.selectedBlock()) this.service.updateSchedule(this.selectedBlock()!.id, subject.id, { [field]: value }).subscribe({ error: e => this.mensajeError(e) });
+  }
+  removeSubject(subject: SubjectRow) {
+    if (subject.id && this.selectedBlock()) this.service.deleteSchedule(this.selectedBlock()!.id, subject.id).subscribe({ next: () => this.subjects.update(rows => rows.filter(s => s !== subject)), error: e => this.mensajeError(e) });
+    else this.subjects.update(rows => rows.filter(s => s !== subject));
+  }
+  subjectError(s: Schedule) {
+    if (!Number.isInteger(s.dia_semana) || s.dia_semana < 1 || s.dia_semana > 7) return 'El día debe estar entre 1 y 7.';
+    if (!HHMM.test(s.hora_inicio) || !HHMM.test(s.hora_fin)) return 'La hora debe tener formato HH:MM.';
+    if (s.hora_inicio >= s.hora_fin) return 'La hora de inicio debe ser anterior a la hora de fin.';
+    if (this.subjects().some(other => other !== s && other.materia_id === s.materia_id)) return 'La materia está duplicada.';
+    return '';
+  }
+  validSubjects() { return this.subjects().every(s => !this.subjectError(s)); }
+  newSubjectValid() { return this.materias().some(m => m.activa && !this.subjects().some(s => s.materia_id === m.id)); }
+  submitQuota() {
+    if (!this.selectedBlock() || this.quotaForm.invalid || this.quotaSaving()) return;
+    this.quotaSaving.set(true); const value = this.quotaForm.getRawValue();
+    this.service.addQuota(this.selectedBlock()!.id, { cantidad: value.cantidad, fecha: value.fecha, idempotency_key: this.idempotencyKey }).subscribe({
+      next: quota => { this.history.update(h => [...h, quota]); this.quotaSaving.set(false); this.success.set('Cupos agregados.'); this.refreshOccupancy(this.selectedBlock()!.id); this.quotaForm.reset({ cantidad: 0, fecha: '' }); },
+      error: e => { this.quotaSaving.set(false); this.mensajeError(e); },
+    });
+  }
+  quotaPayload(fecha: string) { return { cantidad: this.quotaForm.controls.cantidad.value, fecha, idempotency_key: this.idempotencyKey }; }
+  quotaIdempotencyKey() { return this.idempotencyKey; }
+  refreshOccupancy(id: number) { this.service.occupancy(id).subscribe(v => this.occupancy.set(v), e => this.mensajeError(e)); }
+  private schedule(s: Schedule): Schedule { return { materia_id: s.materia_id, dia_semana: s.dia_semana, hora_inicio: s.hora_inicio, hora_fin: s.hora_fin }; }
+  private materiaNombre(id: number) { return this.materias().find(m => m.id === id)?.nombre ?? ''; }
+  mensajeError(response: unknown) { const item = response as { status?: number; error?: { detail?: unknown } }; const detail = item?.error?.detail; this.error.set(typeof detail === 'string' ? detail : item?.status === 409 ? 'La relación ya existe o no puede modificarse.' : item?.status === 422 ? 'Revisá los valores: fechas, horarios y cupos deben ser válidos.' : 'No se pudo completar la operación.'); }
 }

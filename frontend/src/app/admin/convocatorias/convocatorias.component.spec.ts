@@ -25,6 +25,24 @@ describe('ConvocatoriasComponent', () => {
     expect(window.confirm).toHaveBeenCalled();
   });
 
+  it('edits dates and sends an update payload', () => {
+    const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService',
+      ['listConvocatorias', 'updateConvocatoria']);
+    const item = { id: 4, nombre: 'Ingreso', anio: 2027, fecha_apertura: '2027-01-01', fecha_cierre: null, activa: false };
+    service.listConvocatorias.and.returnValue(of([item]));
+    service.updateConvocatoria.and.returnValue(of(item));
+    TestBed.configureTestingModule({ imports: [ConvocatoriasComponent], providers: [
+      { provide: AdminConvocatoriasService, useValue: service },
+    ]});
+    const component = TestBed.createComponent(ConvocatoriasComponent).componentInstance;
+    component.editar(item);
+    component.form.patchValue({ nombre: 'Ingreso extendido', fecha_cierre: '2027-02-01' });
+    component.guardar();
+    expect(service.updateConvocatoria).toHaveBeenCalledWith(4, jasmine.objectContaining({
+      nombre: 'Ingreso extendido', fecha_apertura: '2027-01-01', fecha_cierre: '2027-02-01',
+    }));
+  });
+
   it('maps API errors to a visible message', () => {
     const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService',
       ['listConvocatorias']);

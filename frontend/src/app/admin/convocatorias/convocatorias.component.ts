@@ -1,36 +1,66 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { AdminConvocatoriasService, Convocatoria } from './admin-convocatorias.service';
+import { AdminConvocatoriasService, Convocatoria, ConvocatoriaRequest } from './admin-convocatorias.service';
 
 @Component({
-  selector: 'app-convocatorias',
-  standalone: true,
-  imports: [ReactiveFormsModule],
-  styles: [`.actions{display:flex;gap:8px;flex-wrap:wrap}.error{color:#8a0f19;font-weight:650}`],
+  selector: 'app-convocatorias', standalone: true, imports: [ReactiveFormsModule],
+  styles: [`.actions{display:flex;gap:8px;flex-wrap:wrap}.error{color:#8a0f19;font-weight:650}.ok{color:#14532d;font-weight:650}`],
   template: `
-    <section class="stack admin-page">
-      <header class="admin-page-header"><div><p class="muted">Administración</p><h1 class="admin-page-title">Convocatorias</h1></div></header>
-      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-      <form class="admin-panel" [formGroup]="form" (ngSubmit)="crear()">
-        <h3>Nueva convocatoria</h3><label>Nombre<input formControlName="nombre"></label>
-        <label>Año<input formControlName="anio" type="number"></label><button [disabled]="form.invalid">Crear</button>
+    <section class="stack admin-page" aria-labelledby="conv-title">
+      <header class="admin-page-header"><div><p class="muted">Administración</p><h1 id="conv-title" class="admin-page-title">Convocatorias</h1>
+      <p class="admin-page-intro">Gestioná fechas y activación. Solo una convocatoria puede estar activa.</p></div></header>
+      @if (error()) { <p class="error" role="alert">{{error()}}</p> } @if (success()) { <p class="ok" role="status">{{success()}}</p> }
+      <form class="admin-panel" [formGroup]="form" (ngSubmit)="guardar()"><h3>{{editing() ? 'Editar convocatoria' : 'Nueva convocatoria'}}</h3>
+        <label>Nombre<input formControlName="nombre"></label><label>Año<input formControlName="anio" type="number"></label>
+        <label>Fecha de apertura<input formControlName="fecha_apertura" type="date"></label>
+        <label>Fecha de cierre<input formControlName="fecha_cierre" type="date"></label>
+        <div class="actions"><button [disabled]="form.invalid || saving()">{{saving() ? 'Guardando…' : (editing() ? 'Actualizar' : 'Crear')}}</button>
+          @if(editing()){<button type="button" class="button button-ghost" (click)="cancelarEdicion()">Cancelar</button>}</div>
       </form>
       <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Nombre</th><th>Año</th><th>Apertura</th><th>Cierre</th><th>Estado</th><th>Acciones</th></tr></thead>
-      <tbody>@for (item of convocatorias(); track item.id) { <tr><td>{{item.nombre}}</td><td>{{item.anio}}</td><td>{{item.fecha_apertura || '—'}}</td><td>{{item.fecha_cierre || '—'}}</td><td>{{item.activa ? 'Activa' : 'Inactiva'}}</td><td class="actions">
-        @if (!item.activa) { <button type="button" (click)="activar(item)">Activar</button> } @else { <button type="button" (click)="desactivar(item)">Cerrar</button> }
-      </td></tr>} @empty {<tr><td colspan="6">No hay convocatorias.</td></tr>}</tbody></table></div>
+      <tbody>@for(item of convocatorias();track item.id){<tr><td>{{item.nombre}}</td><td>{{item.anio}}</td><td>{{item.fecha_apertura || '—'}}</td><td>{{item.fecha_cierre || '—'}}</td>
+        <td>{{item.activa ? 'Activa' : 'Inactiva'}}</td><td class="actions"><button type="button" (click)="editar(item)">Editar</button>
+        @if(item.activa){<button type="button" (click)="desactivar(item)">Desactivar</button>}@else{<button type="button" (click)="activar(item)">Activar</button>}</td></tr>}
+      @empty{<tr><td colspan="6">No hay convocatorias.</td></tr>}</tbody></table></div>
     </section>`,
 })
 export class ConvocatoriasComponent implements OnInit {
   private service = inject(AdminConvocatoriasService);
   private fb = inject(FormBuilder);
   readonly convocatorias = signal<Convocatoria[]>([]);
-  readonly error = signal('');
-  protected readonly form = this.fb.nonNullable.group({ nombre: ['', Validators.required], anio: [new Date().getFullYear(), Validators.required] });
+  readonly error = signal(''); readonly success = signal(''); readonly saving = signal(false);
+  readonly editing = signal<Convocatoria | null>(null);
+  readonly form = this.fb.nonNullable.group({
+    nombre: ['', [Validators.required, Validators.maxLength(120)]],
+    anio: [new Date().getFullYear(), Validators.required],
+    fecha_apertura: [''], fecha_cierre: [''],
+  });
   ngOnInit() { this.cargar(); }
   cargar() { this.service.listConvocatorias().subscribe({ next: v => this.convocatorias.set(v), error: e => this.mensajeError(e) }); }
-  crear() { if (this.form.invalid) return; this.service.createConvocatoria(this.form.getRawValue()).subscribe({ next: () => { this.form.reset({ nombre: '', anio: new Date().getFullYear() }); this.cargar(); }, error: e => this.mensajeError(e) }); }
-  activar(item: Convocatoria) { if (!window.confirm(`¿Activar ${item.nombre}? La anterior convocatoria quedará inactiva.`)) return; this.service.activateConvocatoria(item.id).subscribe({ next: () => this.cargar(), error: e => this.mensajeError(e) }); }
-  desactivar(item: Convocatoria) { if (!window.confirm(`¿Cerrar ${item.nombre}?`)) return; this.service.deactivateConvocatoria(item.id).subscribe({ next: () => this.cargar(), error: e => this.mensajeError(e) }); }
-  mensajeError(response: any) { const detail = response?.error?.detail; this.error.set(typeof detail === 'string' ? detail : response?.status === 409 ? 'La operación no puede modificar una relación histórica.' : response?.status === 422 ? 'Los datos de la convocatoria no son válidos.' : 'No se pudo completar la operación.'); }
+  editar(item: Convocatoria) {
+    this.editing.set(item);
+    this.form.patchValue({ nombre: item.nombre, anio: item.anio, fecha_apertura: item.fecha_apertura ?? '', fecha_cierre: item.fecha_cierre ?? '' });
+  }
+  cancelarEdicion() { this.editing.set(null); this.form.reset({ nombre: '', anio: new Date().getFullYear(), fecha_apertura: '', fecha_cierre: '' }); }
+  guardar() {
+    if (this.form.invalid || this.saving()) return;
+    this.saving.set(true); this.error.set('');
+    const value = this.form.getRawValue();
+    const body: ConvocatoriaRequest = { ...value, fecha_apertura: value.fecha_apertura || null, fecha_cierre: value.fecha_cierre || null };
+    const request = this.editing() ? this.service.updateConvocatoria(this.editing()!.id, body) : this.service.createConvocatoria(body);
+    request.subscribe({ next: () => { this.success.set(this.editing() ? 'Convocatoria actualizada.' : 'Convocatoria creada.'); this.cancelarEdicion(); this.saving.set(false); this.cargar(); }, error: e => { this.saving.set(false); this.mensajeError(e); } });
+  }
+  activar(item: Convocatoria) { this.confirmar(item, true); }
+  desactivar(item: Convocatoria) { this.confirmar(item, false); }
+  private confirmar(item: Convocatoria, activar: boolean) {
+    const message = activar ? `¿Activar ${item.nombre}? La anterior convocatoria quedará inactiva.` : `¿Desactivar ${item.nombre}?`;
+    if (!window.confirm(message)) return;
+    const request = activar ? this.service.activateConvocatoria(item.id) : this.service.deactivateConvocatoria(item.id);
+    request.subscribe({ next: () => { this.success.set(activar ? 'Convocatoria activada.' : 'Convocatoria desactivada.'); this.cargar(); }, error: e => this.mensajeError(e) });
+  }
+  mensajeError(response: unknown) {
+    const item = response as { status?: number; error?: { detail?: unknown } };
+    const detail = item?.error?.detail;
+    this.error.set(typeof detail === 'string' ? detail : item?.status === 409 ? 'La operación entra en conflicto con datos históricos.' : item?.status === 422 ? 'Revisá los datos ingresados.' : 'No se pudo completar la operación.');
+  }
 }
