@@ -1,0 +1,23 @@
+# Task 5 report — Angular student block selection
+
+## Changed files
+
+- `frontend/src/app/portal/solicitud.service.ts`
+- `frontend/src/app/portal/datos-personales/datos-personales.component.ts`
+- `frontend/src/app/portal/datos-personales/datos-personales.component.spec.ts`
+- `frontend/src/app/portal/seguimiento/seguimiento.component.ts`
+- `frontend/src/app/portal/seguimiento/seguimiento.component.spec.ts`
+
+## Commits
+
+- `836d905f487c30cc45fc6e6d937bfca1a811814c` — `feat: let students choose an available block`
+
+## Verification
+
+- `cd frontend && npm install` — completed; 585 packages installed. npm reported 21 existing audit vulnerabilities.
+- `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless` — bundle compilation succeeded, but Karma could not launch Chrome because `/usr/bin/google-chrome` is unavailable.
+- `npm run build` — passed; Angular application bundle generated successfully.
+
+## Concerns
+
+Browser-based frontend tests could not execute in this environment because the configured Chrome binary target is missing. The build/type-check phase passed.
