@@ -21,3 +21,10 @@
 ## Concerns
 
 Browser-based frontend tests could not execute in this environment because the configured Chrome binary target is missing. The build/type-check phase passed.
+
+## Round 1 fixes verification
+
+- `cd frontend && npm run build` — passed; Angular application bundle generated successfully.
+- `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless --include='src/app/portal/datos-personales/datos-personales.component.spec.ts' --include='src/app/portal/seguimiento/seguimiento.component.spec.ts'` — test bundles compiled successfully, then Karma failed twice because `/tmp/opencode/chrome-headless-nosandbox` could not execute `/usr/bin/google-chrome` (not installed).
+
+Round 1 adds existing-draft loading/replacement, confirmed/non-draft protection, explicit 404 active-convocation messaging, block-only selection payload coverage, and tracking response-shape coverage.
