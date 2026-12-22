@@ -9,19 +9,23 @@ import { Router } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { GoogleIdentityService } from '../core/google-identity.service';
+import { FeedbackStateComponent } from '../shared/feedback-state.component';
+import { PageHeaderComponent } from '../shared/page-header.component';
 
 @Component({
   selector: 'app-admin-login',
   standalone: true,
+  imports: [FeedbackStateComponent, PageHeaderComponent],
   template: `
-    <h1>Acceso administrativo</h1>
+    <app-page-header title="Acceso administrativo"
+      description="Ingresá con la cuenta institucional autorizada por FACE." />
     <section aria-labelledby="google-login-title">
       <h2 id="google-login-title">Ingresar con Google</h2>
       <p>Usá la cuenta autorizada por FACE.</p>
-      <div #googleButton data-google-button></div>
-      @if (googleLoading) { <p role="status">Verificando cuenta…</p> }
-    </section>
-    @if (error) { <p class="error">{{ error }}</p> }
+       <div #googleButton data-google-button aria-label="Ingresar con Google"></div>
+       @if (googleLoading) { <p role="status">Verificando cuenta…</p> }
+     </section>
+    @if (error) { <app-feedback-state kind="error" [message]="error" /> }
   `,
 })
 export class AdminLoginComponent implements AfterViewInit {

@@ -51,6 +51,21 @@ describe('ConsultaComponent', () => {
     expect(texto).toContain('Contador Público');
     expect(texto).toContain('La foto está borrosa');
     expect(texto).toContain('Solicitud recibida');
+    expect(fixture.nativeElement.querySelector('app-status-badge')).toBeTruthy();
+  });
+
+  it('expone encabezado, acción visible y feedback de error accesible', () => {
+    expect(fixture.nativeElement.querySelector('app-page-header')).toBeTruthy();
+    const button = fixture.nativeElement.querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(button.textContent).toContain('Consultar');
+    expect(button.offsetHeight >= 44 || button.style.minHeight).toBeTruthy();
+
+    completar('FACE-2026-00000');
+    fixture.componentInstance.consultar();
+    http.expectOne(r => r.url.endsWith('/consulta'))
+      .flush({}, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeTruthy();
   });
 
   it('muestra un mensaje claro cuando no encuentra la solicitud', () => {

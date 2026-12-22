@@ -54,6 +54,15 @@ describe('AdminLoginComponent', () => {
     expect(fixture.nativeElement.querySelector('input[type="password"]')).toBeNull();
   });
 
+  it('renderiza un encabezado de página y un estado de carga accesible', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('app-page-header')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[data-google-button]')?.getAttribute('aria-label'))
+      .toContain('Google');
+  });
+
   it('intercambia la credencial Google por JWT FACE y navega según rol', async () => {
     api.post.and.returnValue(of({ access_token: 'face-token' }));
     auth.role.and.returnValue('admin');

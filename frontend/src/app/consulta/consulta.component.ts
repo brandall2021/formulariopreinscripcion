@@ -3,6 +3,9 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { EventoTimeline, TimelineComponent } from '../shared/timeline/timeline.component';
+import { FeedbackStateComponent } from '../shared/feedback-state.component';
+import { PageHeaderComponent } from '../shared/page-header.component';
+import { StatusBadgeComponent } from '../shared/status-badge.component';
 
 export interface ConsultaResultado {
   numero: string;
@@ -20,7 +23,7 @@ export interface ConsultaResultado {
 @Component({
   selector: 'app-consulta',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, TimelineComponent],
+  imports: [ReactiveFormsModule, RouterLink, TimelineComponent, FeedbackStateComponent, PageHeaderComponent, StatusBadgeComponent],
   styles: [`
     :host { display: block; max-width: 820px; margin-inline: auto; }
     .intro { padding: clamp(24px, 5vw, 40px); border-radius: var(--radius);
@@ -42,11 +45,8 @@ export interface ConsultaResultado {
   `],
   template: `
     <div class="stack">
-      <header class="intro">
-        <p>Facultad de Ciencias Económicas - UNT</p>
-        <h1>Consultá tu preinscripción</h1>
-        <p>Ingresá el número de solicitud y tu DNI para ver el estado del trámite. No necesitás iniciar sesión.</p>
-      </header>
+         <app-page-header class="intro" title="Consultá tu preinscripción"
+           description="Ingresá el número de solicitud y tu DNI para ver el estado del trámite. No necesitás iniciar sesión." />
 
       <form class="card form-consulta" [formGroup]="form" (ngSubmit)="consultar()">
         <label for="numero">Número de solicitud
@@ -60,13 +60,14 @@ export interface ConsultaResultado {
         </button>
       </form>
 
-      @if (error) { <p class="error" role="alert">{{ error }}</p> }
+       @if (buscando) { <app-feedback-state kind="loading" message="Consultando tu solicitud…" /> }
+       @if (error) { <app-feedback-state kind="error" [message]="error" /> }
 
       @if (resultado; as data) {
         <section class="resultado" aria-labelledby="resultado-titulo">
           <h2 id="resultado-titulo">Solicitud {{ data.numero }}</h2>
           <article class="card">
-            <span class="status">{{ data.estado_etiqueta }}</span>
+             <app-status-badge [label]="data.estado_etiqueta" variant="info" />
             <dl>
               <dt>Carrera</dt><dd>{{ data.carrera || '-' }}</dd>
               <dt>Convocatoria</dt>
