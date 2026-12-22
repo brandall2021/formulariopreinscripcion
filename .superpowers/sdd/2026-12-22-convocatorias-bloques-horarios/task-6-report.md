@@ -45,3 +45,19 @@ Browser-based frontend assertions could not run because the configured Chrome bi
 - `npm run build` — passed (`Application bundle generation complete`).
 - `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless` — failed after test bundle compilation because `/usr/bin/google-chrome` was not found.
 - `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless --include='src/app/admin/convocatorias/*.spec.ts'` — failed after targeted bundle compilation because `/usr/bin/google-chrome` was not found.
+
+## Round 3 fixes
+
+- Added persisted `GET /admin/bloques/{id}/cupos` history and load/reset/refresh wiring; occupancy remains loaded from `GET /admin/bloques/{id}/ocupacion`.
+- Added backend `materia_id` support to schedule PATCH and send that field from existing-subject edits.
+- Kept the block save guard active through the block mutation and every schedule create/update operation; schedule deletion/edit operations also guard concurrent changes.
+- Added regression coverage for persisted history, materia PATCH payloads, schedule persistence, invalid-edit rejection, quota retry keys, and asynchronous save guarding.
+- `npm run build` — passed (`Application bundle generation complete`).
+- `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless --include='src/app/admin/convocatorias/*.spec.ts'` — test bundle compilation passed; Karma failed because `/usr/bin/google-chrome` was not found.
+- `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless` — failed after bundle compilation because `/usr/bin/google-chrome` was not found.
+- `cd backend && .venv/bin/pytest tests/test_convocatorias_bloques.py tests/test_api_authz.py -q` — passed, `22 passed, 85 warnings`.
+
+## Round 3 verification
+
+- `npm run build` — passed (`Application bundle generation complete`).
+- `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless --include='src/app/admin/convocatorias/*.spec.ts'` — targeted test bundle compilation passed; Karma could not launch Chrome because `/usr/bin/google-chrome` was not found.
