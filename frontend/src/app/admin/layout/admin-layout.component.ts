@@ -7,7 +7,6 @@ interface ItemMenu {
   label: string;
   roles: string[];
   icon: string;
-  hijos?: ItemMenu[];
 }
 
 interface GrupoMenu {
@@ -67,11 +66,6 @@ interface GrupoMenu {
       width: 1.25rem; margin-right: 8px; color: var(--gold);
       font-size: 1rem; line-height: 1; text-align: center;
     }
-    .submenu {
-      display: grid; gap: 2px; margin: 2px 0 8px 12px; padding-left: 10px;
-      border-left: 1px solid rgba(255, 255, 255, .22);
-    }
-    .submenu a { min-height: 44px; padding: 6px 10px; font-size: .88rem; font-weight: 550; }
     .sidebar-foot {
       display: grid; gap: 8px; padding-top: 14px;
       border-top: 1px solid rgba(255, 255, 255, .18);
@@ -115,19 +109,6 @@ interface GrupoMenu {
                   <span class="nav-icon" data-nav-icon aria-hidden="true">{{ item.icon }}</span>
                   <span>{{ item.label }}</span>
                 </a>
-                @if (hijosVisibles(item); as hijos) {
-                  @if (hijos.length) {
-                    <div class="submenu">
-                      @for (hijo of hijos; track hijo.path) {
-                        <a [routerLink]="hijo.path" routerLinkActive="is-active"
-                           ariaCurrentWhenActive="page" (click)="cerrarMenu()">
-                          <span class="nav-icon" data-nav-icon aria-hidden="true">{{ hijo.icon }}</span>
-                          <span>{{ hijo.label }}</span>
-                        </a>
-                      }
-                    </div>
-                  }
-                }
               }
             </section>
           }
@@ -155,19 +136,13 @@ export class AdminLayoutComponent {
     { label: 'Gestión académica', items: [
       {
         path: '/admin/convocatorias', label: 'Convocatorias y bloques', roles: ['admin'], icon: '▦',
-        hijos: [{ path: '/admin/bloques', label: 'Bloques', roles: ['admin'], icon: '▪' }],
       },
       { path: '/admin/alumnos', label: 'Alumnos', roles: ['admin', 'auditor'], icon: '♙' },
     ]},
     { label: 'Auditoría documental', items: [
-      {
-        path: '/admin/auditoria', label: 'Auditoría documental', roles: ['admin', 'auditor'], icon: '✓',
-        hijos: [
-          { path: '/admin/auditoria/pendientes', label: 'Pendientes', roles: ['admin', 'auditor'], icon: '◷' },
-          { path: '/admin/auditoria/historial', label: 'Historial', roles: ['admin', 'auditor'], icon: '↺' },
-          { path: '/admin/auditoria/exportaciones', label: 'Exportaciones', roles: ['admin', 'auditor'], icon: '⇩' },
-        ],
-      },
+      { path: '/admin/auditoria/pendientes', label: 'Pendientes', roles: ['admin', 'auditor'], icon: '◷' },
+      { path: '/admin/auditoria/historial', label: 'Historial', roles: ['admin', 'auditor'], icon: '↺' },
+      { path: '/admin/auditoria/exportaciones', label: 'Exportaciones', roles: ['admin', 'auditor'], icon: '⇩' },
     ]},
     { label: 'Configuración', items: [
       { path: '/admin/plantillas', label: 'Plantillas', roles: ['admin'], icon: '▤' },
@@ -184,11 +159,6 @@ export class AdminLayoutComponent {
     return this.grupos
       .map(grupo => ({ ...grupo, items: grupo.items.filter(item => this.tieneRol(item.roles, rol)) }))
       .filter(grupo => grupo.items.length > 0);
-  }
-
-  hijosVisibles(item: ItemMenu): ItemMenu[] {
-    const rol = this.auth.role();
-    return (item.hijos ?? []).filter(hijo => this.tieneRol(hijo.roles, rol));
   }
 
   private tieneRol(roles: string[], rol: string | null): boolean {

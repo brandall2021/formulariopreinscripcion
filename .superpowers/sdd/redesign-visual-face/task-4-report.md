@@ -13,3 +13,15 @@
 - `npm run build`: passed.
 - `npm test -- --watch=false --browsers=ChromeHeadless`: could not launch because `/tmp/opencode/chrome-headless-nosandbox` points to missing `/usr/bin/google-chrome`.
 - `git diff --check`: passed.
+
+## Round 1 correction
+
+- Removed the standalone `Bloques` and `Auditoría documental` parent links.
+- The four visible groups now contain exactly the approved direct links and order:
+  `Tablero`; `Convocatorias y bloques`, `Alumnos`; `Pendientes`, `Historial`,
+  `Exportaciones`; `Plantillas`, `Usuarios`.
+- Added exact group-content/order assertions and router-navigation coverage for
+  active `aria-current="page"`.
+- Build passed and Karma compiled the focused spec; browser execution remains
+  unavailable because `/tmp/opencode/chrome-headless-nosandbox` targets the
+  missing `/usr/bin/google-chrome`.
