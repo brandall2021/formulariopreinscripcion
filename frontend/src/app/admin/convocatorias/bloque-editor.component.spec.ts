@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { AdminConvocatoriasService } from './admin-convocatorias.service';
 import { BloqueEditorComponent } from './bloque-editor.component';
 
@@ -7,6 +7,7 @@ describe('BloqueEditorComponent', () => {
   function create() {
     const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService', [
       'listConvocatorias', 'listMaterias', 'listCarreras', 'listBloques', 'occupancy', 'addQuota',
+      'updateBlock', 'createSchedule', 'updateSchedule',
     ]);
     service.listConvocatorias.and.returnValue(of([]));
     service.listMaterias.and.returnValue(of([]));
@@ -20,6 +21,12 @@ describe('BloqueEditorComponent', () => {
       id: 10, bloque_id: 1, cantidad: 3, fecha: '2027-01-01',
       actor_usuario_id: 1, idempotency_key: 'key', created_at: '',
     }));
+    service.updateBlock.and.returnValue(of({
+      id: 1, convocatoria_id: 1, carrera_id: 1, nombre: 'Mañana',
+      cupo_inicial: 5, activo: true, horarios: [],
+    }));
+    service.createSchedule.and.returnValue(of({ id: 20, bloque_id: 1, materia_id: 1, dia_semana: 1, hora_inicio: '08:00', hora_fin: '09:00' }));
+    service.updateSchedule.and.returnValue(of({ id: 19, bloque_id: 1, materia_id: 1, dia_semana: 1, hora_inicio: '08:00', hora_fin: '09:00' }));
     TestBed.configureTestingModule({ imports: [BloqueEditorComponent], providers: [
       { provide: AdminConvocatoriasService, useValue: service },
     ]});
@@ -39,7 +46,7 @@ describe('BloqueEditorComponent', () => {
   it('accepts a positive quota and keeps one idempotency key for retries', () => {
     const component = create();
     component.quotaForm.controls.cantidad.setValue(3);
-    const key = component.quotaIdempotencyKey();
+    const key = component.quotaPayload('2027-01-01').idempotency_key;
     expect(key).toBeTruthy();
     expect(component.quotaPayload('2027-01-01')).toEqual({
       cantidad: 3, fecha: '2027-01-01', idempotency_key: key,
@@ -56,10 +63,48 @@ describe('BloqueEditorComponent', () => {
     component.quotaForm.setValue({ cantidad: 3, fecha: '2027-01-01' });
     component.submitQuota();
     const service = TestBed.inject(AdminConvocatoriasService) as jasmine.SpyObj<AdminConvocatoriasService>;
-    expect(service.addQuota).toHaveBeenCalledWith(1, {
-      cantidad: 3, fecha: '2027-01-01', idempotency_key: component.quotaIdempotencyKey(),
-    });
+    const payload = service.addQuota.calls.mostRecent().args[1];
+    expect(payload.cantidad).toBe(3);
+    expect(payload.fecha).toBe('2027-01-01');
+    expect(payload.idempotency_key).toEqual(jasmine.any(String));
     expect(service.occupancy).toHaveBeenCalledWith(1);
     expect(component.history().length).toBe(1);
+  });
+
+  it('creates new schedules and patches persisted schedules when editing a block', () => {
+    const component = create();
+    const block = { id: 1, convocatoria_id: 1, carrera_id: 1, nombre: 'Mañana', cupo_inicial: 5, activo: true, horarios: [] };
+    component.editarBloque(block);
+    component.subjects.set([
+      { name: 'Nueva', materia_id: 1, dia_semana: 1, hora_inicio: '08:00', hora_fin: '09:00' },
+      { name: 'Existente', id: 19, bloque_id: 1, materia_id: 2, dia_semana: 2, hora_inicio: '10:00', hora_fin: '11:00' },
+    ]);
+    component.guardarBloque();
+    const service = TestBed.inject(AdminConvocatoriasService) as jasmine.SpyObj<AdminConvocatoriasService>;
+    expect(service.createSchedule).toHaveBeenCalledWith(1, jasmine.objectContaining({ materia_id: 1 }));
+    expect(service.updateSchedule).toHaveBeenCalledWith(1, 19, jasmine.objectContaining({ dia_semana: 2 }));
+  });
+
+  it('rejects invalid subject edits before making schedule calls', () => {
+    const component = create();
+    const block = { id: 1, convocatoria_id: 1, carrera_id: 1, nombre: 'Mañana', cupo_inicial: 5, activo: true, horarios: [] };
+    component.editarBloque(block);
+    component.subjects.set([{ name: 'Materia', id: 19, bloque_id: 1, materia_id: 1, dia_semana: 1, hora_inicio: '08:00', hora_fin: '09:00' }]);
+    component.editSubject(component.subjects()[0], '25:00', 'hora_inicio');
+    const service = TestBed.inject(AdminConvocatoriasService) as jasmine.SpyObj<AdminConvocatoriasService>;
+    expect(service.updateSchedule).not.toHaveBeenCalled();
+    expect(component.subjects()[0].hora_inicio).toBe('08:00');
+  });
+
+  it('retains one key when the same quota submission is retried after failure', () => {
+    const component = create();
+    component.selectedBlock.set({ id: 1, convocatoria_id: 1, carrera_id: 1, nombre: 'Mañana', cupo_inicial: 5, activo: true, horarios: [] });
+    component.quotaForm.setValue({ cantidad: 2, fecha: '2027-01-02' });
+    const service = TestBed.inject(AdminConvocatoriasService) as jasmine.SpyObj<AdminConvocatoriasService>;
+    service.addQuota.and.returnValue(throwError(() => ({ status: 409, error: { detail: 'reintento' } })));
+    component.submitQuota();
+    const firstKey = service.addQuota.calls.mostRecent().args[1].idempotency_key;
+    component.submitQuota();
+    expect(service.addQuota.calls.mostRecent().args[1].idempotency_key).toBe(firstKey);
   });
 });

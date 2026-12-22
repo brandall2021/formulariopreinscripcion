@@ -131,6 +131,7 @@ export class AdminLayoutComponent {
     { path: '/admin/tablero', label: 'Tablero', roles: ['admin'] },
      { path: '/admin/plantillas', label: 'Plantillas', roles: ['admin'] },
      { path: '/admin/convocatorias', label: 'Convocatorias y bloques', roles: ['admin'] },
+     { path: '/admin/bloques', label: 'Administrar bloques', roles: ['admin'] },
      { path: '/admin/usuarios', label: 'Usuarios', roles: ['admin'] },
   ];
 
