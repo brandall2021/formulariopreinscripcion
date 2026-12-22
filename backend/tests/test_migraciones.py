@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 import pytest
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
 import app.main  # noqa: F401 — registra los 15 modelos en Base.metadata
 from app.infra.config import get_settings
 from app.infra.db import Base
@@ -63,6 +64,15 @@ def test_migracion_crea_todas_las_tablas(test_engine):
 def _migrar(revision):
     subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", revision],
+        cwd=Path(__file__).resolve().parents[1], check=True,
+        env={**os.environ, "DATABASE_URL": get_settings().test_database_url},
+        capture_output=True,
+    )
+
+
+def _desmigrar(revision):
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "downgrade", revision],
         cwd=Path(__file__).resolve().parents[1], check=True,
         env={**os.environ, "DATABASE_URL": get_settings().test_database_url},
         capture_output=True,
@@ -182,6 +192,11 @@ def test_migracion_crea_bloques_horarios_cupos_y_relacion_solicitud(test_engine)
             VALUES (9101, 9101, '2026-12-22', 5, 9101, 'cupo-9101', now())
         """))
         conn.execute(text("""
+            INSERT INTO bloques_cupos_incrementos
+                (id, bloque_id, fecha, cantidad, actor_usuario_id, idempotency_key, created_at)
+            VALUES (9102, 9101, '2026-12-23', 3, 9101, 'cupo-9102', now())
+        """))
+        conn.execute(text("""
             INSERT INTO solicitudes
                 (id, alumno_id, convocatoria_id, carrera_id, bloque_id,
                  tipo_ingresante, dni, estado, version, created_at, updated_at)
@@ -191,28 +206,85 @@ def test_migracion_crea_bloques_horarios_cupos_y_relacion_solicitud(test_engine)
 
     with test_engine.connect() as conn:
         assert conn.execute(text("""
-            SELECT b.nombre, c.nombre, m.nombre, h.dia_semana, i.cantidad
+            SELECT b.nombre, c.nombre, m.nombre, h.dia_semana
             FROM bloques b
             JOIN carreras c ON c.id = b.carrera_id
             JOIN bloques_materias_horarios h ON h.bloque_id = b.id
             JOIN materias m ON m.id = h.materia_id
-            JOIN bloques_cupos_incrementos i ON i.bloque_id = b.id
-        """)).one() == ("Turno mañana", "Ingeniería", "Matemática", 1, 5)
+        """)).one() == ("Turno mañana", "Ingeniería", "Matemática", 1)
+        assert conn.execute(text(
+            "SELECT SUM(cantidad) FROM bloques_cupos_incrementos WHERE bloque_id = 9101"
+        )).scalar_one() == 8
         assert conn.execute(text(
             "SELECT bloque_id FROM solicitudes WHERE id = 9101"
         )).scalar_one() is None
+        indices_solicitudes = inspect(test_engine).get_indexes("solicitudes")
+        assert any(
+            index["column_names"] == ["bloque_id", "estado"]
+            for index in indices_solicitudes
+        )
+        indices_bloques = inspect(test_engine).get_indexes("bloques")
+        assert any(
+            index["column_names"] == ["convocatoria_id", "activo"]
+            for index in indices_bloques
+        )
 
-    with pytest.raises(Exception):
+    for cantidad, incremento_id, key in ((0, 9103, "cupo-9103"), (-2, 9104, "cupo-9104")):
+        with pytest.raises(IntegrityError):
+            with test_engine.begin() as conn:
+                conn.execute(text("""
+                    INSERT INTO bloques_cupos_incrementos
+                        (id, bloque_id, fecha, cantidad, actor_usuario_id,
+                         idempotency_key, created_at)
+                    VALUES (:id, 9101, '2026-12-24', :cantidad, 9101, :key, now())
+                """), {"id": incremento_id, "cantidad": cantidad, "key": key})
+
+    with pytest.raises(IntegrityError):
         with test_engine.begin() as conn:
             conn.execute(text("""
                 INSERT INTO bloques_materias_horarios
                     (id, bloque_id, materia_id, dia_semana, hora_inicio, hora_fin)
-                VALUES (9102, 9101, 9101, 2, '10:00', '12:00')
+                VALUES (9105, 9101, 9101, 2, '10:00', '12:00')
             """))
-    with pytest.raises(Exception):
+    with pytest.raises(IntegrityError):
         with test_engine.begin() as conn:
             conn.execute(text("""
                 INSERT INTO bloques_cupos_incrementos
                     (id, bloque_id, fecha, cantidad, actor_usuario_id, idempotency_key, created_at)
-                VALUES (9102, 9101, '2026-12-23', 3, 9101, 'cupo-9101', now())
+                VALUES (9106, 9101, '2026-12-25', 3, 9101, 'cupo-9101', now())
             """))
+
+
+def test_migracion_preserva_relaciones_historicas_y_es_reversible(test_engine):
+    _preparar_migracion(test_engine, "0009")
+    with test_engine.begin() as conn:
+        _insertar_solicitud_9001(conn)
+
+    _migrar("head")
+    with test_engine.connect() as conn:
+        assert conn.execute(text("""
+            SELECT s.id, s.convocatoria_id, c.nombre
+            FROM solicitudes s
+            JOIN convocatorias c ON c.id = s.convocatoria_id
+            WHERE s.id = 9001
+        """)).one() == (9001, 9001, "Migración")
+        assert inspect(test_engine).get_indexes("solicitudes")
+        assert any(
+            index["column_names"] == ["bloque_id", "estado"]
+            for index in inspect(test_engine).get_indexes("solicitudes")
+        )
+
+    _desmigrar("0009")
+    tablas = set(inspect(test_engine).get_table_names())
+    assert {"materias", "bloques", "bloques_materias_horarios",
+            "bloques_cupos_incrementos"} & tablas == set()
+    assert "bloque_id" not in {
+        column["name"] for column in inspect(test_engine).get_columns("solicitudes")
+    }
+    with test_engine.connect() as conn:
+        assert conn.execute(text("""
+            SELECT s.id, s.convocatoria_id, c.nombre
+            FROM solicitudes s
+            JOIN convocatorias c ON c.id = s.convocatoria_id
+            WHERE s.id = 9001
+        """)).one() == (9001, 9001, "Migración")

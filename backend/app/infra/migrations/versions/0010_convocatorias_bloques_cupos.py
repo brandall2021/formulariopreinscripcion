@@ -59,6 +59,10 @@ def upgrade():
         sa.ForeignKeyConstraint(["actor_usuario_id"], ["usuarios.id"]),
         sa.ForeignKeyConstraint(["bloque_id"], ["bloques.id"]),
         sa.PrimaryKeyConstraint("id"),
+        sa.CheckConstraint(
+            "cantidad > 0",
+            name="ck_bloques_cupos_incrementos_cantidad_positiva",
+        ),
         sa.UniqueConstraint("bloque_id", "idempotency_key"),
     )
     op.add_column(

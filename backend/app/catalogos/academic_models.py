@@ -1,6 +1,16 @@
 from datetime import date, datetime, time
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Time, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Time,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.infra.db import Base
@@ -53,6 +63,7 @@ class BloqueCupoIncremento(Base):
     __tablename__ = "bloques_cupos_incrementos"
     __table_args__ = (
         UniqueConstraint("bloque_id", "idempotency_key"),
+        CheckConstraint("cantidad > 0", name="ck_bloques_cupos_incrementos_cantidad_positiva"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
