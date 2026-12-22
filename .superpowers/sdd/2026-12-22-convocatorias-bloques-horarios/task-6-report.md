@@ -34,3 +34,14 @@ Browser-based frontend assertions could not run because the configured Chrome bi
 - `npm run build` — passed; bundle compilation completed successfully.
 - `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless` — bundle compilation completed, then failed because `/usr/bin/google-chrome` was not found.
 - `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless --include='src/app/admin/convocatorias/*.spec.ts'` — targeted bundle compilation completed, then failed for the same missing Chrome binary.
+
+## Round 2 fixes
+
+- Existing-block edits now POST new schedules and PATCH persisted schedules, with all validation completed before either operation.
+- Quota submissions create one key per submission; failed retries retain the key, while a successful submission starts the next attempt with a new key.
+- Invalid weekday, strict `HH:MM`, time range, and duplicate-subject edits are rejected before API calls and revert local state.
+- Added a dedicated `/admin/bloques` route and admin navigation link.
+- Block load and quota refresh use `GET /admin/bloques/{id}/ocupacion`; persisted increment totals come from `incrementos`, because Task 3 exposes no quota-history GET route.
+- `npm run build` — passed (`Application bundle generation complete`).
+- `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless` — failed after test bundle compilation because `/usr/bin/google-chrome` was not found.
+- `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless --include='src/app/admin/convocatorias/*.spec.ts'` — failed after targeted bundle compilation because `/usr/bin/google-chrome` was not found.
