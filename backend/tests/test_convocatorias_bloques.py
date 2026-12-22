@@ -1,8 +1,9 @@
-from datetime import date, time
+from datetime import date, time, timedelta
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from pydantic import ValidationError
+from fastapi import HTTPException
 from sqlalchemy.orm import sessionmaker
 
 from app.auth.models import Usuario
@@ -23,6 +24,10 @@ from app.catalogos.academic_service import (
 )
 from app.catalogos.academic_schemas import BloqueCreate, HorarioCreate
 from app.catalogos.models import Carrera, Convocatoria
+from app.catalogos.admin_router import (
+    ConvocatoriaCreate, ConvocatoriaUpdate, BloqueUpdate, update_bloque,
+)
+from app.catalogos.router import convocatoria_activa, bloques
 from app.solicitudes.models import Solicitud
 
 
@@ -55,6 +60,29 @@ def bloque(db, conv, car, *, activo=True, cupo=2):
 
 def test_no_active_convocatoria_returns_none(db):
     assert get_active_convocatoria(db) is None
+
+
+def test_active_convocatoria_requires_valid_open_date_window(db):
+    today = date.today()
+    convocatoria(db, activa=True).fecha_apertura = (today + timedelta(days=1)).isoformat()
+    db.commit()
+    assert get_active_convocatoria(db) is None
+
+    item = db.query(Convocatoria).one()
+    item.fecha_apertura = "not-a-date"
+    db.commit()
+    assert get_active_convocatoria(db) is None
+
+
+def test_convocatoria_date_schema_requires_opening_before_closing():
+    with pytest.raises(ValidationError):
+        ConvocatoriaCreate(
+            nombre="X", anio=2026,
+            fecha_apertura="2026-02-01", fecha_cierre="2026-01-31",
+        )
+    assert ConvocatoriaUpdate(
+        fecha_apertura="2026-01-01", fecha_cierre="2026-01-31"
+    ).fecha_apertura == date(2026, 1, 1)
 
 
 def test_activation_deactivates_previous_and_leaves_one_active(db):
@@ -185,6 +213,38 @@ def test_capacity_includes_additions_and_excludes_drafts(db):
 
     assert effective_capacity(db, block.id) == 5
     assert available_capacity(db, block.id) == 4
+
+
+def test_block_capacity_cannot_drop_below_occupied_requests(db):
+    conv = convocatoria(db)
+    car = carrera(db)
+    block = bloque(db, conv, car, cupo=2)
+    alumno = Alumno(apellido="A", nombres="B", dni="200", email="occupied@example.com")
+    db.add(alumno)
+    db.flush()
+    db.add(Solicitud(
+        alumno_id=alumno.id, convocatoria_id=conv.id, carrera_id=car.id,
+        bloque_id=block.id, tipo_ingresante="comun", dni="200", estado="RECIBIDA",
+    ))
+    db.commit()
+    with pytest.raises(HTTPException) as error:
+        update_bloque(block.id, BloqueUpdate(cupo_inicial=0), db)
+    assert error.value.status_code == 409
+
+
+def test_inactive_career_is_not_eligible_for_blocks(db):
+    conv = convocatoria(db)
+    car = carrera(db)
+    car.activa = False
+    db.commit()
+    from app.catalogos.admin_router import create_bloque
+    from app.catalogos.academic_schemas import BloqueCreate
+    with pytest.raises(HTTPException) as error:
+        create_bloque(BloqueCreate(
+            convocatoria_id=conv.id, carrera_id=car.id,
+            nombre="A", cupo_inicial=1,
+        ), db)
+    assert error.value.status_code == 422
 
 
 def test_available_blocks_filter_active_convocation_block_and_career(db):

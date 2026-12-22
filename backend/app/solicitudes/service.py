@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.alumnos.models import Alumno
 from app.catalogos.models import Convocatoria, RequisitoDocumental, TipoDocumento
 from app.catalogos.academic_models import Bloque
-from app.catalogos.academic_service import available_capacity
+from app.catalogos.academic_service import available_capacity, convocatoria_abierta
 from app.documentos.models import Documento
 from app.historial.models import HistorialEstado
 from app.solicitudes.models import Solicitud
@@ -58,12 +58,9 @@ def crear_borrador(db: Session, email: str, data: dict) -> Solicitud:
 
 
 def get_active_open_convocatoria(db: Session) -> Convocatoria | None:
-    hoy = date.today().isoformat()
-    return (db.query(Convocatoria)
-            .filter(Convocatoria.activa.is_(True),
-                    (Convocatoria.fecha_apertura.is_(None) | (Convocatoria.fecha_apertura <= hoy)),
-                    (Convocatoria.fecha_cierre.is_(None) | (Convocatoria.fecha_cierre >= hoy)))
-            .order_by(Convocatoria.id.desc()).first())
+    candidates = (db.query(Convocatoria).filter(Convocatoria.activa.is_(True))
+                  .order_by(Convocatoria.id.desc()).all())
+    return next((item for item in candidates if convocatoria_abierta(item)), None)
 
 
 def _validar_bloque(db: Session, sol: Solicitud, bloque_id: int) -> Bloque:

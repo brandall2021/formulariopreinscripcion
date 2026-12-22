@@ -28,6 +28,7 @@ from worker.tasks import validar_documentos_solicitud
 router = APIRouter(prefix="/solicitudes", tags=["solicitudes"])
 
 class SolicitudIn(BaseModel):
+    model_config = {"extra": "forbid"}
     apellido: str
     nombres: str
     dni: str
@@ -37,7 +38,6 @@ class SolicitudIn(BaseModel):
     domicilio: str | None = Field(default=None, max_length=300)
     discapacidad: bool = False
     acepta_declaracion: bool = False
-    convocatoria_id: int | None = None
     carrera_id: int
     tipo_ingresante: str
 
@@ -63,7 +63,8 @@ def _solicitud_response(db: Session, sol: Solicitud) -> dict:
 def crear(data: SolicitudIn, db: Session = Depends(get_db), claims: dict = Depends(require_roles("alumno"))):
     if not data.acepta_declaracion:
         raise HTTPException(422, "Aceptá las reglas y la declaración de autenticidad para continuar.")
-    if db.get(Carrera, data.carrera_id) is None:
+    carrera = db.get(Carrera, data.carrera_id)
+    if carrera is None or not carrera.activa:
         raise HTTPException(422, "Seleccioná una carrera válida.")
     if data.fecha_nacimiento and data.fecha_nacimiento > date.today():
         raise HTTPException(422, "La fecha de nacimiento no puede ser futura.")
@@ -81,10 +82,13 @@ def crear(data: SolicitudIn, db: Session = Depends(get_db), claims: dict = Depen
         if getattr(getattr(exc.orig, "diag", None), "constraint_name", None) != "solicitudes_convocatoria_id_dni_key":
             raise
         email = payload["email"].strip().lower()
+        convocatoria = service.get_active_open_convocatoria(db)
+        if convocatoria is None:
+            raise HTTPException(422, "No hay una convocatoria activa y abierta.") from exc
         existente = (db.query(Solicitud).join(Alumno)
-                     .filter(Solicitud.convocatoria_id == data.convocatoria_id,
+                     .filter(Solicitud.convocatoria_id == convocatoria.id,
                              Alumno.email == email,
-                             Solicitud.dni == Alumno.dni).first())
+                              Solicitud.dni == Alumno.dni).first())
         if (existente is not None and existente.carrera_id == data.carrera_id
                 and existente.tipo_ingresante == data.tipo_ingresante):
             if existente.estado == "BORRADOR":

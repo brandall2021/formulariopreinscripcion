@@ -73,6 +73,7 @@ class BloqueCreate(BaseModel):
 
 
 class BloqueUpdate(BaseModel):
+    carrera_id: int | None = None
     nombre: str | None = Field(default=None, min_length=1, max_length=160)
     cupo_inicial: int | None = Field(default=None, ge=0)
     activo: bool | None = None

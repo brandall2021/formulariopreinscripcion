@@ -5,7 +5,10 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 from app.catalogos.models import Carrera, Convocatoria, RequisitoDocumental, TipoDocumento
 from app.catalogos.academic_models import Bloque
-from app.catalogos.academic_service import get_active_convocatoria, list_available_blocks, effective_capacity, available_capacity
+from app.catalogos.academic_service import (
+    get_active_convocatoria, list_available_blocks, effective_capacity,
+    available_capacity, convocatoria_abierta,
+)
 from app.infra.db import get_db
 
 router = APIRouter(prefix="/catalogos", tags=["catalogos"])
@@ -118,7 +121,8 @@ def bloque(item_id: int, db: Session = Depends(get_db)):
 
 @router.get("/convocatorias", response_model=list[ConvocatoriaOut])
 def convocatorias(db: Session = Depends(get_db)):
-    return db.query(Convocatoria).filter_by(activa=True).all()
+    return [item for item in db.query(Convocatoria).filter_by(activa=True).all()
+            if convocatoria_abierta(item)]
 
 @router.get("/carreras", response_model=list[CarreraOut])
 def carreras(db: Session = Depends(get_db)):

@@ -111,6 +111,30 @@ async def test_auditoria_sin_token_rechazada(client, escenario):
 
 
 @pytest.mark.asyncio
+async def test_assigned_students_endpoint_is_protected_and_typed(client, db, escenario):
+    sol, _doc, _version, _auditor, _otro = escenario
+    block = Bloque(
+        convocatoria_id=sol.convocatoria_id, carrera_id=sol.carrera_id,
+        nombre="Bloque", cupo_inicial=2, activo=True,
+    )
+    db.add(block)
+    db.flush()
+    sol.bloque_id = block.id
+    sol.estado = "RECIBIDA"
+    db.commit()
+
+    denied = await client.get(f"/admin/bloques/{block.id}/alumnos")
+    assert denied.status_code == 401
+    response = await client.get(
+        f"/admin/bloques/{block.id}/alumnos",
+        headers={"Authorization": f"Bearer {_token('auditor-authz@example.com')}"},
+    )
+    assert response.status_code == 200
+    assert response.json()[0]["solicitud_id"] == sol.id
+    assert response.json()[0]["estado"] == "RECIBIDA"
+
+
+@pytest.mark.asyncio
 async def test_auditoria_con_rol_alumno_rechazada(client, escenario):
     sol, doc, _version, _autenticado, _otro = escenario
     token = jwt.encode(

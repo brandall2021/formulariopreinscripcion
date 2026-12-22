@@ -1,12 +1,14 @@
 from datetime import date, datetime, time
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.deps import require_roles
 from app.auth.models import Usuario
+from app.alumnos.models import Alumno
 from app.catalogos.academic_models import (
     Bloque,
     BloqueCupoIncremento,
@@ -25,7 +27,10 @@ from app.catalogos.academic_service import (
     add_quota,
     available_capacity,
     effective_capacity,
+    occupied_count,
 )
+from app.solicitudes.models import Solicitud
+from app.catalogos.academic_service import _OCCUPIED_STATES
 from app.catalogos.models import Convocatoria
 from app.catalogos.models import Carrera
 from app.infra.db import get_db
@@ -38,16 +43,22 @@ reader = Depends(require_roles("admin", "auditor"))
 class ConvocatoriaCreate(BaseModel):
     nombre: str = Field(min_length=1, max_length=120)
     anio: int
-    fecha_apertura: str | None = None
-    fecha_cierre: str | None = None
+    fecha_apertura: date | None = None
+    fecha_cierre: date | None = None
     activa: bool = False
+
+    @model_validator(mode="after")
+    def validate_dates(self):
+        if self.fecha_apertura and self.fecha_cierre and self.fecha_apertura > self.fecha_cierre:
+            raise ValueError("fecha_apertura debe ser menor o igual que fecha_cierre")
+        return self
 
 
 class ConvocatoriaUpdate(BaseModel):
     nombre: str | None = Field(default=None, min_length=1, max_length=120)
     anio: int | None = None
-    fecha_apertura: str | None = None
-    fecha_cierre: str | None = None
+    fecha_apertura: date | None = None
+    fecha_cierre: date | None = None
 
 
 class HorarioUpdate(BaseModel):
@@ -82,8 +93,8 @@ class AdminConvocatoriaOut(BaseModel):
     id: int
     nombre: str
     anio: int
-    fecha_apertura: str | None
-    fecha_cierre: str | None
+    fecha_apertura: date | None
+    fecha_cierre: date | None
     activa: bool
     model_config = {"from_attributes": True}
 
@@ -136,6 +147,18 @@ class OccupancyOut(BaseModel):
     disponibles: int
 
 
+class AssignedStudentOut(BaseModel):
+    solicitud_id: int
+    alumno_id: int
+    dni: str
+    apellido: str
+    nombres: str
+    email: str
+    estado: str
+    convocatoria_id: int
+    carrera_id: int
+
+
 def _not_found(message: str = "recurso no encontrado"):
     raise HTTPException(status.HTTP_404_NOT_FOUND, message)
 
@@ -183,7 +206,11 @@ def list_convocatorias(db: Session = Depends(get_db)):
 @router.post("/convocatorias", response_model=AdminConvocatoriaOut,
              dependencies=[admin])
 def create_convocatoria(payload: ConvocatoriaCreate, db: Session = Depends(get_db)):
-    item = Convocatoria(**payload.model_dump(exclude={"activa"}), activa=False)
+    values = payload.model_dump(exclude={"activa"})
+    for key in ("fecha_apertura", "fecha_cierre"):
+        if isinstance(values.get(key), date):
+            values[key] = values[key].isoformat()
+    item = Convocatoria(**values, activa=False)
     db.add(item)
     if payload.activa:
         db.flush()
@@ -199,7 +226,17 @@ def create_convocatoria(payload: ConvocatoriaCreate, db: Session = Depends(get_d
 def update_convocatoria(item_id: int, payload: ConvocatoriaUpdate,
                         db: Session = Depends(get_db)):
     item = _conv(db, item_id)
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    values = payload.model_dump(exclude_unset=True)
+    apertura = values.get("fecha_apertura", item.fecha_apertura)
+    cierre = values.get("fecha_cierre", item.fecha_cierre)
+    if isinstance(apertura, str):
+        apertura = date.fromisoformat(apertura)
+    if isinstance(cierre, str):
+        cierre = date.fromisoformat(cierre)
+    if apertura and cierre and apertura > cierre:
+        raise HTTPException(422, "fecha_apertura debe ser menor o igual que fecha_cierre")
+    for key, value in values.items():
+        setattr(item, key, value.isoformat() if isinstance(value, date) else value)
         setattr(item, key, value)
     db.commit()
     db.refresh(item)
@@ -261,8 +298,11 @@ def list_bloques(db: Session = Depends(get_db)):
 def create_bloque(payload: BloqueCreate, db: Session = Depends(get_db)):
     if db.get(Convocatoria, payload.convocatoria_id) is None:
         _not_found("convocatoria no encontrada")
-    if db.get(Carrera, payload.carrera_id) is None:
+    carrera = db.get(Carrera, payload.carrera_id)
+    if carrera is None:
         _not_found("carrera no encontrada")
+    if not carrera.activa:
+        raise HTTPException(422, "la carrera está inactiva")
     item = Bloque(**payload.model_dump(exclude={"horarios"}))
     db.add(item)
     db.flush()
@@ -284,8 +324,24 @@ def create_bloque(payload: BloqueCreate, db: Session = Depends(get_db)):
               dependencies=[admin])
 def update_bloque(item_id: int, payload: BloqueUpdate,
                   db: Session = Depends(get_db)):
-    item = _block(db, item_id)
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    item = db.execute(select(Bloque).where(Bloque.id == item_id).with_for_update()).scalar_one_or_none()
+    if item is None:
+        _not_found("bloque no encontrado")
+    values = payload.model_dump(exclude_unset=True)
+    if "carrera_id" in values:
+        carrera = db.get(Carrera, values["carrera_id"])
+        if carrera is None:
+            _not_found("carrera no encontrada")
+        if not carrera.activa:
+            raise HTTPException(422, "la carrera está inactiva")
+    if "cupo_inicial" in values:
+        incrementos = effective_capacity(db, item_id) - item.cupo_inicial
+        if values["cupo_inicial"] + incrementos < occupied_count(db, item_id):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "el cupo efectivo no puede ser menor que las solicitudes ocupadas",
+            )
+    for key, value in values.items():
         setattr(item, key, value)
     db.commit()
     db.refresh(item)
@@ -393,3 +449,21 @@ def occupancy(item_id: int, db: Session = Depends(get_db)):
         "ocupados": effective - available,
         "disponibles": available,
     }
+
+
+@router.get("/bloques/{item_id}/alumnos", response_model=list[AssignedStudentOut],
+            dependencies=[reader])
+def assigned_students(item_id: int, db: Session = Depends(get_db)):
+    _block(db, item_id)
+    rows = (db.query(Solicitud, Alumno)
+            .join(Alumno, Alumno.id == Solicitud.alumno_id)
+            .filter(Solicitud.bloque_id == item_id,
+                    Solicitud.estado.in_(_OCCUPIED_STATES))
+            .order_by(Solicitud.id)
+            .all())
+    return [{
+        "solicitud_id": sol.id, "alumno_id": alumno.id, "dni": alumno.dni,
+        "apellido": alumno.apellido, "nombres": alumno.nombres,
+        "email": alumno.email, "estado": sol.estado,
+        "convocatoria_id": sol.convocatoria_id, "carrera_id": sol.carrera_id,
+    } for sol, alumno in rows]

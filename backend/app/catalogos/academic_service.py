@@ -10,15 +10,38 @@ from app.solicitudes.models import Solicitud
 from app.solicitudes.state import ALLOWED_TRANSITIONS
 
 
-_OCCUPIED_STATES = frozenset(ALLOWED_TRANSITIONS) - {"BORRADOR", "RECHAZADA"}
+_OCCUPIED_STATES = frozenset({
+    "RECIBIDA", "EN_VALIDACION", "EN_AUDITORIA", "OBSERVADA",
+    "PENDIENTE_ALUMNO", "REENVIADA", "EN_REAUDITORIA",
+    "DOCUMENTACION_APROBADA", "FINALIZADA",
+})
+
+
+def convocatoria_abierta(convocatoria: Convocatoria, hoy: date | None = None) -> bool:
+    """Return false for malformed legacy dates instead of leaking them publicly."""
+    hoy = hoy or date.today()
+    try:
+        apertura = date.fromisoformat(convocatoria.fecha_apertura) if convocatoria.fecha_apertura else None
+        cierre = date.fromisoformat(convocatoria.fecha_cierre) if convocatoria.fecha_cierre else None
+    except (TypeError, ValueError):
+        return False
+    return (apertura is None or apertura <= hoy) and (cierre is None or hoy <= cierre)
 
 
 def get_active_convocatoria(db: Session) -> Convocatoria | None:
-    return db.execute(
+    candidates = db.execute(
         select(Convocatoria)
         .where(Convocatoria.activa.is_(True))
         .order_by(Convocatoria.id.desc())
-    ).scalars().first()
+    ).scalars().all()
+    return next((item for item in candidates if convocatoria_abierta(item)), None)
+
+
+def occupied_count(db: Session, bloque_id: int) -> int:
+    return int(db.query(func.count(Solicitud.id)).filter(
+        Solicitud.bloque_id == bloque_id,
+        Solicitud.estado.in_(_OCCUPIED_STATES),
+    ).scalar() or 0)
 
 
 def activate_convocatoria(db: Session, convocatoria_id: int) -> Convocatoria:
@@ -59,11 +82,7 @@ def effective_capacity(db: Session, bloque_id: int) -> int:
 
 def available_capacity(db: Session, bloque_id: int) -> int:
     _block_or_raise(db, bloque_id)
-    confirmed = db.query(func.count(Solicitud.id)).filter(
-        Solicitud.bloque_id == bloque_id,
-        Solicitud.estado.in_(_OCCUPIED_STATES),
-    ).scalar()
-    return effective_capacity(db, bloque_id) - int(confirmed or 0)
+    return effective_capacity(db, bloque_id) - occupied_count(db, bloque_id)
 
 
 def add_quota(

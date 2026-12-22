@@ -13,6 +13,7 @@ from app.documentos.models import Documento
 from app.historial.models import HistorialEstado
 from app.infra.db import get_db
 from app.solicitudes.router import router as solicitudes_router
+from app.solicitudes.router import SolicitudIn
 from app.solicitudes.service import crear_borrador, confirmar
 
 
@@ -38,6 +39,15 @@ def test_borrador_y_confirmacion(db: Session):
     assert sol.estado == "BORRADOR" and sol.numero is None
     with pytest.raises(ValueError, match="requisitos pendientes"):
         confirmar(db, sol.id, sol.version)
+
+
+def test_student_request_contract_does_not_accept_convocatoria_id():
+    with pytest.raises(Exception):
+        SolicitudIn(
+            apellido="A", nombres="B", dni="1", email="a@example.com",
+            celular="1", carrera_id=1, tipo_ingresante="nuevo",
+            acepta_declaracion=True, convocatoria_id=999,
+        )
 
 def test_numero_y_transicion(db: Session):
     seed_catalogos(db)
