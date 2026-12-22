@@ -110,6 +110,11 @@ const MAX_ARCHIVOS_POR_REQUISITO = 3;
         @if (errores[0]) { <p class="error" role="alert">{{ errores[0] }}</p> }
       </section>
       @if (mensaje) { <p class="success" role="status">{{ mensaje }}</p> }
+      @if (!corrigiendo && !confirmado) {
+        <button type="button" class="secondary" (click)="volverDatos()">
+          Volver a datos personales
+        </button>
+      }
     </div>
   `,
 })
@@ -187,6 +192,12 @@ export class DocumentosComponent {
     this.cargandoRequisitos = false;
     this.errores[0] = 'No se pudo recuperar la documentación de tu solicitud.';
   }
+
+  volverDatos() {
+    localStorage.setItem('solicitudId', String(this.solicitudId));
+    void this.router.navigate(['/portal/datos']);
+  }
+
   ocupado(tipoDocumentoId: number) {
     const estado = this.estados[tipoDocumentoId];
     return this.confirmando || this.confirmado || estado === 'Subiendo…' || estado === 'Optimizando…';
