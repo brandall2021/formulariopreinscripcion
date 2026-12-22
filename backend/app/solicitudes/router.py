@@ -50,6 +50,7 @@ class ReenviarIn(BaseModel):
 
 def _solicitud_response(db: Session, sol: Solicitud) -> dict:
     bloque, horarios = service.bloque_detalle(db, sol)
+    alumno = db.get(Alumno, sol.alumno_id)
     return {
         "id": sol.id, "numero": sol.numero, "dni": sol.dni,
         "tipo_ingresante": sol.tipo_ingresante, "estado": sol.estado,
@@ -57,6 +58,14 @@ def _solicitud_response(db: Session, sol: Solicitud) -> dict:
         "updated_at": sol.updated_at, "convocatoria_id": sol.convocatoria_id,
         "carrera_id": sol.carrera_id, "bloque_id": sol.bloque_id,
         "bloque": bloque, "horarios": horarios,
+        "apellido": alumno.apellido if alumno else None,
+        "nombres": alumno.nombres if alumno else None,
+        "email": alumno.email if alumno else None,
+        "celular": alumno.celular if alumno else None,
+        "fecha_nacimiento": alumno.fecha_nacimiento if alumno else None,
+        "domicilio": alumno.domicilio if alumno else None,
+        "discapacidad": bool(alumno.discapacidad) if alumno else False,
+        "acepta_declaracion": sol.declaracion_aceptada_en is not None,
     }
 
 @router.post("", response_model=SolicitudOut)
@@ -71,6 +80,26 @@ def crear(data: SolicitudIn, db: Session = Depends(get_db), claims: dict = Depen
     payload = data.model_dump(mode="json")
     payload['declaracion_aceptada_en'] = datetime.utcnow()
     payload["email"] = claims.get("sub", str(data.email))
+    convocatoria = service.get_active_open_convocatoria(db)
+    existing = None
+    if convocatoria is not None:
+        existing = (db.query(Solicitud).join(Alumno)
+                    .filter(Solicitud.convocatoria_id == convocatoria.id,
+                            Solicitud.estado == "BORRADOR",
+                            Solicitud.carrera_id == data.carrera_id,
+                            Solicitud.tipo_ingresante == data.tipo_ingresante,
+                            Alumno.email == payload["email"].strip().lower())
+                    .first())
+    if existing is not None:
+        alumno = db.get(Alumno, existing.alumno_id)
+        if alumno is not None:
+            for campo in ("apellido", "nombres", "dni", "fecha_nacimiento", "domicilio", "discapacidad", "celular"):
+                if payload.get(campo) is not None:
+                    setattr(alumno, campo, payload[campo])
+            existing.dni = payload["dni"]
+            existing.declaracion_aceptada_en = payload["declaracion_aceptada_en"]
+            db.commit()
+            return _solicitud_response(db, existing)
     try:
         return _solicitud_response(
             db, service.crear_borrador(db, payload["email"], payload)
@@ -93,7 +122,7 @@ def crear(data: SolicitudIn, db: Session = Depends(get_db), claims: dict = Depen
                 and existente.tipo_ingresante == data.tipo_ingresante):
             if existente.estado == "BORRADOR":
                 alumno = db.get(Alumno, existente.alumno_id)
-                for campo in ("fecha_nacimiento", "domicilio", "discapacidad"):
+                for campo in ("apellido", "nombres", "fecha_nacimiento", "domicilio", "discapacidad", "celular"):
                     if payload.get(campo) is not None:
                         setattr(alumno, campo, payload[campo])
                 if existente.declaracion_aceptada_en is None:

@@ -15,6 +15,14 @@ class SolicitudOut(BaseModel):
     bloque_id: int | None = None
     bloque: str | None = None
     horarios: list[dict] = []
+    apellido: str | None = None
+    nombres: str | None = None
+    email: str | None = None
+    celular: str | None = None
+    fecha_nacimiento: str | None = None
+    domicilio: str | None = None
+    discapacidad: bool = False
+    acepta_declaracion: bool = False
 
     model_config = {"from_attributes": True}
 

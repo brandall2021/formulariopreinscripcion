@@ -34,6 +34,9 @@ const MAX_ARCHIVOS_POR_REQUISITO = 3;
        <app-page-header [title]="corrigiendo ? 'Corregí tus documentos' : 'Subí tus documentos'"
          description="Se aceptan PDF, JPG y PNG. Subí archivos legibles y en buen estado (sin recortes ni borrosidades)." />
        <app-progress-stepper [steps]="steps" (stepSelected)="navegarPaso($event)" />
+       @if (!contextoCargado) {
+         <p class="muted" role="status">Verificando el estado de tu solicitud…</p>
+       }
        <div class="muted">
          <p class="muted">Desde el celular podés sacar la foto en el momento: la comprimimos automáticamente antes de subirla.</p>
         @if (corrigiendo) {
@@ -113,8 +116,8 @@ const MAX_ARCHIVOS_POR_REQUISITO = 3;
         @if (errores[0]) { <p class="error" role="alert">{{ errores[0] }}</p> }
       </section>
       @if (mensaje) { <p class="success" role="status">{{ mensaje }}</p> }
-      @if (!corrigiendo && !confirmado) {
-        <button type="button" class="secondary" (click)="volverDatos()">
+       @if (!corrigiendo && !confirmado) {
+         <button type="button" class="secondary" [disabled]="!puedeVolverDatos" (click)="volverDatos()">
           Volver a datos personales
         </button>
       }
@@ -140,10 +143,13 @@ export class DocumentosComponent {
   corrigiendo = false;
   version = 1;
   motivos: Partial<Record<number, string[]>> = {};
+  contextoCargado = false;
+  solicitudEsBorrador = false;
 
   get steps(): ProgressStep[] {
     return [
-      { label: 'Datos personales', state: 'completed', route: '/portal/datos', enabled: !this.corrigiendo && !this.confirmado },
+      { label: 'Datos personales', state: 'completed', route: '/portal/datos',
+        enabled: this.contextoCargado && this.solicitudEsBorrador && !this.corrigiendo && !this.confirmado },
       { label: 'Documentación', state: 'current', enabled: false },
       { label: 'Confirmación', state: 'locked', enabled: false },
     ];
@@ -161,9 +167,12 @@ export class DocumentosComponent {
       return;
     }
     this.service.contextoCarga(this.solicitudId).subscribe({
-      next: contexto => {
-        if (contexto.estado !== 'BORRADOR' && contexto.estado !== 'PENDIENTE_ALUMNO') {
-          void this.router.navigate(['/portal/seguimiento', this.solicitudId]);
+       next: contexto => {
+         this.contextoCargado = true;
+         this.solicitudEsBorrador = contexto.estado === 'BORRADOR';
+         if (contexto.estado !== 'BORRADOR' && contexto.estado !== 'PENDIENTE_ALUMNO') {
+           this.cargandoRequisitos = false;
+           void this.router.navigate(['/portal/seguimiento', this.solicitudId]);
           return;
         }
         this.version = contexto.version;
@@ -198,7 +207,7 @@ export class DocumentosComponent {
             }));
             this.cargandoRequisitos = false;
           },
-          error: () => this.errorCarga(),
+       error: () => this.errorCarga(),
         });
       },
       error: () => this.errorCarga(),
@@ -207,10 +216,17 @@ export class DocumentosComponent {
 
   private errorCarga() {
     this.cargandoRequisitos = false;
+    this.contextoCargado = false;
+    this.solicitudEsBorrador = false;
     this.errores[0] = 'No se pudo recuperar la documentación de tu solicitud.';
   }
 
+  get puedeVolverDatos() {
+    return this.contextoCargado && this.solicitudEsBorrador && !this.corrigiendo && !this.confirmado;
+  }
+
   volverDatos() {
+    if (!this.puedeVolverDatos) return;
     localStorage.setItem('solicitudId', String(this.solicitudId));
     void this.router.navigate(['/portal/datos']);
   }

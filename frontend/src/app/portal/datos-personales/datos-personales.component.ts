@@ -3,10 +3,15 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ActiveConvocatoria, AvailableBlock, Solicitud, SolicitudService } from '../solicitud.service';
-import { of } from 'rxjs';
 import { FormSectionComponent } from '../../shared/form-section.component';
 import { PageHeaderComponent } from '../../shared/page-header.component';
 import { ProgressStepperComponent, ProgressStep } from '../../shared/progress-stepper.component';
+
+type SolicitudConDatos = Solicitud & {
+  apellido?: string; nombres?: string; dni?: string; email?: string; celular?: string;
+  fecha_nacimiento?: string | null; domicilio?: string | null; discapacidad?: boolean;
+  tipo_ingresante?: string; acepta_declaracion?: boolean;
+};
 
 @Component({
   selector: 'app-datos-personales',
@@ -226,7 +231,8 @@ export class DatosPersonalesComponent implements OnInit {
     this.service.obtener(solicitudId).subscribe({
         next: solicitud => {
           this.restaurandoSolicitud = true;
-          this.solicitudExistente = solicitud;
+           this.solicitudExistente = solicitud;
+           this.restaurarDatos(solicitud as SolicitudConDatos);
           if (solicitud.carrera_id) this.form.controls.carrera_id.setValue(solicitud.carrera_id);
           if (solicitud.estado === 'BORRADOR') this.bloqueId = solicitud.bloque_id ?? null;
           this.restaurandoSolicitud = false;
@@ -241,6 +247,23 @@ export class DatosPersonalesComponent implements OnInit {
           }
         },
     });
+  }
+  private restaurarDatos(solicitud: SolicitudConDatos) {
+    const datos = {
+      apellido: solicitud.apellido,
+      nombres: solicitud.nombres,
+      dni: solicitud.dni,
+      email: solicitud.email,
+      celular: solicitud.celular,
+      fecha_nacimiento: solicitud.fecha_nacimiento ?? undefined,
+      domicilio: solicitud.domicilio ?? undefined,
+      discapacidad: solicitud.discapacidad,
+      tipo_ingresante: solicitud.tipo_ingresante,
+      acepta_declaracion: solicitud.acepta_declaracion,
+    };
+    this.form.patchValue(Object.fromEntries(
+      Object.entries(datos).filter(([, value]) => value !== undefined),
+    ) as Partial<typeof datos>);
   }
   reintentarSolicitud() {
     if (this.solicitudIdPendiente) this.cargarSolicitudExistente(this.solicitudIdPendiente);
@@ -263,9 +286,7 @@ export class DatosPersonalesComponent implements OnInit {
       this.error = 'La solicitud ya no está en borrador; no se puede cambiar el bloque.';
       return;
     }
-    const solicitud$ = this.solicitudExistente?.estado === 'BORRADOR'
-      ? of(this.solicitudExistente)
-      : this.service.crear(this.form.getRawValue());
+    const solicitud$ = this.service.crear(this.form.getRawValue());
     solicitud$.subscribe({
       next: sol => {
         localStorage.setItem('solicitudId', String(sol.id));

@@ -19,7 +19,7 @@ export interface ProgressStep {
           <li role="listitem" [attr.data-state]="step.state">
             <button type="button" [disabled]="!step.enabled" [attr.aria-current]="step.state === 'current' ? 'step' : null"
               [attr.aria-label]="(index + 1) + '. ' + step.label + (step.state === 'locked' ? ', bloqueado' : '')"
-              (click)="select(step)" (keydown.enter)="select(step)" (keydown.space)="$event.preventDefault(); select(step)">
+              (click)="select(step)">
               <span class="number" aria-hidden="true">{{ index + 1 }}</span>
               <span>{{ step.label }}</span>
             </button>

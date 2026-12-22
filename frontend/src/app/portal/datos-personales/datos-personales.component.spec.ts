@@ -77,6 +77,9 @@ describe('DatosPersonalesComponent', () => {
     http.expectOne(r => r.url.endsWith('/catalogos/carreras')).flush([]);
     http.expectOne(r => r.url.endsWith('/solicitudes/77')).flush({
       id: 77, numero: null, estado: 'BORRADOR', carrera_id: 1, bloque_id: 8,
+      apellido: 'Gómez', nombres: 'Ana', dni: '30123456', email: 'ana@example.com',
+      celular: '+5493815555555', fecha_nacimiento: '2000-01-01', domicilio: 'Calle 1',
+      discapacidad: true, tipo_ingresante: 'nuevo', acepta_declaracion: true,
     });
     const blocks = http.expectOne(r => r.url.endsWith('/catalogos/bloques'));
     blocks.flush([{ id: 8, nombre: 'Bloque', disponibles: 1, materias: [] }]);
@@ -84,6 +87,11 @@ describe('DatosPersonalesComponent', () => {
     expect(component.solicitudExistente?.id).toBe(77);
     expect(component.bloqueId).toBe(8);
     expect(component.solicitudLoading).toBeFalse();
+    expect(component.form.getRawValue()).toEqual(jasmine.objectContaining({
+      apellido: 'Gómez', nombres: 'Ana', dni: '30123456', email: 'ana@example.com',
+      celular: '+5493815555555', fecha_nacimiento: '2000-01-01', domicilio: 'Calle 1',
+      discapacidad: true, tipo_ingresante: 'nuevo', acepta_declaracion: true,
+    }));
     localStorage.removeItem('solicitudId');
   });
 
@@ -139,6 +147,12 @@ describe('DatosPersonalesComponent', () => {
     component.blocks = [{ id: 8, nombre: 'Bloque nuevo', disponibles: 1, materias: [] }];
     component.bloqueId = 8;
     component.guardar();
+    const update = http.expectOne(r => r.url.endsWith('/solicitudes'));
+    expect(update.request.method).toBe('POST');
+    expect(update.request.body).toEqual(jasmine.objectContaining({
+      apellido: 'Pérez', nombres: 'Ana', dni: '30123456', celular: '+5493815555555',
+    }));
+    update.flush({ id: 12, estado: 'BORRADOR', version: 3 });
     const req = http.expectOne(r => r.url.endsWith('/solicitudes/12/bloque'));
     expect(req.request.body).toEqual({ bloque_id: 8 });
     req.flush({ id: 12, estado: 'BORRADOR', version: 4 });
@@ -183,6 +197,7 @@ describe('DatosPersonalesComponent', () => {
     component.blocks = [{ id: 8, nombre: 'Bloque', disponibles: 1, materias: [] }];
     component.bloqueId = 8;
     component.guardar();
+    http.expectOne(r => r.url.endsWith('/solicitudes')).flush({ id: 12, estado: 'BORRADOR', version: 1 });
     http.expectOne(r => r.url.endsWith('/solicitudes/12/bloque'))
       .flush({ detail: 'El bloque está completo.' }, { status: 409, statusText: 'Conflict' });
     expect(component.loading).toBeFalse();
@@ -203,10 +218,12 @@ describe('DatosPersonalesComponent', () => {
     component.blocks = [{ id: 8, nombre: 'Bloque', disponibles: 1, materias: [] }];
     component.bloqueId = 8;
     component.guardar();
+    http.expectOne(r => r.url.endsWith('/solicitudes')).flush({ id: 12, estado: 'BORRADOR', version: 1 });
     http.expectOne(r => r.url.endsWith('/solicitudes/12/bloque'))
       .flush({}, { status: 401, statusText: 'Unauthorized' });
     expect(component.error).toContain('sesión venció');
     component.guardar();
+    http.expectOne(r => r.url.endsWith('/solicitudes')).flush({ id: 12, estado: 'BORRADOR', version: 1 });
     http.expectOne(r => r.url.endsWith('/solicitudes/12/bloque'))
       .flush({}, { status: 422, statusText: 'Unprocessable Entity' });
     expect(component.error).toContain('Revisá el bloque');

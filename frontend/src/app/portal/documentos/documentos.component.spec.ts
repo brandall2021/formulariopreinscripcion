@@ -75,4 +75,24 @@ describe('DocumentosComponent: varios archivos por requisito', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/portal/datos']);
     expect(localStorage.getItem('solicitudId')).toBe('7');
   });
+
+  it('keeps editable navigation disabled until a loaded draft is confirmed', () => {
+    const component = fixture.componentInstance;
+    component.contextoCargado = false;
+    fixture.detectChanges();
+    expect(component.steps[0].enabled).toBeFalse();
+    expect(fixture.nativeElement.textContent).toContain('Verificando el estado');
+    component.volverDatos();
+    const router = TestBed.inject(Router) as unknown as { navigate: jasmine.Spy };
+    expect(router.navigate).not.toHaveBeenCalledWith(['/portal/datos']);
+  });
+
+  it('keeps confirmation on the existing endpoint and version payload', () => {
+    fixture.componentInstance.confirmar();
+    const req = http.expectOne(r => r.url.endsWith('/solicitudes/7/confirmar'));
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ version: 1 });
+    req.flush({ numero: 'FACE-2026-00007', estado: 'RECIBIDA' });
+    expect(fixture.componentInstance.confirmado).toBeTrue();
+  });
 });

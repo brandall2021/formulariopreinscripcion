@@ -37,14 +37,14 @@ describe('ProgressStepperComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Confirmación');
   });
 
-  it('emits only when an enabled step is activated by keyboard', () => {
+  it('uses native button activation for keyboard-accessible navigation', () => {
     const buttons = fixture.debugElement.queryAll(By.css('button'));
-    buttons[0].nativeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    buttons[0].nativeElement.click();
     fixture.detectChanges();
     expect(fixture.componentInstance.selected?.label).toBe('Datos personales');
 
     fixture.componentInstance.selected = undefined;
-    buttons[2].nativeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    buttons[2].nativeElement.click();
     fixture.detectChanges();
     expect(fixture.componentInstance.selected).toBeUndefined();
     expect(buttons[2].nativeElement.disabled).toBeTrue();
