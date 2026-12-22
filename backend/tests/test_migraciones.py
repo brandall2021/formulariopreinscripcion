@@ -2,6 +2,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+import pytest
 from sqlalchemy import inspect, text
 import app.main  # noqa: F401 — registra los 15 modelos en Base.metadata
 from app.infra.config import get_settings
@@ -12,6 +13,7 @@ TABLAS = {
     "documento_versiones", "documentos", "historial_estados", "notificaciones",
     "observaciones", "otp_codigos", "requisitos_documentales", "solicitudes",
     "tipos_documentos", "usuarios", "eliminaciones_alumnos",
+    "materias", "bloques", "bloques_materias_horarios", "bloques_cupos_incrementos",
 }
 
 
@@ -140,3 +142,77 @@ def test_migracion_html_preserva_cuerpo_antiguo(test_engine):
             "SELECT cuerpo, cuerpo_html FROM notificaciones WHERE idempotency_key='historica-html-0007'"
         )).one()
         assert (cuerpo, html) == ("Texto histórico", None)
+
+
+def test_migracion_crea_bloques_horarios_cupos_y_relacion_solicitud(test_engine):
+    _preparar_migracion(test_engine, "head")
+    with test_engine.begin() as conn:
+        conn.execute(text("""
+            INSERT INTO alumnos (id, apellido, nombres, dni, email, discapacidad, created_at)
+            VALUES (9101, 'Pérez', 'Ana', '30910001', 'bloques@example.com', false, now())
+        """))
+        conn.execute(text("""
+            INSERT INTO convocatorias (id, nombre, anio, activa)
+            VALUES (9101, 'Convocatoria bloques', 2026, true)
+        """))
+        conn.execute(text("""
+            INSERT INTO carreras (id, nombre, codigo, activa)
+            VALUES (9101, 'Ingeniería', 'ING9101', true)
+        """))
+        conn.execute(text("""
+            INSERT INTO usuarios (id, email, password_hash, rol, activo)
+            VALUES (9101, 'actor@example.com', NULL, 'ADMIN', true)
+        """))
+        conn.execute(text("""
+            INSERT INTO materias (id, nombre, activa)
+            VALUES (9101, 'Matemática', true)
+        """))
+        conn.execute(text("""
+            INSERT INTO bloques (id, convocatoria_id, carrera_id, nombre, cupo_inicial, activo)
+            VALUES (9101, 9101, 9101, 'Turno mañana', 30, true)
+        """))
+        conn.execute(text("""
+            INSERT INTO bloques_materias_horarios
+                (id, bloque_id, materia_id, dia_semana, hora_inicio, hora_fin)
+            VALUES (9101, 9101, 9101, 1, '08:00', '10:00')
+        """))
+        conn.execute(text("""
+            INSERT INTO bloques_cupos_incrementos
+                (id, bloque_id, fecha, cantidad, actor_usuario_id, idempotency_key, created_at)
+            VALUES (9101, 9101, '2026-12-22', 5, 9101, 'cupo-9101', now())
+        """))
+        conn.execute(text("""
+            INSERT INTO solicitudes
+                (id, alumno_id, convocatoria_id, carrera_id, bloque_id,
+                 tipo_ingresante, dni, estado, version, created_at, updated_at)
+            VALUES (9101, 9101, 9101, 9101, NULL,
+                    'nuevo', '30910001', 'BORRADOR', 1, now(), now())
+        """))
+
+    with test_engine.connect() as conn:
+        assert conn.execute(text("""
+            SELECT b.nombre, c.nombre, m.nombre, h.dia_semana, i.cantidad
+            FROM bloques b
+            JOIN carreras c ON c.id = b.carrera_id
+            JOIN bloques_materias_horarios h ON h.bloque_id = b.id
+            JOIN materias m ON m.id = h.materia_id
+            JOIN bloques_cupos_incrementos i ON i.bloque_id = b.id
+        """)).one() == ("Turno mañana", "Ingeniería", "Matemática", 1, 5)
+        assert conn.execute(text(
+            "SELECT bloque_id FROM solicitudes WHERE id = 9101"
+        )).scalar_one() is None
+
+    with pytest.raises(Exception):
+        with test_engine.begin() as conn:
+            conn.execute(text("""
+                INSERT INTO bloques_materias_horarios
+                    (id, bloque_id, materia_id, dia_semana, hora_inicio, hora_fin)
+                VALUES (9102, 9101, 9101, 2, '10:00', '12:00')
+            """))
+    with pytest.raises(Exception):
+        with test_engine.begin() as conn:
+            conn.execute(text("""
+                INSERT INTO bloques_cupos_incrementos
+                    (id, bloque_id, fecha, cantidad, actor_usuario_id, idempotency_key, created_at)
+                VALUES (9102, 9101, '2026-12-23', 3, 9101, 'cupo-9101', now())
+            """))
