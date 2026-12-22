@@ -1,11 +1,16 @@
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.catalogos.academic_models import Bloque, BloqueCupoIncremento
 from app.catalogos.models import Convocatoria
 from app.solicitudes.models import Solicitud
+from app.solicitudes.state import ALLOWED_TRANSITIONS
+
+
+_OCCUPIED_STATES = frozenset(ALLOWED_TRANSITIONS) - {"BORRADOR", "RECHAZADA"}
 
 
 def get_active_convocatoria(db: Session) -> Convocatoria | None:
@@ -17,14 +22,17 @@ def get_active_convocatoria(db: Session) -> Convocatoria | None:
 
 
 def activate_convocatoria(db: Session, convocatoria_id: int) -> Convocatoria:
+    if db.bind.dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": 438271})
+    else:
+        db.execute(
+            select(Convocatoria).order_by(Convocatoria.id).with_for_update()
+        ).scalars().all()
     target = db.execute(
         select(Convocatoria).where(Convocatoria.id == convocatoria_id).with_for_update()
     ).scalar_one_or_none()
     if target is None:
         raise ValueError("convocatoria no encontrada")
-    db.execute(
-        select(Convocatoria).where(Convocatoria.activa.is_(True)).with_for_update()
-    ).scalars().all()
     db.query(Convocatoria).filter(Convocatoria.activa.is_(True)).update(
         {Convocatoria.activa: False}, synchronize_session="fetch"
     )
@@ -53,7 +61,7 @@ def available_capacity(db: Session, bloque_id: int) -> int:
     _block_or_raise(db, bloque_id)
     confirmed = db.query(func.count(Solicitud.id)).filter(
         Solicitud.bloque_id == bloque_id,
-        Solicitud.estado.notin_(("BORRADOR", "RECHAZADA")),
+        Solicitud.estado.in_(_OCCUPIED_STATES),
     ).scalar()
     return effective_capacity(db, bloque_id) - int(confirmed or 0)
 
@@ -82,7 +90,16 @@ def add_quota(
         idempotency_key=idempotency_key,
     )
     db.add(item)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = db.query(BloqueCupoIncremento).filter_by(
+            bloque_id=bloque_id, idempotency_key=idempotency_key
+        ).first()
+        if existing is None:
+            raise
+        return existing
     db.refresh(item)
     return item
 

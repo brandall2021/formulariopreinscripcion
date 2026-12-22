@@ -1,7 +1,9 @@
 from datetime import date, time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy.orm import sessionmaker
 
 from app.auth.models import Usuario
 from app.alumnos.models import Alumno
@@ -67,6 +69,24 @@ def test_activation_deactivates_previous_and_leaves_one_active(db):
     assert db.get(Convocatoria, previous.id).activa is False
 
 
+def test_concurrent_activation_without_existing_active_leaves_one_active(db, test_engine):
+    first = convocatoria(db)
+    second = convocatoria(db)
+    db.commit()
+    ids = (first.id, second.id)
+    sessions = sessionmaker(bind=test_engine, expire_on_commit=False)
+
+    def activate(item_id):
+        with sessions() as session:
+            return activate_convocatoria(session, item_id).id
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(activate, ids))
+
+    assert sorted(results) == sorted(ids)
+    assert db.query(Convocatoria).filter_by(activa=True).count() == 1
+
+
 def test_quota_must_be_positive(db):
     conv = convocatoria(db)
     car = carrera(db)
@@ -90,6 +110,26 @@ def test_repeated_idempotency_key_returns_original_without_duplicate_capacity(db
 
     assert second.id == first.id
     assert effective_capacity(db, block.id) == 5
+    assert db.query(BloqueCupoIncremento).count() == 1
+
+
+def test_concurrent_same_key_quota_returns_one_original_row(db, test_engine):
+    conv = convocatoria(db)
+    car = carrera(db)
+    block = bloque(db, conv, car)
+    user = Usuario(email="concurrent@example.com", rol="admin")
+    db.add(user)
+    db.commit()
+    sessions = sessionmaker(bind=test_engine, expire_on_commit=False)
+
+    def add():
+        with sessions() as session:
+            return add_quota(session, block.id, 3, date.today(), user.id, "race")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: add(), range(2)))
+
+    assert results[0].id == results[1].id
     assert db.query(BloqueCupoIncremento).count() == 1
 
 
@@ -130,6 +170,15 @@ def test_capacity_includes_additions_and_excludes_drafts(db):
                 dni="2",
                 estado="RECIBIDA",
             ),
+            Solicitud(
+                alumno_id=alumno.id,
+                convocatoria_id=conv.id,
+                carrera_id=car.id,
+                bloque_id=block.id,
+                tipo_ingresante="comun",
+                dni="3",
+                estado="ESTADO_DESCONOCIDO",
+            ),
         ]
     )
     db.commit()
@@ -163,6 +212,22 @@ def test_invalid_schedule_times_and_duplicate_subjects_reject(db):
             dia_semana=1,
             hora_inicio="10:00",
             hora_fin="09:00",
+        )
+
+    with pytest.raises(ValidationError):
+        HorarioCreate(
+            materia_id=1,
+            dia_semana=1,
+            hora_inicio="09:00:01",
+            hora_fin="10:00",
+        )
+
+    with pytest.raises(ValidationError):
+        HorarioCreate(
+            materia_id=1,
+            dia_semana=1,
+            hora_inicio=time(9, microsecond=1),
+            hora_fin=time(10),
         )
 
     with pytest.raises(ValidationError):

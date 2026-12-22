@@ -12,6 +12,8 @@ def _hhmm(value: time | str) -> time:
         if len(value) != 5 or value[2] != ":":
             raise ValueError("la hora debe tener formato HH:MM")
         return parsed
+    if value.second or value.microsecond:
+        raise ValueError("la hora debe tener formato HH:MM")
     return value
 
 
@@ -60,7 +62,7 @@ class BloqueCreate(BaseModel):
     nombre: str = Field(min_length=1, max_length=160)
     cupo_inicial: int = Field(ge=0)
     activo: bool = True
-    horarios: list[HorarioCreate] = []
+    horarios: list[HorarioCreate] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_unique_subjects(self):
@@ -104,4 +106,4 @@ class ConvocatoriaActivaOut(BaseModel):
 
 
 class BloqueDetalleOut(BloqueOut):
-    horarios: list[HorarioOut] = []
+    horarios: list[HorarioOut] = Field(default_factory=list)
