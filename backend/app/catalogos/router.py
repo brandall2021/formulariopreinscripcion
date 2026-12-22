@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from datetime import time
+
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 from app.catalogos.models import Carrera, Convocatoria, RequisitoDocumental, TipoDocumento
 from app.catalogos.academic_models import Bloque
@@ -40,6 +42,34 @@ class RequisitoOut(BaseModel):
     obligatorio: bool
     model_config = {"from_attributes": True}
 
+
+class PublicConvocatoriaOut(BaseModel):
+    id: int
+    nombre: str
+    anio: int
+    activa: bool
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PublicMateriaHorarioOut(BaseModel):
+    nombre: str
+    dia_semana: int
+    hora_inicio: time
+    hora_fin: time
+
+
+class PublicBloqueOut(BaseModel):
+    id: int
+    convocatoria_id: int
+    carrera_id: int
+    nombre: str
+    cupo_inicial: int
+    incrementos: int
+    capacidad_efectiva: int
+    ocupados: int
+    disponibles: int
+    materias: list[PublicMateriaHorarioOut]
+
 def _block_detail(db, block):
     effective = effective_capacity(db, block.id)
     available = available_capacity(db, block.id)
@@ -58,11 +88,11 @@ def _block_detail(db, block):
         } for schedule in block.horarios],
     }
 
-@router.get("/convocatoria-activa")
+@router.get("/convocatoria-activa", response_model=PublicConvocatoriaOut | None)
 def convocatoria_activa(db: Session = Depends(get_db)):
     return get_active_convocatoria(db)
 
-@router.get("/bloques")
+@router.get("/bloques", response_model=list[PublicBloqueOut])
 def bloques(carrera_id: int, db: Session = Depends(get_db)):
     active = get_active_convocatoria(db)
     if active is None:
@@ -72,7 +102,7 @@ def bloques(carrera_id: int, db: Session = Depends(get_db)):
         return []
     return [_block_detail(db, item) for item in list_available_blocks(db, active.id, carrera_id)]
 
-@router.get("/bloques/{item_id}")
+@router.get("/bloques/{item_id}", response_model=PublicBloqueOut)
 def bloque(item_id: int, db: Session = Depends(get_db)):
     active = get_active_convocatoria(db)
     if active is None:

@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, datetime, time
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
@@ -76,6 +76,64 @@ class QuotaCreate(BaseModel):
     idempotency_key: str = Field(min_length=1, max_length=255)
 
 
+class AdminConvocatoriaOut(BaseModel):
+    id: int
+    nombre: str
+    anio: int
+    fecha_apertura: str | None
+    fecha_cierre: str | None
+    activa: bool
+    model_config = {"from_attributes": True}
+
+
+class AdminMateriaOut(BaseModel):
+    id: int
+    nombre: str
+    activa: bool
+    model_config = {"from_attributes": True}
+
+
+class AdminHorarioOut(BaseModel):
+    id: int
+    bloque_id: int
+    materia_id: int
+    dia_semana: int
+    hora_inicio: time
+    hora_fin: time
+    model_config = {"from_attributes": True}
+
+
+class AdminBloqueOut(BaseModel):
+    id: int
+    convocatoria_id: int
+    carrera_id: int
+    nombre: str
+    cupo_inicial: int
+    activo: bool
+    horarios: list[AdminHorarioOut] = Field(default_factory=list)
+    model_config = {"from_attributes": True}
+
+
+class AdminQuotaOut(BaseModel):
+    id: int
+    bloque_id: int
+    cantidad: int
+    fecha: date
+    actor_usuario_id: int
+    idempotency_key: str
+    created_at: datetime
+    model_config = {"from_attributes": True}
+
+
+class OccupancyOut(BaseModel):
+    bloque_id: int
+    cupo_inicial: int
+    incrementos: int
+    capacidad_efectiva: int
+    ocupados: int
+    disponibles: int
+
+
 def _not_found(message: str = "recurso no encontrado"):
     raise HTTPException(status.HTTP_404_NOT_FOUND, message)
 
@@ -114,21 +172,28 @@ def _schedule(item: BloqueMateriaHorario) -> dict:
     }
 
 
-@router.get("/convocatorias", dependencies=[reader])
+@router.get("/convocatorias", response_model=list[AdminConvocatoriaOut],
+            dependencies=[reader])
 def list_convocatorias(db: Session = Depends(get_db)):
     return db.query(Convocatoria).order_by(Convocatoria.id).all()
 
 
-@router.post("/convocatorias", dependencies=[admin])
+@router.post("/convocatorias", response_model=AdminConvocatoriaOut,
+             dependencies=[admin])
 def create_convocatoria(payload: ConvocatoriaCreate, db: Session = Depends(get_db)):
-    item = Convocatoria(**payload.model_dump())
+    item = Convocatoria(**payload.model_dump(exclude={"activa"}), activa=False)
     db.add(item)
-    db.commit()
-    db.refresh(item)
+    if payload.activa:
+        db.flush()
+        item = activate_convocatoria(db, item.id)
+    else:
+        db.commit()
+        db.refresh(item)
     return item
 
 
-@router.patch("/convocatorias/{item_id}", dependencies=[admin])
+@router.patch("/convocatorias/{item_id}", response_model=AdminConvocatoriaOut,
+              dependencies=[admin])
 def update_convocatoria(item_id: int, payload: ConvocatoriaUpdate,
                         db: Session = Depends(get_db)):
     item = _conv(db, item_id)
@@ -139,7 +204,8 @@ def update_convocatoria(item_id: int, payload: ConvocatoriaUpdate,
     return item
 
 
-@router.post("/convocatorias/{item_id}/activar", dependencies=[admin])
+@router.post("/convocatorias/{item_id}/activar", response_model=AdminConvocatoriaOut,
+             dependencies=[admin])
 def activate(item_id: int, db: Session = Depends(get_db)):
     try:
         return activate_convocatoria(db, item_id)
@@ -147,7 +213,8 @@ def activate(item_id: int, db: Session = Depends(get_db)):
         _not_found(str(exc))
 
 
-@router.post("/convocatorias/{item_id}/desactivar", dependencies=[admin])
+@router.post("/convocatorias/{item_id}/desactivar", response_model=AdminConvocatoriaOut,
+             dependencies=[admin])
 def deactivate(item_id: int, db: Session = Depends(get_db)):
     item = _conv(db, item_id)
     item.activa = False
@@ -156,12 +223,12 @@ def deactivate(item_id: int, db: Session = Depends(get_db)):
     return item
 
 
-@router.get("/materias", dependencies=[reader])
+@router.get("/materias", response_model=list[AdminMateriaOut], dependencies=[reader])
 def list_materias(db: Session = Depends(get_db)):
     return db.query(Materia).order_by(Materia.id).all()
 
 
-@router.post("/materias", dependencies=[admin])
+@router.post("/materias", response_model=AdminMateriaOut, dependencies=[admin])
 def create_materia(payload: MateriaCreate, db: Session = Depends(get_db)):
     item = Materia(**payload.model_dump())
     db.add(item)
@@ -170,7 +237,7 @@ def create_materia(payload: MateriaCreate, db: Session = Depends(get_db)):
     return item
 
 
-@router.patch("/materias/{item_id}", dependencies=[admin])
+@router.patch("/materias/{item_id}", response_model=AdminMateriaOut, dependencies=[admin])
 def update_materia(item_id: int, payload: MateriaUpdate,
                    db: Session = Depends(get_db)):
     item = db.get(Materia, item_id)
@@ -183,12 +250,12 @@ def update_materia(item_id: int, payload: MateriaUpdate,
     return item
 
 
-@router.get("/bloques", dependencies=[reader])
+@router.get("/bloques", response_model=list[AdminBloqueOut], dependencies=[reader])
 def list_bloques(db: Session = Depends(get_db)):
     return db.query(Bloque).order_by(Bloque.id).all()
 
 
-@router.post("/bloques", dependencies=[admin])
+@router.post("/bloques", response_model=AdminBloqueOut, dependencies=[admin])
 def create_bloque(payload: BloqueCreate, db: Session = Depends(get_db)):
     if db.get(Convocatoria, payload.convocatoria_id) is None:
         _not_found("convocatoria no encontrada")
@@ -211,7 +278,8 @@ def create_bloque(payload: BloqueCreate, db: Session = Depends(get_db)):
     return item
 
 
-@router.patch("/bloques/{item_id}", dependencies=[admin])
+@router.patch("/bloques/{item_id}", response_model=AdminBloqueOut,
+              dependencies=[admin])
 def update_bloque(item_id: int, payload: BloqueUpdate,
                   db: Session = Depends(get_db)):
     item = _block(db, item_id)
@@ -222,7 +290,8 @@ def update_bloque(item_id: int, payload: BloqueUpdate,
     return item
 
 
-@router.post("/bloques/{item_id}/horarios", dependencies=[admin])
+@router.post("/bloques/{item_id}/horarios", response_model=AdminHorarioOut,
+             dependencies=[admin])
 def create_horario(item_id: int, payload: HorarioCreate,
                    db: Session = Depends(get_db)):
     block = _block(db, item_id)
@@ -241,7 +310,8 @@ def create_horario(item_id: int, payload: HorarioCreate,
     return item
 
 
-@router.patch("/bloques/{item_id}/horarios/{schedule_id}", dependencies=[admin])
+@router.patch("/bloques/{item_id}/horarios/{schedule_id}",
+              response_model=AdminHorarioOut, dependencies=[admin])
 def update_horario(item_id: int, schedule_id: int, payload: HorarioUpdate,
                    db: Session = Depends(get_db)):
     _block(db, item_id)
@@ -273,7 +343,8 @@ def delete_horario(item_id: int, schedule_id: int, db: Session = Depends(get_db)
     return {"ok": True}
 
 
-@router.post("/bloques/{item_id}/cupos", dependencies=[admin])
+@router.post("/bloques/{item_id}/cupos", response_model=AdminQuotaOut,
+             dependencies=[admin])
 def create_cupo(item_id: int, payload: QuotaCreate,
                 claims: dict = Depends(require_roles("admin")),
                 db: Session = Depends(get_db)):
@@ -287,7 +358,8 @@ def create_cupo(item_id: int, payload: QuotaCreate,
         raise HTTPException(422, str(exc)) from exc
 
 
-@router.get("/bloques/{item_id}/ocupacion", dependencies=[reader])
+@router.get("/bloques/{item_id}/ocupacion", response_model=OccupancyOut,
+            dependencies=[reader])
 def occupancy(item_id: int, db: Session = Depends(get_db)):
     _block(db, item_id)
     effective = effective_capacity(db, item_id)
