@@ -10,6 +10,7 @@ from app.auditorias.models import Auditoria
 from app.auth.deps import require_roles
 from app.auth.models import Usuario
 from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
+from app.catalogos.academic_models import Bloque
 from app.documentos.models import Documento, DocumentoVersion
 from app.documentos.router import get_store
 from app.infra.config import get_settings
@@ -171,6 +172,39 @@ async def test_jwt_alumno_vigente_es_rechazado_si_fue_desactivado(
 
     assert resp.status_code == 401
     assert resp.json() == {"detail": "alumno inactivo"}
+
+
+@pytest.mark.asyncio
+async def test_catalogo_bloques_publico_filtra_carrera_y_estado(client, db, escenario):
+    _sol, _doc, _version, _auditor, _otro = escenario
+    active = escenario[0].convocatoria_id
+    carrera = escenario[0].carrera_id
+    db.add_all([
+        Bloque(convocatoria_id=active, carrera_id=carrera, nombre="Visible",
+               cupo_inicial=3, activo=True),
+        Bloque(convocatoria_id=active, carrera_id=carrera, nombre="Oculto",
+               cupo_inicial=3, activo=False),
+    ])
+    db.commit()
+    resp = await client.get(f"/catalogos/bloques?carrera_id={carrera}")
+    assert resp.status_code == 200, resp.text
+    assert [item["nombre"] for item in resp.json()] == ["Visible"]
+
+
+@pytest.mark.asyncio
+async def test_auditor_puede_leer_pero_no_mutar_catalogos_admin(client, db, escenario):
+    _sol, _doc, _version, auditor, _otro = escenario
+    read = await client.get(
+        "/admin/convocatorias",
+        headers={"Authorization": f"Bearer {_token(auditor.email)}"},
+    )
+    assert read.status_code == 200
+    write = await client.post(
+        "/admin/convocatorias",
+        json={"nombre": "No", "anio": 2027},
+        headers={"Authorization": f"Bearer {_token(auditor.email)}"},
+    )
+    assert write.status_code == 403
 
 
 def test_admin_no_puede_usar_ruta_superadmin(db):

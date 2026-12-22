@@ -1,0 +1,302 @@
+from datetime import date, time
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.auth.deps import require_roles
+from app.auth.models import Usuario
+from app.catalogos.academic_models import (
+    Bloque,
+    BloqueMateriaHorario,
+    Materia,
+)
+from app.catalogos.academic_schemas import (
+    BloqueCreate,
+    BloqueUpdate,
+    HorarioCreate,
+    MateriaCreate,
+    MateriaUpdate,
+)
+from app.catalogos.academic_service import (
+    activate_convocatoria,
+    add_quota,
+    available_capacity,
+    effective_capacity,
+)
+from app.catalogos.models import Convocatoria
+from app.catalogos.models import Carrera
+from app.infra.db import get_db
+
+router = APIRouter(prefix="/admin", tags=["catalogos-admin"])
+admin = Depends(require_roles("admin"))
+reader = Depends(require_roles("admin", "auditor"))
+
+
+class ConvocatoriaCreate(BaseModel):
+    nombre: str = Field(min_length=1, max_length=120)
+    anio: int
+    fecha_apertura: str | None = None
+    fecha_cierre: str | None = None
+    activa: bool = False
+
+
+class ConvocatoriaUpdate(BaseModel):
+    nombre: str | None = Field(default=None, min_length=1, max_length=120)
+    anio: int | None = None
+    fecha_apertura: str | None = None
+    fecha_cierre: str | None = None
+
+
+class HorarioUpdate(BaseModel):
+    dia_semana: int | None = Field(default=None, ge=1, le=7)
+    hora_inicio: time | None = None
+    hora_fin: time | None = None
+
+    @field_validator("hora_inicio", "hora_fin", mode="before")
+    @classmethod
+    def validate_hhmm(cls, value):
+        if isinstance(value, str):
+            try:
+                parsed = time.fromisoformat(value)
+            except ValueError as exc:
+                raise ValueError("la hora debe tener formato HH:MM") from exc
+            if len(value) != 5 or value[2] != ":":
+                raise ValueError("la hora debe tener formato HH:MM")
+            return parsed
+        if value is not None and (value.second or value.microsecond):
+            raise ValueError("la hora debe tener formato HH:MM")
+        return value
+
+
+class QuotaCreate(BaseModel):
+    cantidad: int = Field(gt=0)
+    fecha: date
+    idempotency_key: str = Field(min_length=1, max_length=255)
+
+
+def _not_found(message: str = "recurso no encontrado"):
+    raise HTTPException(status.HTTP_404_NOT_FOUND, message)
+
+
+def _actor(db: Session, claims: dict) -> Usuario:
+    user = db.query(Usuario).filter_by(
+        email=str(claims.get("sub", "")).strip().lower(), activo=True
+    ).first()
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "usuario no autorizado")
+    return user
+
+
+def _conv(db: Session, item_id: int) -> Convocatoria:
+    item = db.get(Convocatoria, item_id)
+    if item is None:
+        _not_found("convocatoria no encontrada")
+    return item
+
+
+def _block(db: Session, item_id: int) -> Bloque:
+    item = db.get(Bloque, item_id)
+    if item is None:
+        _not_found("bloque no encontrado")
+    return item
+
+
+def _schedule(item: BloqueMateriaHorario) -> dict:
+    return {
+        "id": item.id,
+        "bloque_id": item.bloque_id,
+        "materia_id": item.materia_id,
+        "dia_semana": item.dia_semana,
+        "hora_inicio": item.hora_inicio,
+        "hora_fin": item.hora_fin,
+    }
+
+
+@router.get("/convocatorias", dependencies=[reader])
+def list_convocatorias(db: Session = Depends(get_db)):
+    return db.query(Convocatoria).order_by(Convocatoria.id).all()
+
+
+@router.post("/convocatorias", dependencies=[admin])
+def create_convocatoria(payload: ConvocatoriaCreate, db: Session = Depends(get_db)):
+    item = Convocatoria(**payload.model_dump())
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.patch("/convocatorias/{item_id}", dependencies=[admin])
+def update_convocatoria(item_id: int, payload: ConvocatoriaUpdate,
+                        db: Session = Depends(get_db)):
+    item = _conv(db, item_id)
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(item, key, value)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.post("/convocatorias/{item_id}/activar", dependencies=[admin])
+def activate(item_id: int, db: Session = Depends(get_db)):
+    try:
+        return activate_convocatoria(db, item_id)
+    except ValueError as exc:
+        _not_found(str(exc))
+
+
+@router.post("/convocatorias/{item_id}/desactivar", dependencies=[admin])
+def deactivate(item_id: int, db: Session = Depends(get_db)):
+    item = _conv(db, item_id)
+    item.activa = False
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.get("/materias", dependencies=[reader])
+def list_materias(db: Session = Depends(get_db)):
+    return db.query(Materia).order_by(Materia.id).all()
+
+
+@router.post("/materias", dependencies=[admin])
+def create_materia(payload: MateriaCreate, db: Session = Depends(get_db)):
+    item = Materia(**payload.model_dump())
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.patch("/materias/{item_id}", dependencies=[admin])
+def update_materia(item_id: int, payload: MateriaUpdate,
+                   db: Session = Depends(get_db)):
+    item = db.get(Materia, item_id)
+    if item is None:
+        _not_found("materia no encontrada")
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(item, key, value)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.get("/bloques", dependencies=[reader])
+def list_bloques(db: Session = Depends(get_db)):
+    return db.query(Bloque).order_by(Bloque.id).all()
+
+
+@router.post("/bloques", dependencies=[admin])
+def create_bloque(payload: BloqueCreate, db: Session = Depends(get_db)):
+    if db.get(Convocatoria, payload.convocatoria_id) is None:
+        _not_found("convocatoria no encontrada")
+    if db.get(Carrera, payload.carrera_id) is None:
+        _not_found("carrera no encontrada")
+    item = Bloque(**payload.model_dump(exclude={"horarios"}))
+    db.add(item)
+    db.flush()
+    for schedule in payload.horarios:
+        if db.get(Materia, schedule.materia_id) is None:
+            db.rollback()
+            _not_found("materia no encontrada")
+        item.horarios.append(BloqueMateriaHorario(**schedule.model_dump()))
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "relación duplicada") from exc
+    db.refresh(item)
+    return item
+
+
+@router.patch("/bloques/{item_id}", dependencies=[admin])
+def update_bloque(item_id: int, payload: BloqueUpdate,
+                  db: Session = Depends(get_db)):
+    item = _block(db, item_id)
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(item, key, value)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.post("/bloques/{item_id}/horarios", dependencies=[admin])
+def create_horario(item_id: int, payload: HorarioCreate,
+                   db: Session = Depends(get_db)):
+    block = _block(db, item_id)
+    if db.get(Materia, payload.materia_id) is None:
+        _not_found("materia no encontrada")
+    if any(item.materia_id == payload.materia_id for item in block.horarios):
+        raise HTTPException(status.HTTP_409_CONFLICT, "materia duplicada dentro del bloque")
+    item = BloqueMateriaHorario(bloque_id=item_id, **payload.model_dump())
+    db.add(item)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "relación duplicada") from exc
+    db.refresh(item)
+    return item
+
+
+@router.patch("/bloques/{item_id}/horarios/{schedule_id}", dependencies=[admin])
+def update_horario(item_id: int, schedule_id: int, payload: HorarioUpdate,
+                   db: Session = Depends(get_db)):
+    _block(db, item_id)
+    item = db.query(BloqueMateriaHorario).filter_by(
+        id=schedule_id, bloque_id=item_id
+    ).first()
+    if item is None:
+        _not_found("horario no encontrado")
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(item, key, value)
+    if item.hora_inicio >= item.hora_fin:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            "hora_inicio debe ser menor que hora_fin")
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.delete("/bloques/{item_id}/horarios/{schedule_id}", dependencies=[admin])
+def delete_horario(item_id: int, schedule_id: int, db: Session = Depends(get_db)):
+    _block(db, item_id)
+    item = db.query(BloqueMateriaHorario).filter_by(
+        id=schedule_id, bloque_id=item_id
+    ).first()
+    if item is None:
+        _not_found("horario no encontrado")
+    db.delete(item)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/bloques/{item_id}/cupos", dependencies=[admin])
+def create_cupo(item_id: int, payload: QuotaCreate,
+                claims: dict = Depends(require_roles("admin")),
+                db: Session = Depends(get_db)):
+    actor = _actor(db, claims)
+    try:
+        return add_quota(db, item_id, payload.cantidad, payload.fecha,
+                         actor.id, payload.idempotency_key)
+    except ValueError as exc:
+        if "no encontrado" in str(exc):
+            _not_found(str(exc))
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/bloques/{item_id}/ocupacion", dependencies=[reader])
+def occupancy(item_id: int, db: Session = Depends(get_db)):
+    _block(db, item_id)
+    effective = effective_capacity(db, item_id)
+    available = available_capacity(db, item_id)
+    return {
+        "bloque_id": item_id,
+        "cupo_inicial": db.get(Bloque, item_id).cupo_inicial,
+        "incrementos": effective - db.get(Bloque, item_id).cupo_inicial,
+        "capacidad_efectiva": effective,
+        "ocupados": effective - available,
+        "disponibles": available,
+    }
