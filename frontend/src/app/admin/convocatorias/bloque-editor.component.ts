@@ -36,7 +36,7 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
           <label>Día (1–7)<input type="number" min="1" max="7" [value]="s.dia_semana" (change)="editSubject(s,$any($event.target).value,'dia_semana')"></label>
           <label>Inicio<input type="time" pattern="[0-9]{2}:[0-9]{2}" [value]="s.hora_inicio" (change)="editSubject(s,$any($event.target).value,'hora_inicio')"></label>
           <label>Fin<input type="time" pattern="[0-9]{2}:[0-9]{2}" [value]="s.hora_fin" (change)="editSubject(s,$any($event.target).value,'hora_fin')"></label><button type="button" (click)="removeSubject(s)" [disabled]="saving()">Quitar</button>
-          @if(subjectError(s)){<small class="error">{{subjectError(s)}}</small>}</div>}
+          @if(subjectError(s)){<small class="error" role="alert">{{subjectError(s)}}</small>}</div>}
         <button type="button" (click)="addSubject()" [disabled]="!newSubjectValid() || saving()">Agregar materia</button>
       </div>}
        @if(selectedBlock();as b){<div class="admin-panel"><h3>Cupos y ocupación</h3>@if(occupancy();as o){<dl class="quota-summary"><div><dt>Inicial</dt><dd>{{o.cupo_inicial}}</dd></div><div><dt>Adiciones persistidas</dt><dd>{{o.incrementos}}</dd></div><div><dt>Capacidad efectiva</dt><dd>{{o.capacidad_efectiva}}</dd></div><div><dt>Ocupados</dt><dd>{{o.ocupados}}</dd></div><div><dt>Disponibles</dt><dd>{{o.disponibles}}</dd></div></dl>}

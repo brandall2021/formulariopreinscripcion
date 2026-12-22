@@ -49,6 +49,17 @@ describe('DatosPersonalesComponent', () => {
     expect(component.mensajeErrorCatalogo(401)).toContain('sesión venció');
   });
 
+  it('anuncia los errores de campos del formulario', () => {
+    const component = fixture.componentInstance;
+    component.form.controls.apellido.markAsTouched();
+    component.form.controls.nombres.markAsTouched();
+    fixture.detectChanges();
+
+    const alerts = fixture.nativeElement.querySelectorAll('[role="alert"]');
+    expect(alerts.length).toBeGreaterThanOrEqual(2);
+    expect(fixture.nativeElement.textContent).toContain('Ingresá tu apellido.');
+  });
+
   it('carga bloques al elegir carrera y muestra sus horarios', () => {
     const carrera = fixture.nativeElement.querySelector('#carrera') as HTMLSelectElement;
     carrera.value = '1';

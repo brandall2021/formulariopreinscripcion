@@ -56,7 +56,7 @@ const MAX_ARCHIVOS_POR_REQUISITO = 3;
             <div class="archivo">
               <p><strong>Archivo {{ doc.orden }}</strong> · versión {{ doc.version }} · {{ doc.estado }}</p>
               @for (motivo of motivosArchivo[doc.documento_id] ?? []; track $index) {
-                <p class="error">Observación: {{ motivo }}</p>
+                <p class="error" role="alert">Observación: {{ motivo }}</p>
               }
               <label class="solo-movil" [for]="'doc-cam-' + req.tipo_documento_id + '-' + doc.orden">Tomar foto para reemplazar
                 <input [id]="'doc-cam-' + req.tipo_documento_id + '-' + doc.orden" type="file" accept="image/*" capture="environment"

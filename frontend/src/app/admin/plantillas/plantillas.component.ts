@@ -79,7 +79,7 @@ const ETIQUETAS: Record<string, string> = {
                                (focusin)="campoActivo[p.evento] = 'cuerpo'"
                                (htmlChange)="actualizarHtml(p.evento, $event)" />
             @if (!htmlValido(p.evento)) {
-              <p class="aviso-error">El cuerpo debe tener texto y no superar los 5000 caracteres de HTML.</p>
+              <p class="aviso-error" role="alert">El cuerpo debe tener texto y no superar los 5000 caracteres de HTML.</p>
             }
 
             <div class="variables" aria-label="Variables disponibles">

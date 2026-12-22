@@ -33,13 +33,13 @@ type SolicitudConDatos = Solicitud & {
           <label for="apellido">Apellido
             <input id="apellido" formControlName="apellido" autocomplete="family-name" placeholder="Ej. Pérez" maxlength="100">
             @if (form.controls.apellido.touched && form.controls.apellido.invalid) {
-              <small class="error">Ingresá tu apellido.</small>
+              <small class="error" role="alert">Ingresá tu apellido.</small>
             }
           </label>
           <label for="nombres">Nombres
             <input id="nombres" formControlName="nombres" autocomplete="given-name" placeholder="Ej. Ana María" maxlength="100">
             @if (form.controls.nombres.touched && form.controls.nombres.invalid) {
-              <small class="error">Ingresá tus nombres.</small>
+              <small class="error" role="alert">Ingresá tus nombres.</small>
             }
           </label>
           <label for="dni">DNI
