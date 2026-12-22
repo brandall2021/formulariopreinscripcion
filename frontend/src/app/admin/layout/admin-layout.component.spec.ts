@@ -37,7 +37,9 @@ describe('AdminLayoutComponent', () => {
     expect(texto).toContain('Exportaciones');
     expect(texto).toContain('Tablero');
     expect(texto).toContain('Usuarios');
-    const grupos = Array.from(nav.querySelectorAll<HTMLElement>('[data-nav-group]'));
+    const grupos = Array.from(
+      nav.querySelectorAll('[data-nav-group]') as NodeListOf<HTMLElement>,
+    );
     expect(grupos.map(grupo => grupo.dataset['navGroup'])).toEqual([
       'Inicio', 'Gestión académica', 'Auditoría documental', 'Configuración',
     ]);
