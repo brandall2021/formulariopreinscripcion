@@ -180,7 +180,9 @@ def listado(resultado: str | None = None, desde: date | None = None,
                               BloqueMateriaHorario.hora_fin)
                     .join(BloqueMateriaHorario,
                           Materia.id == BloqueMateriaHorario.materia_id)
-                    .filter(BloqueMateriaHorario.bloque_id == sol.bloque_id)
+                     .filter(BloqueMateriaHorario.bloque_id == sol.bloque_id)
+                     .order_by(BloqueMateriaHorario.dia_semana,
+                               BloqueMateriaHorario.hora_inicio, Materia.nombre)
                     .all()) if bloque else []
         horarios_csv = " | ".join(
             f"{nombre} (día {dia} {inicio:%H:%M}-{fin:%H:%M})"
@@ -210,7 +212,14 @@ def listar(estado: str | None = None, carrera_id: int | None = None,
         query = query.filter_by(estado=estado)
     if carrera_id:
         query = query.filter_by(carrera_id=carrera_id)
-    return query.all()
+    from app.solicitudes.service import bloque_detalle
+    filas = []
+    for sol in query.all():
+        bloque, horarios = bloque_detalle(db, sol)
+        fila = {col.name: getattr(sol, col.name) for col in Solicitud.__table__.columns}
+        fila.update({"bloque": bloque, "horarios": horarios})
+        filas.append(fila)
+    return filas
 
 @router.get("/solicitudes/{solicitud_id}/legajo")
 def exportar_legajo(solicitud_id: int, db: Session = Depends(get_db),

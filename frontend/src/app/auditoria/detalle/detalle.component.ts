@@ -45,8 +45,17 @@ type VistaPrevia = { id: number; url: string; pdf: SafeResourceUrl | null };
       <section class="admin-panel">
       <p>
         <strong>{{ solicitud.numero || ('Borrador ' + solicitud.id) }}</strong> · DNI {{ solicitud.dni }} ·
-        {{ solicitud.carrera }} · <span class="status">{{ solicitud.estado }}</span>
-      </p>
+         {{ solicitud.carrera }} · <span class="status">{{ solicitud.estado }}</span>
+       </p>
+       @if (solicitud.bloque) {
+         <h2>Bloque seleccionado: {{ solicitud.bloque }}</h2>
+         <ul>
+           @for (horario of solicitud.horarios ?? []; track horario.materia + horario.dia_semana) {
+             <li>{{ horario.materia }} · día {{ horario.dia_semana }}
+               {{ horario.hora_inicio }}–{{ horario.hora_fin }}</li>
+           }
+         </ul>
+       }
       <h2>Documentos presentados</h2>
       @if (documentos(); as docs) {
         @if (pendientes().length) {

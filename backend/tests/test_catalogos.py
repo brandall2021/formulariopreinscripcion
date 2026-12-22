@@ -2,11 +2,13 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from app.catalogos.models import Carrera, Convocatoria
+from app.catalogos.academic_models import Bloque, BloqueCupoIncremento, BloqueMateriaHorario, Materia
 from app.catalogos.router import router
-from app.catalogos.seed import seed_catalogos
+from app.catalogos.seed import seed_catalogos, seed_usuarios
 from app.infra.db import get_db
 
 def test_seed_y_endpoints(db: Session):
+    seed_usuarios(db)
     seed_catalogos(db)
     seed_catalogos(db)  # idempotente
     app = FastAPI()
@@ -29,8 +31,25 @@ def test_seed_y_endpoints(db: Session):
 
 
 def test_seed_con_otra_convocatoria(db: Session):
+    seed_usuarios(db)
     db.add(Convocatoria(nombre="Convocatoria 2025", anio=2025, activa=False))
     db.commit()
     seed_catalogos(db)
     assert db.query(Carrera).filter_by(codigo="CP").one() is not None
     assert db.query(Convocatoria).filter_by(nombre="Convocatoria 2026").one() is not None
+
+
+def test_seed_crea_convocatorias_bloques_horarios_y_cupo_deterministas(db: Session):
+    seed_usuarios(db)
+    seed_catalogos(db)
+    seed_catalogos(db)
+    assert db.query(Convocatoria).count() == 2
+    historica = db.query(Convocatoria).filter_by(nombre="Convocatoria 2025").one()
+    activa = db.query(Convocatoria).filter_by(nombre="Convocatoria 2026").one()
+    assert historica.activa is False
+    bloques = db.query(Bloque).filter_by(convocatoria_id=activa.id).order_by(Bloque.nombre).all()
+    assert len(bloques) >= 2
+    assert all(b.cupo_inicial > 0 for b in bloques)
+    assert all(db.query(BloqueMateriaHorario).filter_by(bloque_id=b.id).count() >= 2 for b in bloques)
+    assert db.query(Materia).count() >= 3
+    assert db.query(BloqueCupoIncremento).count() >= 1

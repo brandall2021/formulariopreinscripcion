@@ -1,6 +1,8 @@
 from sqlalchemy.orm import Session
 from app.auth.models import Usuario
+from datetime import date, time
 from app.catalogos.models import Carrera, Convocatoria, RequisitoDocumental, TipoDocumento
+from app.catalogos.academic_models import Bloque, BloqueCupoIncremento, BloqueMateriaHorario, Materia
 
 TIPOS = [
     ("dni", "DNI", "Frente y dorso, color y legible"),
@@ -45,7 +47,9 @@ def seed_catalogos(db: Session) -> None:
     # convocatoria (p. ej. de otro año), igual debemos cargar catálogos.
     if db.query(Convocatoria).filter_by(nombre="Convocatoria 2026").first() is not None:
         return
+    historica = Convocatoria(nombre="Convocatoria 2025", anio=2025, activa=False)
     conv = Convocatoria(nombre="Convocatoria 2026", anio=2026, activa=True)
+    db.add(historica)
     db.add(conv)
     db.flush()
     tipos = [TipoDocumento(codigo=c, nombre=n, descripcion=d) for c, n, d in TIPOS]
@@ -56,4 +60,28 @@ def seed_catalogos(db: Session) -> None:
         convocatoria_id=conv.id, carrera_id=car.id,
         tipo_ingresante="nuevo", tipo_documento_id=td.id, obligatorio=True,
     ) for car in carreras for td in tipos)
+    materias = [Materia(nombre=nombre) for nombre in (
+        "Matemática", "Introducción a la Economía", "Contabilidad",
+    )]
+    db.add_all(materias)
+    db.flush()
+    definiciones = (
+        ("CP", "Turno mañana", 40, ((1, time(8), time(10)), (3, time(8), time(10)))),
+        ("ECO", "Turno tarde", 35, ((2, time(14), time(16)), (4, time(14), time(16)))),
+    )
+    for codigo, nombre, cupo, horarios in definiciones:
+        carrera = next(car for car in carreras if car.codigo == codigo)
+        bloque = Bloque(convocatoria_id=conv.id, carrera_id=carrera.id,
+                        nombre=nombre, cupo_inicial=cupo, activo=True)
+        db.add(bloque)
+        db.flush()
+        for materia, (dia, inicio, fin) in zip(materias, horarios):
+            db.add(BloqueMateriaHorario(bloque_id=bloque.id, materia_id=materia.id,
+                                        dia_semana=dia, hora_inicio=inicio, hora_fin=fin))
+        actor = db.query(Usuario).filter_by(email="admin@face.unt.edu.ar").first()
+        if actor is not None:
+            db.add(BloqueCupoIncremento(
+                bloque_id=bloque.id, fecha=date(2026, 1, 15), cantidad=5,
+                actor_usuario_id=actor.id, idempotency_key=f"seed-2026-{codigo}",
+            ))
     db.commit()

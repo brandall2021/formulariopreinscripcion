@@ -92,7 +92,8 @@ def bloque_detalle(db: Session, sol: Solicitud) -> tuple[str | None, list[dict]]
             db.query(BloqueMateriaHorario, Materia)
             .join(Materia, Materia.id == BloqueMateriaHorario.materia_id)
             .filter(BloqueMateriaHorario.bloque_id == block.id)
-            .order_by(Materia.nombre, BloqueMateriaHorario.dia_semana)
+             .order_by(BloqueMateriaHorario.dia_semana,
+                       BloqueMateriaHorario.hora_inicio, Materia.nombre)
             .all()
         )
     ]

@@ -43,7 +43,7 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
         <div class="admin-table-wrap">
         <table class="tabla admin-table" aria-label="Solicitudes disponibles para exportar el legajo">
           <thead>
-            <tr><th scope="col">Solicitud</th><th scope="col">DNI</th><th scope="col">Carrera</th><th scope="col">Acción</th></tr>
+             <tr><th scope="col">Solicitud</th><th scope="col">DNI</th><th scope="col">Carrera</th><th scope="col">Bloque y horarios</th><th scope="col">Acción</th></tr>
           </thead>
           <tbody>
             @for (sol of solicitudesFiltradas(); track sol.id) {
@@ -51,6 +51,12 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
                 <td>{{ sol.numero || ('Borrador ' + sol.id) }}</td>
                 <td>{{ sol.dni }}</td>
                 <td>{{ sol.carrera }}</td>
+                <td>{{ sol.bloque || 'Sin seleccionar' }}
+                  @for (horario of sol.horarios ?? []; track horario.materia + horario.dia_semana) {
+                    <div>{{ horario.materia }} · día {{ horario.dia_semana }}
+                      {{ horario.hora_inicio }}–{{ horario.hora_fin }}</div>
+                  }
+                </td>
                 <td>
                   <button type="button" class="button button-ghost button-small"
                           [disabled]="exportandoLegajo() === sol.id"

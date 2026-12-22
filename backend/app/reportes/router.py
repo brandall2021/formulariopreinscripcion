@@ -34,6 +34,8 @@ def resumen(db: Session = Depends(get_db)):
                     .join(BloqueMateriaHorario,
                           Materia.id == BloqueMateriaHorario.materia_id)
                     .filter(BloqueMateriaHorario.bloque_id == block.id)
+                    .order_by(BloqueMateriaHorario.dia_semana,
+                              BloqueMateriaHorario.hora_inicio, Materia.nombre)
                     .all())
         bloques.append({
             "id": block.id,
