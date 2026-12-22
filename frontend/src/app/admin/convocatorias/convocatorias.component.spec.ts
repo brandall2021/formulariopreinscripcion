@@ -25,6 +25,21 @@ describe('ConvocatoriasComponent', () => {
     expect(window.confirm).toHaveBeenCalled();
   });
 
+  it('uses shared page and status presentation primitives', () => {
+    const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService', ['listConvocatorias']);
+    service.listConvocatorias.and.returnValue(of([
+      { id: 1, nombre: 'Ingreso', anio: 2027, fecha_apertura: null, fecha_cierre: null, activa: true },
+    ]));
+    TestBed.configureTestingModule({ imports: [ConvocatoriasComponent], providers: [
+      { provide: AdminConvocatoriasService, useValue: service },
+    ]});
+    const fixture = TestBed.createComponent(ConvocatoriasComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-page-header')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('app-status-badge')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('app-responsive-table')).toBeTruthy();
+  });
+
   it('edits dates and sends an update payload', () => {
     const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService',
       ['listConvocatorias', 'updateConvocatoria']);

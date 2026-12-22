@@ -7,6 +7,8 @@ import {
 } from './admin-plantillas.service';
 import { EditorCorreoComponent } from './editor-correo.component';
 import { textoAHtml } from './texto-a-html';
+import { FeedbackStateComponent } from '../../shared/feedback-state.component';
+import { PageHeaderComponent } from '../../shared/page-header.component';
 
 const ETIQUETAS: Record<string, string> = {
   OBSERVADA: 'Documentación observada',
@@ -17,7 +19,8 @@ const ETIQUETAS: Record<string, string> = {
 @Component({
   selector: 'app-admin-plantillas',
   standalone: true,
-  imports: [ReactiveFormsModule, DatePipe, EditorCorreoComponent],
+   imports: [ReactiveFormsModule, DatePipe, EditorCorreoComponent, FeedbackStateComponent,
+     PageHeaderComponent],
   styles: [`
     .plantilla {
       display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 14px;
@@ -52,16 +55,11 @@ const ETIQUETAS: Record<string, string> = {
   `],
   template: `
     <section class="stack admin-page" aria-labelledby="plantillas-title">
-      <header class="admin-page-header">
-        <div>
-          <p class="muted">Administración</p>
-          <h1 id="plantillas-title" class="admin-page-title">Plantillas de correo</h1>
-          <p class="admin-page-intro">Editá el asunto y el cuerpo de cada correo automático. Las notificaciones ya enviadas conservan su copia.</p>
-        </div>
-      </header>
+       <app-page-header title="Plantillas de correo"
+         description="Editá el asunto y el cuerpo de cada correo automático. Las notificaciones ya enviadas conservan su copia." />
 
-      @if (cargando()) { <p class="admin-panel admin-panel--quiet" role="status">Cargando plantillas…</p> }
-      @if (errorCarga()) { <p class="aviso-error" role="alert">{{ errorCarga() }}</p> }
+       @if (cargando()) { <app-feedback-state kind="loading" message="Cargando plantillas…" /> }
+       @if (errorCarga()) { <app-feedback-state kind="error" [message]="errorCarga()" /> }
 
       @for (p of plantillas(); track p.evento) {
         <article class="admin-panel plantilla" [attr.aria-labelledby]="'plantilla-' + p.evento">

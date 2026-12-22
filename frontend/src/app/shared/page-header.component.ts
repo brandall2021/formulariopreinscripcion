@@ -4,9 +4,9 @@ import { Component, input } from '@angular/core';
   selector: 'app-page-header',
   standalone: true,
   template: `
-    <header class="page-header">
+    <header class="page-header admin-page-header">
       <div class="page-header__copy">
-        <h1>{{ title() }}</h1>
+        <h1 class="admin-page-title" [attr.id]="headingId()">{{ title() }}</h1>
         @if (description()) { <p>{{ description() }}</p> }
       </div>
       <div class="page-header__actions"><ng-content select="[page-header-actions]" /></div>
@@ -23,4 +23,5 @@ import { Component, input } from '@angular/core';
 export class PageHeaderComponent {
   readonly title = input.required<string>();
   readonly description = input<string | undefined>();
+  readonly headingId = input<string | undefined>();
 }

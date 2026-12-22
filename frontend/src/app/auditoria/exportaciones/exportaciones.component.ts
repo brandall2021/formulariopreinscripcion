@@ -1,9 +1,13 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '../auditoria.service';
+import { FeedbackStateComponent } from '../../shared/feedback-state.component';
+import { PageHeaderComponent } from '../../shared/page-header.component';
+import { ResponsiveTableComponent } from '../../shared/responsive-table.component';
 
 @Component({
   selector: 'app-auditoria-exportaciones',
   standalone: true,
+  imports: [FeedbackStateComponent, PageHeaderComponent, ResponsiveTableComponent],
   styles: [`
     .acciones { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .buscador { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: end; }
@@ -14,13 +18,9 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
   `],
   template: `
     <div class="admin-page">
-      <header class="admin-page-header">
-        <div>
-          <h1 class="admin-page-title">Auditoría documental</h1>
-          <p class="admin-page-intro">Exportaciones del legajo de un alumno y del listado de solicitudes.</p>
-        </div>
-      </header>
-      @if (errorCarga()) { <p role="alert">{{ errorCarga() }}</p> }
+      <app-page-header title="Auditoría documental"
+        description="Exportaciones del legajo de un alumno y del listado de solicitudes." />
+      @if (errorCarga()) { <app-feedback-state kind="error" [message]="errorCarga()" /> }
 
     <section class="admin-panel">
       <h2>Exportar legajo del alumno</h2>
@@ -40,7 +40,7 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
         </label>
       </div>
       @if (solicitudesFiltradas().length) {
-        <div class="admin-table-wrap">
+        <app-responsive-table><div class="admin-table-wrap">
         <table class="tabla admin-table" aria-label="Solicitudes disponibles para exportar el legajo">
           <thead>
              <tr><th scope="col">Solicitud</th><th scope="col">DNI</th><th scope="col">Carrera</th><th scope="col">Bloque y horarios</th><th scope="col">Acción</th></tr>
@@ -68,9 +68,9 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
             }
           </tbody>
         </table>
-        </div>
+        </div></app-responsive-table>
       } @else {
-        <p class="admin-panel--quiet" role="status">No hay solicitudes que coincidan con la búsqueda.</p>
+        <app-feedback-state kind="empty" message="No hay solicitudes que coincidan con la búsqueda." />
       }
       @if (errorLegajo()) { <p role="alert">{{ errorLegajo() }}</p> }
     </section>

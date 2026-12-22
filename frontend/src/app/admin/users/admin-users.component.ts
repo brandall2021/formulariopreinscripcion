@@ -1,6 +1,10 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
+import { FeedbackStateComponent } from '../../shared/feedback-state.component';
+import { PageHeaderComponent } from '../../shared/page-header.component';
+import { ResponsiveTableComponent } from '../../shared/responsive-table.component';
+import { StatusBadgeComponent } from '../../shared/status-badge.component';
 
 
 export interface AdminUser {
@@ -14,7 +18,8 @@ export interface AdminUser {
 @Component({
   selector: 'app-admin-users',
   standalone: true,
-  imports: [ReactiveFormsModule],
+   imports: [ReactiveFormsModule, FeedbackStateComponent, PageHeaderComponent,
+     ResponsiveTableComponent, StatusBadgeComponent],
   styles: [`
     .users-table { width: 100%; border-collapse: collapse; }
     .users-table th, .users-table td {
@@ -24,13 +29,8 @@ export interface AdminUser {
   `],
   template: `
     <section class="stack admin-page" aria-labelledby="users-title">
-      <header class="admin-page-header">
-        <div>
-          <p class="muted">Accesos administrativos</p>
-          <h1 id="users-title" class="admin-page-title">Usuarios</h1>
-          <p class="admin-page-intro">Habilitá cuentas Google y asignales un rol dentro de FACE.</p>
-        </div>
-      </header>
+       <app-page-header title="Usuarios"
+         description="Habilitá cuentas Google y asignales un rol dentro de FACE." />
 
       <form class="admin-panel" [formGroup]="form" (ngSubmit)="crear()">
         <h3>Crear usuario</h3>
@@ -50,12 +50,12 @@ export interface AdminUser {
         </button>
       </form>
 
-      @if (loading) { <p class="admin-panel admin-panel--quiet" role="status">Cargando usuarios…</p> }
+       @if (loading) { <app-feedback-state kind="loading" message="Cargando usuarios…" /> }
       @if (success) { <p class="success" role="status">{{ success }}</p> }
       @if (error) { <p class="error" role="alert">{{ error }}</p> }
 
       @if (!loading) {
-        <div class="admin-table-wrap">
+         <app-responsive-table><div class="admin-table-wrap">
           <table class="users-table admin-table">
             <thead>
               <tr>
@@ -69,7 +69,8 @@ export interface AdminUser {
                   <td>{{ user.rol === 'admin'
                     ? 'Administrador'
                     : (user.rol === 'superadmin' ? 'Superadministrador' : 'Auditor') }}</td>
-                  <td><span class="status">{{ user.activo ? 'Activo' : 'Inactivo' }}</span></td>
+                   <td><app-status-badge [label]="user.activo ? 'Activo' : 'Inactivo'"
+                     [variant]="user.activo ? 'success' : 'neutral'" /></td>
                   <td>Google</td>
                   <td class="actions">
                     @if (user.rol !== 'superadmin') {
@@ -91,7 +92,7 @@ export interface AdminUser {
               }
             </tbody>
           </table>
-        </div>
+         </div></app-responsive-table>
       }
     </section>
   `,

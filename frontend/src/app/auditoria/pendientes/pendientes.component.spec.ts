@@ -39,6 +39,9 @@ describe('PendientesComponent', () => {
     expect(fixture.nativeElement.querySelector('header.admin-page-header h1.admin-page-title'))
       .toBeTruthy();
     expect(fixture.nativeElement.querySelector('.admin-table-wrap table.admin-table')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('app-page-header')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('app-responsive-table')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('app-status-badge')).toBeTruthy();
     const tabla = fixture.nativeElement.querySelector('table.admin-table') as HTMLElement;
     expect(tabla.classList).toContain('admin-table--stacked');
     expect(getComputedStyle(tabla).minWidth).toBe('0px');
@@ -50,6 +53,7 @@ describe('PendientesComponent', () => {
     ]);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('No hay solicitudes pendientes de auditoría.');
+    expect(fixture.nativeElement.querySelector('app-feedback-state[kind="empty"]')).toBeTruthy();
   });
 
   it('permite reintentar cuando falla la carga', () => {

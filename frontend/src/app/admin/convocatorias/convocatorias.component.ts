@@ -1,15 +1,20 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AdminConvocatoriasService, Convocatoria, ConvocatoriaRequest } from './admin-convocatorias.service';
+import { FeedbackStateComponent } from '../../shared/feedback-state.component';
+import { PageHeaderComponent } from '../../shared/page-header.component';
+import { ResponsiveTableComponent } from '../../shared/responsive-table.component';
+import { StatusBadgeComponent } from '../../shared/status-badge.component';
 
 @Component({
-  selector: 'app-convocatorias', standalone: true, imports: [ReactiveFormsModule],
+   selector: 'app-convocatorias', standalone: true, imports: [ReactiveFormsModule, FeedbackStateComponent,
+     PageHeaderComponent, ResponsiveTableComponent, StatusBadgeComponent],
   styles: [`.actions{display:flex;gap:8px;flex-wrap:wrap}.error{color:#8a0f19;font-weight:650}.ok{color:#14532d;font-weight:650}`],
   template: `
     <section class="stack admin-page" aria-labelledby="conv-title">
-      <header class="admin-page-header"><div><p class="muted">Administración</p><h1 id="conv-title" class="admin-page-title">Convocatorias</h1>
-      <p class="admin-page-intro">Gestioná fechas y activación. Solo una convocatoria puede estar activa.</p></div></header>
-      @if (error()) { <p class="error" role="alert">{{error()}}</p> } @if (success()) { <p class="ok" role="status">{{success()}}</p> }
+       <app-page-header title="Convocatorias" headingId="conv-title"
+         description="Gestioná fechas y activación. Solo una convocatoria puede estar activa." />
+       @if (error()) { <app-feedback-state kind="error" [message]="error()" /> } @if (success()) { <p class="ok" role="status">{{success()}}</p> }
       <form class="admin-panel" [formGroup]="form" (ngSubmit)="guardar()"><h3>{{editing() ? 'Editar convocatoria' : 'Nueva convocatoria'}}</h3>
         <label>Nombre<input formControlName="nombre"></label><label>Año<input formControlName="anio" type="number"></label>
         <label>Fecha de apertura<input formControlName="fecha_apertura" type="date"></label>
@@ -17,11 +22,12 @@ import { AdminConvocatoriasService, Convocatoria, ConvocatoriaRequest } from './
         <div class="actions"><button [disabled]="form.invalid || saving()">{{saving() ? 'Guardando…' : (editing() ? 'Actualizar' : 'Crear')}}</button>
           @if(editing()){<button type="button" class="button button-ghost" (click)="cancelarEdicion()">Cancelar</button>}</div>
       </form>
-      <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Nombre</th><th>Año</th><th>Apertura</th><th>Cierre</th><th>Estado</th><th>Acciones</th></tr></thead>
+       <app-responsive-table><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Nombre</th><th>Año</th><th>Apertura</th><th>Cierre</th><th>Estado</th><th>Acciones</th></tr></thead>
       <tbody>@for(item of convocatorias();track item.id){<tr><td>{{item.nombre}}</td><td>{{item.anio}}</td><td>{{item.fecha_apertura || '—'}}</td><td>{{item.fecha_cierre || '—'}}</td>
-        <td>{{item.activa ? 'Activa' : 'Inactiva'}}</td><td class="actions"><button type="button" (click)="editar(item)">Editar</button>
+         <td><app-status-badge [label]="item.activa ? 'Activa' : 'Inactiva'"
+           [variant]="item.activa ? 'success' : 'neutral'" /></td><td class="actions"><button type="button" (click)="editar(item)">Editar</button>
         @if(item.activa){<button type="button" (click)="desactivar(item)">Desactivar</button>}@else{<button type="button" (click)="activar(item)">Activar</button>}</td></tr>}
-      @empty{<tr><td colspan="6">No hay convocatorias.</td></tr>}</tbody></table></div>
+       @empty{<tr><td colspan="6">No hay convocatorias.</td></tr>}</tbody></table></div></app-responsive-table>
     </section>`,
 })
 export class ConvocatoriasComponent implements OnInit {

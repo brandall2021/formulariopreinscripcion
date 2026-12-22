@@ -5,7 +5,7 @@ export type StatusBadgeVariant = 'neutral' | 'info' | 'success' | 'warning' | 'd
 @Component({
   selector: 'app-status-badge',
   standalone: true,
-  template: `<span role="status" [class]="'status-badge status-badge--' + variant()">{{ label() }}</span>`,
+  template: `<span role="status" class="status" [class]="'status status-badge status-badge--' + variant()">{{ label() }}</span>`,
   styles: [`
     :host { display: inline-flex; }
     .status-badge { display: inline-flex; align-items: center; min-height: 28px; padding: 4px 10px;

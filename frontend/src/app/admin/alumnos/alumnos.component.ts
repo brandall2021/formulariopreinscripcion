@@ -17,6 +17,10 @@ import {
   EventoNotificacion,
 } from './admin-alumnos.service';
 import { AlumnoFormComponent } from './alumno-form.component';
+import { FeedbackStateComponent } from '../../shared/feedback-state.component';
+import { PageHeaderComponent } from '../../shared/page-header.component';
+import { ResponsiveTableComponent } from '../../shared/responsive-table.component';
+import { StatusBadgeComponent } from '../../shared/status-badge.component';
 
 type VistaPreviaDocumento = {
   id: number;
@@ -28,7 +32,8 @@ type VistaPreviaDocumento = {
 @Component({
   selector: 'app-admin-alumnos',
   standalone: true,
-  imports: [ReactiveFormsModule, DatePipe, AlumnoFormComponent, IconActionButtonComponent],
+  imports: [ReactiveFormsModule, DatePipe, AlumnoFormComponent, IconActionButtonComponent,
+    FeedbackStateComponent, PageHeaderComponent, ResponsiveTableComponent, StatusBadgeComponent],
   styles: [`
     .cabecera, .filtros, .acciones, .paginacion {
       display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -89,17 +94,13 @@ type VistaPreviaDocumento = {
   `],
   template: `
     <section class="stack admin-page" aria-labelledby="alumnos-title">
-      <header class="cabecera admin-page-header">
-        <div>
-          <p class="muted">Administración</p>
-          <h1 id="alumnos-title" class="admin-page-title" tabindex="-1">Alumnos</h1>
-          <p class="admin-page-intro">Padrón general de alumnos, inscripciones y comunicaciones.</p>
-        </div>
-        @if (esAdmin()) {
-          <app-icon-action-button icon="person-add" label="Nuevo alumno" variant="primary"
-                                  (click)="nuevo()" />
-        }
-      </header>
+       <app-page-header title="Alumnos" headingId="alumnos-title"
+         description="Padrón general de alumnos, inscripciones y comunicaciones.">
+         @if (esAdmin()) {
+           <app-icon-action-button icon="person-add" label="Nuevo alumno" variant="primary"
+                                   (click)="nuevo()" page-header-actions />
+         }
+       </app-page-header>
 
       <form class="filtros admin-panel" [formGroup]="filtros" role="search" (ngSubmit)="buscar()">
         <label>
@@ -126,15 +127,15 @@ type VistaPreviaDocumento = {
           (cancelar)="cancelarFormulario()" />
       }
 
-      @if (error()) { <p class="aviso-error" role="alert">{{ error() }}</p> }
-      @if (mensaje()) { <p class="aviso-ok" role="status">{{ mensaje() }}</p> }
-      @if (cargando()) { <p role="status">Cargando padrón…</p> }
+       @if (error()) { <app-feedback-state kind="error" [message]="error()" (retry)="buscar()" /> }
+       @if (mensaje()) { <p class="aviso-ok" role="status">{{ mensaje() }}</p> }
+       @if (cargando()) { <app-feedback-state kind="loading" message="Cargando padrón…" /> }
 
       @if (!cargando() && pagina(); as datos) {
         @if (datos.items.length === 0) {
-          <p role="status">No hay alumnos para mostrar.</p>
-        } @else {
-          <div class="admin-table-wrap">
+           <app-feedback-state kind="empty" message="No hay alumnos para mostrar." />
+         } @else {
+           <app-responsive-table><div class="admin-table-wrap">
             <table class="tabla admin-table admin-table--stacked">
               <thead>
                 <tr><th>Alumno</th><th>DNI</th><th>Correo</th><th>Estado</th><th>Acciones</th></tr>
@@ -145,7 +146,8 @@ type VistaPreviaDocumento = {
                     <td><strong>{{ ficha.apellido }}, {{ ficha.nombres }}</strong></td>
                     <td>{{ ficha.dni }}</td>
                     <td>{{ ficha.email }}</td>
-                    <td><span class="status">{{ ficha.activo ? 'Activo' : 'Inactivo' }}</span></td>
+                     <td><app-status-badge [label]="ficha.activo ? 'Activo' : 'Inactivo'"
+                       [variant]="ficha.activo ? 'success' : 'neutral'" /></td>
                     <td>
                       <div class="acciones">
                         <app-icon-action-button
@@ -168,8 +170,8 @@ type VistaPreviaDocumento = {
                           <app-icon-action-button icon="trash" variant="danger"
                             [label]="'Eliminar definitivamente a ' + ficha.apellido + ', ' + ficha.nombres"
                             data-purge (click)="abrirPurga(ficha, $event.currentTarget)" />
-                        }
-                      </div>
+                         }
+                       </div>
                     </td>
                   </tr>
                   @if (detalleAbierto() === ficha.id) {
@@ -216,8 +218,8 @@ type VistaPreviaDocumento = {
                                           [label]="(solicitudDocumentosAbierta() === sol.id ? 'Ocultar archivos de solicitud ' : 'Ver archivos de solicitud ') + (sol.numero || sol.id)"
                                           [expanded]="solicitudDocumentosAbierta() === sol.id"
                                           [busy]="cargandoDocumentos()[sol.id] === true"
-                                          (click)="alternarDocumentos(sol.id)" />
-                                      </div>
+                                           (click)="alternarDocumentos(sol.id)" />
+                                       </div>
                                     </td>
                                   </tr>
                                   @if (solicitudDocumentosAbierta() === sol.id) {
@@ -301,7 +303,7 @@ type VistaPreviaDocumento = {
                 }
               </tbody>
             </table>
-          </div>
+           </div></app-responsive-table>
         }
         <nav class="paginacion" aria-label="Paginación del padrón">
           <app-icon-action-button icon="chevron-left" label="Página anterior"

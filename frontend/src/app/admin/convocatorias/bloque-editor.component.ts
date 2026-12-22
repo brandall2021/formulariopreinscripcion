@@ -4,20 +4,26 @@ import {
   AdminConvocatoriasService, Bloque, BlockRequest, Carrera, Convocatoria, Materia,
   Occupancy, Quota, Schedule,
 } from './admin-convocatorias.service';
+import { FeedbackStateComponent } from '../../shared/feedback-state.component';
+import { PageHeaderComponent } from '../../shared/page-header.component';
+import { ResponsiveTableComponent } from '../../shared/responsive-table.component';
+import { StatusBadgeComponent } from '../../shared/status-badge.component';
 
 interface SubjectRow extends Schedule { name: string; }
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 @Component({
-  selector: 'app-bloque-editor', standalone: true, imports: [ReactiveFormsModule],
+   selector: 'app-bloque-editor', standalone: true, imports: [ReactiveFormsModule, FeedbackStateComponent,
+     PageHeaderComponent, ResponsiveTableComponent, StatusBadgeComponent],
   styles: [`.actions{display:flex;gap:8px;flex-wrap:wrap}.error{color:#8a0f19;font-weight:650}.subject{display:grid;grid-template-columns:1.5fr repeat(3,1fr) auto;gap:8px;align-items:end;margin:8px 0}.filters{display:flex;gap:12px;flex-wrap:wrap}`],
   template: `
-    <section class="stack admin-page" aria-labelledby="blocks-title"><h1 id="blocks-title" class="admin-page-title">Bloques y horarios</h1>
-      @if(error()){<p class="error" role="alert">{{error()}}</p>} @if(success()){<p role="status">{{success()}}</p>}
+     <section class="stack admin-page" aria-labelledby="blocks-title"><app-page-header title="Bloques y horarios"
+       description="Configurá bloques, materias, horarios y cupos." />
+       @if(error()){<app-feedback-state kind="error" [message]="error()" />} @if(success()){<p role="status">{{success()}}</p>}
       <div class="admin-panel filters"><label>Filtrar convocatoria<select [value]="convocatoriaFilter()" (change)="setConvocatoriaFilter($any($event.target).value)"><option value="0">Todas</option>@for(c of convocatorias();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
       <label>Filtrar carrera<select [value]="carreraFilter()" (change)="setCarreraFilter($any($event.target).value)"><option value="0">Todas</option>@for(c of carreras();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label></div>
-      <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Bloque</th><th>Convocatoria</th><th>Carrera</th><th>Cupo inicial</th><th>Estado</th><th></th></tr></thead><tbody>
-      @for(b of bloquesFiltrados();track b.id){<tr><td>{{b.nombre}}</td><td>{{convocatoriaNombre(b.convocatoria_id)}}</td><td>{{carreraNombre(b.carrera_id)}}</td><td>{{b.cupo_inicial}}</td><td>{{b.activo?'Activo':'Inactivo'}}</td><td><button type="button" (click)="editarBloque(b)">Editar</button></td></tr>}@empty{<tr><td colspan="6">No hay bloques.</td></tr>}</tbody></table></div>
+       <app-responsive-table><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Bloque</th><th>Convocatoria</th><th>Carrera</th><th>Cupo inicial</th><th>Estado</th><th></th></tr></thead><tbody>
+       @for(b of bloquesFiltrados();track b.id){<tr><td>{{b.nombre}}</td><td>{{convocatoriaNombre(b.convocatoria_id)}}</td><td>{{carreraNombre(b.carrera_id)}}</td><td>{{b.cupo_inicial}}</td><td><app-status-badge [label]="b.activo?'Activo':'Inactivo'" [variant]="b.activo?'success':'neutral'" /></td><td><button type="button" (click)="editarBloque(b)">Editar</button></td></tr>}@empty{<tr><td colspan="6">No hay bloques.</td></tr>}</tbody></table></div></app-responsive-table>
       <form class="admin-panel" [formGroup]="form" (ngSubmit)="guardarBloque()"><h3>{{selectedBlock()?'Editar bloque':'Nuevo bloque'}}</h3>
         <label>Convocatoria<select formControlName="convocatoria_id">@for(c of convocatorias();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
         <label>Carrera<select formControlName="carrera_id">@for(c of carreras();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
@@ -32,7 +38,7 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
           @if(subjectError(s)){<small class="error">{{subjectError(s)}}</small>}</div>}
         <button type="button" (click)="addSubject()" [disabled]="!newSubjectValid() || saving()">Agregar materia</button>
       </div>}
-      @if(selectedBlock();as b){<div class="admin-panel"><h3>Cupos y ocupación</h3>@if(occupancy();as o){<p>Inicial: {{o.cupo_inicial}} · Adiciones persistidas: {{o.incrementos}} · Capacidad efectiva: {{o.capacidad_efectiva}} · Ocupados: {{o.ocupados}} · Disponibles: {{o.disponibles}}</p>}
+       @if(selectedBlock();as b){<div class="admin-panel"><h3>Cupos y ocupación</h3>@if(occupancy();as o){<dl class="quota-summary"><div><dt>Inicial</dt><dd>{{o.cupo_inicial}}</dd></div><div><dt>Adiciones persistidas</dt><dd>{{o.incrementos}}</dd></div><div><dt>Capacidad efectiva</dt><dd>{{o.capacidad_efectiva}}</dd></div><div><dt>Ocupados</dt><dd>{{o.ocupados}}</dd></div><div><dt>Disponibles</dt><dd>{{o.disponibles}}</dd></div></dl>}
         <form [formGroup]="quotaForm" (ngSubmit)="submitQuota()"><label>Cantidad positiva<input type="number" min="1" step="1" formControlName="cantidad"></label><label>Fecha<input type="date" formControlName="fecha"></label><button [disabled]="quotaForm.invalid || quotaSaving()">Agregar cupos</button></form>
         <h4>Historial de incrementos enviados</h4><ul>@for(q of history();track q.id){<li>{{q.fecha}} · +{{q.cantidad}}</li>}@empty{<li>Aún no hay incrementos en esta sesión.</li>}</ul>
       </div>}

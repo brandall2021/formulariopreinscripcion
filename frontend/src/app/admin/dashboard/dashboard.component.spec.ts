@@ -48,5 +48,7 @@ describe('DashboardComponent', () => {
     if (!pagina) return;
     expect(pagina.querySelector('header.admin-page-header h1.admin-page-title')).toBeTruthy();
     expect(pagina.querySelectorAll('.admin-panel').length).toBeGreaterThanOrEqual(2);
+    expect(pagina.querySelector('app-page-header')).toBeTruthy();
+    expect(pagina.querySelector('app-feedback-state')).toBeTruthy();
   });
 });

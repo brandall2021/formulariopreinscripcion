@@ -12,7 +12,7 @@ import Link from '@tiptap/extension-link';
   styles: [`
     .barra { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
     .barra button { min-height: 44px; }
-    .barra button[aria-pressed="true"] { font-weight: 700; background: #e7edf4; }
+     .barra button[aria-pressed="true"] { font-weight: 700; color: var(--blue, #1f3763); background: #e7edf4; }
     .editor {
       min-width: 0; min-height: 190px; border: 1px solid var(--line, #aaa);
       border-radius: 8px; padding: 14px; overflow-wrap: anywhere;
