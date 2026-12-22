@@ -4,24 +4,27 @@ import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ActiveConvocatoria, AvailableBlock, Solicitud, SolicitudService } from '../solicitud.service';
 import { of } from 'rxjs';
+import { FormSectionComponent } from '../../shared/form-section.component';
+import { PageHeaderComponent } from '../../shared/page-header.component';
+import { ProgressStepperComponent, ProgressStep } from '../../shared/progress-stepper.component';
 
 @Component({
   selector: 'app-datos-personales',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, FormSectionComponent, PageHeaderComponent, ProgressStepperComponent],
   styles: [`
     .declaracion { display: flex; align-items: flex-start; gap: 12px; margin-block: 20px; }
     .declaracion input { flex: none; width: 20px; min-height: 20px; margin: 0; }
   `],
   template: `
-    <div class="stack">
-      <header>
-        <p class="muted">Paso 1 de 3 · Datos personales</p>
-        <h1>Comenzá tu preinscripción</h1>
-        <p>Completá tus datos. Podrás revisar todo antes de confirmar.</p>
-      </header>
-      <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
-        <div class="grid-2">
+     <div class="stack">
+       <app-page-header title="Comenzá tu preinscripción"
+         description="Completá tus datos. Podrás revisar todo antes de confirmar." />
+       <app-progress-stepper [steps]="steps" (stepSelected)="navegarPaso($event)" />
+       <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
+         <app-form-section>
+         <div form-section-heading><h2>Datos personales</h2></div>
+         <div form-section-content class="grid-2">
           <label for="apellido">Apellido
             <input id="apellido" formControlName="apellido" autocomplete="family-name" placeholder="Ej. Pérez" maxlength="100">
             @if (form.controls.apellido.touched && form.controls.apellido.invalid) {
@@ -79,8 +82,8 @@ import { of } from 'rxjs';
            <div aria-live="polite">
              <span class="muted">Convocatoria activa</span>
              <p id="convocatoria-activa"><strong>{{ convocatoria?.nombre }}</strong> ({{ convocatoria?.anio }})</p>
-           </div>
-           <label for="carrera">Carrera
+         </div>
+            <label for="carrera">Carrera
             <select id="carrera" formControlName="carrera_id" aria-describedby="carrera-ayuda">
               <option [ngValue]="0">Seleccioná una carrera</option>
               @for (carrera of carreras; track carrera.id) {
@@ -113,7 +116,8 @@ import { of } from 'rxjs';
            @if (solicitudExistente && !puedeEditarBloque) {
              <p class="muted" role="status">La solicitud ya no está en borrador; no se puede cambiar el bloque.</p>
            }
-        </div>
+         </div>
+         </app-form-section>
         <label class="declaracion">
           <input type="checkbox" formControlName="acepta_declaracion" required aria-describedby="declaracion-ayuda">
           <span>Declaro que he leído y acepto las reglas y requisitos de preinscripción de FACE UNT y que los documentos que presente son auténticos, válidos y obtenidos legalmente.</span>
@@ -127,10 +131,10 @@ import { of } from 'rxjs';
          }
          @if (error) { <p class="error" role="alert">{{ error }}</p> }
         @if (saved) { <p class="success" role="status">Datos guardados. Continuá con la documentación.</p> }
-         <button type="submit" [disabled]="form.invalid || loading || solicitudLoading || catalogosLoading || !!catalogosError">
-          {{ loading ? 'Guardando…' : 'Guardar y continuar' }}
-        </button>
-      </form>
+          <button type="submit" [disabled]="form.invalid || loading || solicitudLoading || catalogosLoading || !!catalogosError">
+           {{ loading ? 'Guardando…' : 'Guardar y continuar' }}
+          </button>
+       </form>
     </div>
   `,
 })
@@ -167,6 +171,19 @@ export class DatosPersonalesComponent implements OnInit {
   solicitudLoadError = '';
   private solicitudIdPendiente: number | null = null;
   private restaurandoSolicitud = false;
+  get steps(): ProgressStep[] {
+    const draft = this.solicitudExistente?.estado === 'BORRADOR';
+    return [
+      { label: 'Datos personales', state: 'current', enabled: false },
+      { label: 'Documentación', state: draft ? 'completed' : 'locked', route: draft ? '/portal/documentos' : undefined, enabled: draft },
+      { label: 'Confirmación', state: 'locked', enabled: false },
+    ];
+  }
+  navegarPaso(step: ProgressStep) {
+    if (!step.enabled || !step.route) return;
+    localStorage.setItem('solicitudId', String(this.solicitudExistente?.id));
+    void this.router.navigate([step.route, this.solicitudExistente?.id]);
+  }
   mensajeErrorCatalogo(status: number, fallback = 'No se pudieron cargar las opciones.') {
     return status === 401 || status === 403
       ? 'Tu sesión venció. Volvé a ingresar con tu correo.'

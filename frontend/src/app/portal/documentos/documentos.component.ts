@@ -4,6 +4,8 @@ import { forkJoin, Observable } from 'rxjs';
 import { ArchivoCargado, SolicitudService } from '../solicitud.service';
 import { validateDocument } from './document-validation';
 import { comprimirImagen } from './imagen';
+import { PageHeaderComponent } from '../../shared/page-header.component';
+import { ProgressStepperComponent, ProgressStep } from '../../shared/progress-stepper.component';
 
 type RequisitoVista = { tipo_documento_id: number; nombre: string; tamano_maximo_bytes: number };
 const MAX_ARCHIVOS_POR_REQUISITO = 3;
@@ -11,6 +13,7 @@ const MAX_ARCHIVOS_POR_REQUISITO = 3;
 @Component({
   selector: 'app-documentos',
   standalone: true,
+  imports: [PageHeaderComponent, ProgressStepperComponent],
   styles: [`
     .confirmacion { display: grid; justify-items: start; gap: 12px;
       border-top: 4px solid var(--navy); }
@@ -28,15 +31,15 @@ const MAX_ARCHIVOS_POR_REQUISITO = 3;
   `],
   template: `
     <div class="stack">
-      <header>
-        <p class="muted">Paso 2 de 3 · Documentación</p>
-        <h1>{{ corrigiendo ? 'Corregí tus documentos' : 'Subí tus documentos' }}</h1>
-        <p>Se aceptan PDF, JPG y PNG. Subí archivos legibles y en buen estado (sin recortes ni borrosidades).</p>
-        <p class="muted">Desde el celular podés sacar la foto en el momento: la comprimimos automáticamente antes de subirla.</p>
+       <app-page-header [title]="corrigiendo ? 'Corregí tus documentos' : 'Subí tus documentos'"
+         description="Se aceptan PDF, JPG y PNG. Subí archivos legibles y en buen estado (sin recortes ni borrosidades)." />
+       <app-progress-stepper [steps]="steps" (stepSelected)="navegarPaso($event)" />
+       <div class="muted">
+         <p class="muted">Desde el celular podés sacar la foto en el momento: la comprimimos automáticamente antes de subirla.</p>
         @if (corrigiendo) {
           <p class="muted">En corrección, solo necesitás subir una nueva versión de los documentos observados. Los aprobados no se vuelven a pedir.</p>
         }
-      </header>
+       </div>
       @for (req of requisitos; track req.tipo_documento_id) {
         <section>
           <div style="display:flex;justify-content:space-between;gap:12px;align-items:start">
@@ -137,6 +140,20 @@ export class DocumentosComponent {
   corrigiendo = false;
   version = 1;
   motivos: Partial<Record<number, string[]>> = {};
+
+  get steps(): ProgressStep[] {
+    return [
+      { label: 'Datos personales', state: 'completed', route: '/portal/datos', enabled: !this.corrigiendo && !this.confirmado },
+      { label: 'Documentación', state: 'current', enabled: false },
+      { label: 'Confirmación', state: 'locked', enabled: false },
+    ];
+  }
+
+  navegarPaso(step: ProgressStep) {
+    if (!step.enabled || !step.route) return;
+    localStorage.setItem('solicitudId', String(this.solicitudId));
+    void this.router.navigate([step.route]);
+  }
 
   constructor() {
     if (!Number.isSafeInteger(this.solicitudId) || this.solicitudId <= 0) {
