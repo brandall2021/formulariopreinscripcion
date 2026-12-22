@@ -47,3 +47,19 @@ Exact verification:
   — `249 passed, 1243 warnings in 28.95s`
 
 The prior missing-table concern is resolved; the full suite has no errors.
+
+## Round 2 fixes
+
+All request reads now serialize the block name and complete subject schedules:
+`GET /solicitudes/mia`, `GET /solicitudes/{id}`, draft block selection, draft
+creation, and confirmation. Added explicit JSON contract coverage for these
+responses.
+
+Exact verification:
+
+- `cd backend && .venv/bin/pytest tests/test_solicitudes.py tests/test_constancia.py tests/test_consulta.py -q`
+  — `25 passed, 158 warnings in 8.94s`
+- `cd backend && .venv/bin/pytest -q`
+  — `250 passed, 1254 warnings in 34.51s`
+
+Concerns: no test errors; only existing deprecation warnings remain.

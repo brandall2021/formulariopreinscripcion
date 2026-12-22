@@ -1,4 +1,5 @@
 import pytest
+from datetime import time
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -6,7 +7,7 @@ import jwt
 from app.infra.config import get_settings
 from app.alumnos.models import Alumno
 from app.catalogos.models import Carrera, Convocatoria, RequisitoDocumental
-from app.catalogos.academic_models import Bloque
+from app.catalogos.academic_models import Bloque, BloqueMateriaHorario, Materia
 from app.catalogos.seed import seed_catalogos
 from app.documentos.models import Documento
 from app.historial.models import HistorialEstado
@@ -120,6 +121,35 @@ def test_confirmacion_exitosa_genera_numero_e_historial(db: Session):
     assert llamados == [sol.id]
     hist = db.query(HistorialEstado).filter_by(solicitud_id=sol.id).one()
     assert hist.estado_anterior == "BORRADOR" and hist.estado_nuevo == "RECIBIDA"
+
+
+def test_request_reads_include_block_and_schedules(db: Session):
+    sol = _borrador_con_requisitos(db, "36123457", "response@example.com")
+    materia = Materia(nombre="Matemática")
+    db.add(materia)
+    db.flush()
+    db.add(BloqueMateriaHorario(
+        bloque_id=sol.bloque_id, materia_id=materia.id, dia_semana=1,
+        hora_inicio=time(8), hora_fin=time(10)))
+    db.commit()
+    app = FastAPI()
+    app.include_router(solicitudes_router)
+    app.dependency_overrides[get_db] = lambda: db
+    client = TestClient(app)
+    headers = _alumno_headers("response@example.com")
+
+    for path in ("/solicitudes/mia", f"/solicitudes/{sol.id}"):
+        body = client.get(path, headers=headers).json()
+        assert body["bloque"] == "Bloque único"
+        assert body["horarios"][0]["materia"] == "Matemática"
+
+    selected = client.put(
+        f"/solicitudes/{sol.id}/bloque",
+        json={"bloque_id": sol.bloque_id},
+        headers=headers,
+    )
+    assert selected.status_code == 200
+    assert selected.json()["horarios"][0]["hora_inicio"] == "08:00:00"
 
 
 def test_rechaza_confirmacion_duplicada(db: Session):

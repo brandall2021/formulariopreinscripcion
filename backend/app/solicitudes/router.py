@@ -47,6 +47,18 @@ class ConfirmarIn(BaseModel):
 class ReenviarIn(BaseModel):
     version: int
 
+
+def _solicitud_response(db: Session, sol: Solicitud) -> dict:
+    bloque, horarios = service.bloque_detalle(db, sol)
+    return {
+        "id": sol.id, "numero": sol.numero, "dni": sol.dni,
+        "tipo_ingresante": sol.tipo_ingresante, "estado": sol.estado,
+        "version": sol.version, "created_at": sol.created_at,
+        "updated_at": sol.updated_at, "convocatoria_id": sol.convocatoria_id,
+        "carrera_id": sol.carrera_id, "bloque_id": sol.bloque_id,
+        "bloque": bloque, "horarios": horarios,
+    }
+
 @router.post("", response_model=SolicitudOut)
 def crear(data: SolicitudIn, db: Session = Depends(get_db), claims: dict = Depends(require_roles("alumno"))):
     if not data.acepta_declaracion:
@@ -59,7 +71,9 @@ def crear(data: SolicitudIn, db: Session = Depends(get_db), claims: dict = Depen
     payload['declaracion_aceptada_en'] = datetime.utcnow()
     payload["email"] = claims.get("sub", str(data.email))
     try:
-        return service.crear_borrador(db, payload["email"], payload)
+        return _solicitud_response(
+            db, service.crear_borrador(db, payload["email"], payload)
+        )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     except IntegrityError as exc:
@@ -81,7 +95,7 @@ def crear(data: SolicitudIn, db: Session = Depends(get_db), claims: dict = Depen
                 if existente.declaracion_aceptada_en is None:
                     existente.declaracion_aceptada_en = payload["declaracion_aceptada_en"]
                 db.commit()
-            return existente
+            return _solicitud_response(db, existente)
         raise HTTPException(409, "Ya existe una preinscripción para ese DNI en esta convocatoria. "
                                  "Si necesitás modificarla, contactá a la Facultad.") from exc
 
@@ -92,7 +106,7 @@ def mia(db: Session = Depends(get_db), claims: dict = Depends(require_roles("alu
            .filter(Alumno.email == email).order_by(Solicitud.id.desc()).first())
     if sol is None:
         raise HTTPException(404, "solicitud no encontrada")
-    return sol
+    return _solicitud_response(db, sol)
 
 def _assert_solicitud_access(sol: Solicitud, claims: dict, db: Session) -> None:
     rol = claims.get("rol", "alumno")
@@ -110,7 +124,7 @@ def obtener(solicitud_id: int, db: Session = Depends(get_db), claims: dict = Dep
     if sol is None:
         raise HTTPException(404, "solicitud no encontrada")
     _assert_solicitud_access(sol, claims, db)
-    return sol
+    return _solicitud_response(db, sol)
 
 @router.post("/{solicitud_id}/confirmar", response_model=ConfirmacionOut)
 def confirmar(solicitud_id: int, data: ConfirmarIn, db: Session = Depends(get_db), claims: dict = Depends(require_roles("alumno"))):
@@ -137,7 +151,9 @@ def seleccionar_bloque(solicitud_id: int, data: BloqueSeleccionIn,
         raise HTTPException(404, "solicitud no encontrada")
     _assert_solicitud_access(sol, claims, db)
     try:
-        return service.seleccionar_bloque(db, solicitud_id, data.bloque_id)
+        return _solicitud_response(
+            db, service.seleccionar_bloque(db, solicitud_id, data.bloque_id)
+        )
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 
