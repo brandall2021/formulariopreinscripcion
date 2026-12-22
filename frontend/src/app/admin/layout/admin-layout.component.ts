@@ -129,8 +129,9 @@ export class AdminLayoutComponent {
     },
     { path: '/admin/alumnos', label: 'Alumnos', roles: ['admin', 'auditor'] },
     { path: '/admin/tablero', label: 'Tablero', roles: ['admin'] },
-    { path: '/admin/plantillas', label: 'Plantillas', roles: ['admin'] },
-    { path: '/admin/usuarios', label: 'Usuarios', roles: ['admin'] },
+     { path: '/admin/plantillas', label: 'Plantillas', roles: ['admin'] },
+     { path: '/admin/convocatorias', label: 'Convocatorias y bloques', roles: ['admin'] },
+     { path: '/admin/usuarios', label: 'Usuarios', roles: ['admin'] },
   ];
 
   get email() { return this.auth.claims()?.sub ?? ''; }

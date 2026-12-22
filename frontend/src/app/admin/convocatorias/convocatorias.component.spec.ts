@@ -1,0 +1,39 @@
+import { TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
+import { AdminConvocatoriasService, Convocatoria } from './admin-convocatorias.service';
+import { ConvocatoriasComponent } from './convocatorias.component';
+
+describe('ConvocatoriasComponent', () => {
+  it('loads convocatorias and confirms before activation', () => {
+    const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService',
+      ['listConvocatorias', 'activateConvocatoria', 'deactivateConvocatoria']);
+    service.listConvocatorias.and.returnValue(of([
+      { id: 1, nombre: 'Ingreso', anio: 2027, fecha_apertura: null, fecha_cierre: null, activa: false },
+      { id: 2, nombre: 'Otra', anio: 2026, fecha_apertura: null, fecha_cierre: null, activa: true },
+    ]));
+    service.activateConvocatoria.and.returnValue(of({} as Convocatoria));
+    TestBed.configureTestingModule({ imports: [ConvocatoriasComponent], providers: [
+      { provide: AdminConvocatoriasService, useValue: service },
+    ]});
+    const fixture = TestBed.createComponent(ConvocatoriasComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+    expect(component.convocatorias().length).toBe(2);
+    spyOn(window, 'confirm').and.returnValue(false);
+    component.activar(component.convocatorias()[0]);
+    expect(service.activateConvocatoria).not.toHaveBeenCalled();
+    expect(window.confirm).toHaveBeenCalled();
+  });
+
+  it('maps API errors to a visible message', () => {
+    const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService',
+      ['listConvocatorias']);
+    service.listConvocatorias.and.returnValue(of([]));
+    TestBed.configureTestingModule({ imports: [ConvocatoriasComponent], providers: [
+      { provide: AdminConvocatoriasService, useValue: service },
+    ]});
+    const component = TestBed.createComponent(ConvocatoriasComponent).componentInstance;
+    component.mensajeError({ status: 409, error: { detail: 'Existe una relación histórica' } });
+    expect(component.error()).toContain('Existe una relación histórica');
+  });
+});

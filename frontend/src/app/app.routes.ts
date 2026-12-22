@@ -44,7 +44,11 @@ export const routes: Routes = [
       { path: 'plantillas', canActivate: [roleGuard('admin')], loadComponent: () =>
           import('./admin/plantillas/plantillas.component').then(m => m.AdminPlantillasComponent) },
       { path: 'usuarios', canActivate: [roleGuard('admin')], loadComponent: () =>
-          import('./admin/users/admin-users.component').then(m => m.AdminUsersComponent) },
+           import('./admin/users/admin-users.component').then(m => m.AdminUsersComponent) },
+      { path: 'convocatorias', canActivate: [roleGuard('admin')], loadComponent: () =>
+          import('./admin/convocatorias/convocatorias.component').then(m => m.ConvocatoriasComponent) },
+      { path: 'bloques', canActivate: [roleGuard('admin')], loadComponent: () =>
+          import('./admin/convocatorias/bloque-editor.component').then(m => m.BloqueEditorComponent) },
     ],
   },
   { path: 'auditoria', redirectTo: 'admin/auditoria/pendientes', pathMatch: 'full' },
