@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ActiveConvocatoria, AvailableBlock, Solicitud, SolicitudService } from '../solicitud.service';
+import { of } from 'rxjs';
 
 @Component({
   selector: 'app-datos-personales',
@@ -122,7 +123,7 @@ import { ActiveConvocatoria, AvailableBlock, Solicitud, SolicitudService } from 
         @if (catalogosError) { <p class="error" role="alert">{{ catalogosError }}</p> }
         @if (error) { <p class="error" role="alert">{{ error }}</p> }
         @if (saved) { <p class="success" role="status">Datos guardados. Continuá con la documentación.</p> }
-        <button type="submit" [disabled]="form.invalid || loading || catalogosLoading || !!catalogosError">
+         <button type="submit" [disabled]="form.invalid || loading || solicitudLoading || catalogosLoading || !!catalogosError">
           {{ loading ? 'Guardando…' : 'Guardar y continuar' }}
         </button>
       </form>
@@ -158,16 +159,20 @@ export class DatosPersonalesComponent implements OnInit {
   saved = false;
   error = '';
   solicitudExistente: Solicitud | null = null;
+  solicitudLoading = false;
+  private restaurandoSolicitud = false;
+  mensajeErrorCatalogo(status: number, fallback = 'No se pudieron cargar las opciones.') {
+    return status === 401 || status === 403
+      ? 'Tu sesión venció. Volvé a ingresar con tu correo.'
+      : status === 404 ? 'No hay una convocatoria activa y abierta.' : fallback;
+  }
   ngOnInit() {
     let loaded = 0;
     const done = () => { loaded += 1; if (loaded === 2) this.catalogosLoading = false; };
     this.service.getActiveConvocatoria().subscribe({
       next: item => { this.convocatoria = item; if (!item) this.catalogosError = 'No hay una convocatoria activa y abierta.'; done(); },
       error: ({ status }) => {
-        this.catalogosError = status === 401 || status === 403
-          ? 'Tu sesión venció. Volvé a ingresar con tu correo.'
-          : status === 404 ? 'No hay una convocatoria activa y abierta.'
-            : 'No se pudo consultar la convocatoria activa.';
+        this.catalogosError = this.mensajeErrorCatalogo(status, 'No se pudo consultar la convocatoria activa.');
         done();
       },
     });
@@ -176,30 +181,32 @@ export class DatosPersonalesComponent implements OnInit {
       error: () => { this.catalogosError = 'No se pudieron cargar las carreras.'; done(); },
     });
     this.form.controls.carrera_id.valueChanges.subscribe(id => {
-      this.blocks = []; this.bloqueId = null;
+      this.blocks = [];
+      if (!this.restaurandoSolicitud) this.bloqueId = null;
       if (!id) return;
       this.blocksLoading = true;
       this.service.getAvailableBlocks(id).subscribe({
         next: blocks => { this.blocks = blocks; this.blocksLoading = false; },
         error: ({ status }) => {
           this.blocksLoading = false;
-          this.catalogosError = status === 401 || status === 403
-            ? 'Tu sesión venció. Volvé a ingresar con tu correo.'
-            : status === 404 ? 'No hay una convocatoria activa y abierta.' : 'No se pudieron cargar los bloques disponibles.';
+          this.catalogosError = this.mensajeErrorCatalogo(status, 'No se pudieron cargar los bloques disponibles.');
         },
       });
     });
     const solicitudId = Number(localStorage.getItem('solicitudId'));
     if (Number.isSafeInteger(solicitudId) && solicitudId > 0) {
+      this.solicitudLoading = true;
       this.service.obtener(solicitudId).subscribe({
         next: solicitud => {
+          this.restaurandoSolicitud = true;
           this.solicitudExistente = solicitud;
-          if (solicitud.estado === 'BORRADOR' && solicitud.bloque_id) this.bloqueId = solicitud.bloque_id;
-          if (solicitud.carrera_id && !this.form.controls.carrera_id.value) {
-            this.form.controls.carrera_id.setValue(solicitud.carrera_id);
-          }
+          if (solicitud.carrera_id) this.form.controls.carrera_id.setValue(solicitud.carrera_id);
+          if (solicitud.estado === 'BORRADOR') this.bloqueId = solicitud.bloque_id ?? null;
+          this.restaurandoSolicitud = false;
+          this.solicitudLoading = false;
         },
         error: ({ status }) => {
+          this.solicitudLoading = false;
           if (status === 401 || status === 403) this.catalogosError = 'Tu sesión venció. Volvé a ingresar con tu correo.';
         },
       });
@@ -215,15 +222,16 @@ export class DatosPersonalesComponent implements OnInit {
     return this.blocks.find(block => block.id === this.bloqueId) ?? null;
   }
   guardar() {
-    if (this.loading || this.catalogosLoading || this.catalogosError) return;
+    if (this.loading || this.solicitudLoading || this.catalogosLoading || this.catalogosError) return;
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
     this.loading = true; this.error = ''; this.saved = false;
     if (this.solicitudExistente && !this.puedeEditarBloque) {
+      this.loading = false;
       this.error = 'La solicitud ya no está en borrador; no se puede cambiar el bloque.';
       return;
     }
     const solicitud$ = this.solicitudExistente?.estado === 'BORRADOR'
-      ? this.service.obtener(this.solicitudExistente.id)
+      ? of(this.solicitudExistente)
       : this.service.crear(this.form.getRawValue());
     solicitud$.subscribe({
       next: sol => {

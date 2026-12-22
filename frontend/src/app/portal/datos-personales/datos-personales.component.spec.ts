@@ -43,6 +43,12 @@ describe('DatosPersonalesComponent', () => {
     expect(fixture.nativeElement.querySelector('select[formControlName="convocatoria_id"]')).toBeNull();
   });
 
+  it('mapea cierre o ausencia de convocatoria y autenticación a mensajes accesibles', () => {
+    const component = fixture.componentInstance;
+    expect(component.mensajeErrorCatalogo(404)).toContain('No hay una convocatoria activa');
+    expect(component.mensajeErrorCatalogo(401)).toContain('sesión venció');
+  });
+
   it('carga bloques al elegir carrera y muestra sus horarios', () => {
     const carrera = fixture.nativeElement.querySelector('#carrera') as HTMLSelectElement;
     carrera.value = '1';
@@ -57,6 +63,28 @@ describe('DatosPersonalesComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Bloque mañana');
     expect(fixture.nativeElement.textContent).toContain('4 cupos disponibles');
     expect(fixture.nativeElement.textContent).toContain('Álgebra');
+  });
+
+  it('recupera el borrador del flujo actual antes de permitir reemplazar el bloque', () => {
+    localStorage.setItem('solicitudId', '77');
+    const loadedFixture = TestBed.createComponent(DatosPersonalesComponent);
+    const component = loadedFixture.componentInstance;
+    loadedFixture.detectChanges();
+    expect(component.solicitudLoading).toBeTrue();
+    http.expectOne(r => r.url.endsWith('/catalogos/convocatoria-activa')).flush({
+      id: 3, nombre: 'Ingreso 2026', anio: 2026, activa: true,
+    });
+    http.expectOne(r => r.url.endsWith('/catalogos/carreras')).flush([]);
+    http.expectOne(r => r.url.endsWith('/solicitudes/77')).flush({
+      id: 77, numero: null, estado: 'BORRADOR', carrera_id: 1, bloque_id: 8,
+    });
+    const blocks = http.expectOne(r => r.url.endsWith('/catalogos/bloques'));
+    blocks.flush([{ id: 8, nombre: 'Bloque', disponibles: 1, materias: [] }]);
+    loadedFixture.detectChanges();
+    expect(component.solicitudExistente?.id).toBe(77);
+    expect(component.bloqueId).toBe(8);
+    expect(component.solicitudLoading).toBeFalse();
+    localStorage.removeItem('solicitudId');
   });
 
   it('el formulario empieza inválido y se habilita con los datos obligatorios', () => {
@@ -81,10 +109,19 @@ describe('DatosPersonalesComponent', () => {
     component.solicitudExistente = { id: 12, numero: null, estado: 'RECIBIDA', carrera_id: 1 };
     component.blocks = [{ id: 8, nombre: 'Bloque', disponibles: 1, materias: [] }];
     component.bloqueId = 8;
+    component.form.setValue({
+      apellido: 'Pérez', nombres: 'Ana', dni: '30123456', email: 'ana@example.com',
+      celular: '+5493815555555', fecha_nacimiento: '2000-01-01', domicilio: 'Av. Independencia 1900',
+      discapacidad: false, carrera_id: 1, tipo_ingresante: 'nuevo', acepta_declaracion: true,
+    });
+    http.expectOne(r => r.url.endsWith('/catalogos/bloques')).flush([]);
     fixture.detectChanges();
     expect(component.puedeEditarBloque).toBeFalse();
     expect(fixture.nativeElement.textContent).toContain('no se puede cambiar el bloque');
     expect(fixture.nativeElement.querySelector('input[type="radio"]').disabled).toBeTrue();
+    component.guardar();
+    expect(component.loading).toBeFalse();
+    expect(component.error).toContain('no se puede cambiar');
   });
 
   it('reemplaza el bloque de una solicitud en borrador sin crear otra solicitud', () => {
@@ -101,11 +138,46 @@ describe('DatosPersonalesComponent', () => {
     component.blocks = [{ id: 8, nombre: 'Bloque nuevo', disponibles: 1, materias: [] }];
     component.bloqueId = 8;
     component.guardar();
-    http.expectOne(r => r.url.endsWith('/solicitudes/12')).flush({
-      id: 12, estado: 'BORRADOR', version: 3, carrera_id: 1,
-    });
     const req = http.expectOne(r => r.url.endsWith('/solicitudes/12/bloque'));
     expect(req.request.body).toEqual({ bloque_id: 8 });
     req.flush({ id: 12, estado: 'BORRADOR', version: 4 });
+    expect(component.loading).toBeFalse();
+    expect(component.saved).toBeTrue();
+  });
+
+  it('muestra un mensaje útil cuando el bloque se queda sin cupo', () => {
+    const component = fixture.componentInstance;
+    component.solicitudExistente = { id: 12, numero: null, estado: 'BORRADOR', carrera_id: 1 };
+    component.blocks = [{ id: 8, nombre: 'Bloque', disponibles: 1, materias: [] }];
+    component.bloqueId = 8;
+    component.form.setValue({
+      apellido: 'Pérez', nombres: 'Ana', dni: '30123456', email: 'ana@example.com',
+      celular: '+5493815555555', fecha_nacimiento: '2000-01-01', domicilio: 'Av. Independencia 1900',
+      discapacidad: false, carrera_id: 1, tipo_ingresante: 'nuevo', acepta_declaracion: true,
+    });
+    http.expectOne(r => r.url.endsWith('/catalogos/bloques')).flush([]);
+    component.blocks = [{ id: 8, nombre: 'Bloque', disponibles: 1, materias: [] }];
+    component.bloqueId = 8;
+    component.guardar();
+    http.expectOne(r => r.url.endsWith('/solicitudes/12/bloque'))
+      .flush({ detail: 'El bloque está completo.' }, { status: 409, statusText: 'Conflict' });
+    expect(component.loading).toBeFalse();
+    expect(component.error).toContain('completo');
+  });
+
+  it('mapea errores de autenticación y validación al guardar', () => {
+    const component = fixture.componentInstance;
+    component.form.setValue({
+      apellido: 'Pérez', nombres: 'Ana', dni: '30123456', email: 'ana@example.com',
+      celular: '+5493815555555', fecha_nacimiento: '2000-01-01', domicilio: 'Av. Independencia 1900',
+      discapacidad: false, carrera_id: 1, tipo_ingresante: 'nuevo', acepta_declaracion: true,
+    });
+    http.expectOne(r => r.url.endsWith('/catalogos/bloques')).flush([]);
+    component.guardar();
+    http.expectOne(r => r.url.endsWith('/solicitudes')).flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(component.error).toContain('sesión venció');
+    component.guardar();
+    http.expectOne(r => r.url.endsWith('/solicitudes')).flush({}, { status: 422, statusText: 'Unprocessable Entity' });
+    expect(component.error).toContain('Revisá');
   });
 });
