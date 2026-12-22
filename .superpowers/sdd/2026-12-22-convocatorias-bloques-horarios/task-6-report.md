@@ -61,3 +61,9 @@ Browser-based frontend assertions could not run because the configured Chrome bi
 
 - `npm run build` — passed (`Application bundle generation complete`).
 - `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless --include='src/app/admin/convocatorias/*.spec.ts'` — targeted test bundle compilation passed; Karma could not launch Chrome because `/usr/bin/google-chrome` was not found.
+
+## Round 4 verification
+
+- `npm run build` — passed (`Application bundle generation complete`).
+- `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless --include='src/app/admin/convocatorias/*.spec.ts'` — targeted test bundle compilation passed; Karma could not launch Chrome because `/usr/bin/google-chrome` was not found.
+- `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless` — test compilation started successfully; ChromeHeadless could not launch because `/usr/bin/google-chrome` was not found.
