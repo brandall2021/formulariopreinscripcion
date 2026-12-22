@@ -16,7 +16,9 @@ describe('ConfirmDialogComponent', () => {
   let fixture: ComponentFixture<ConfirmDialogComponent>;
 
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [ConfirmDialogComponent] }).compileComponents();
+    await TestBed.configureTestingModule({
+      imports: [ConfirmDialogComponent, TwoDialogsHostComponent],
+    }).compileComponents();
     fixture = TestBed.createComponent(ConfirmDialogComponent);
     fixture.componentRef.setInput('title', 'Eliminar');
     fixture.componentRef.setInput('message', '¿Desea eliminarlo?');
@@ -44,7 +46,6 @@ describe('ConfirmDialogComponent', () => {
   });
 
   it('assigns unique heading and message IDs to multiple dialog instances', async () => {
-    await TestBed.configureTestingModule({ imports: [TwoDialogsHostComponent] }).compileComponents();
     const hostFixture = TestBed.createComponent(TwoDialogsHostComponent);
     hostFixture.detectChanges();
 
