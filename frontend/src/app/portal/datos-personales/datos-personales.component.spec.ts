@@ -129,6 +129,7 @@ describe('DatosPersonalesComponent', () => {
     component.solicitudExistente = { id: 12, numero: null, estado: 'BORRADOR', carrera_id: 1, bloque_id: 7 };
     component.blocks = [{ id: 8, nombre: 'Bloque nuevo', disponibles: 1, materias: [] }];
     component.bloqueId = 8;
+    const navigate = spyOn((component as any).router, 'navigate').and.returnValue(Promise.resolve(true));
     component.form.setValue({
       apellido: 'Pérez', nombres: 'Ana', dni: '30123456', email: 'ana@example.com',
       celular: '+5493815555555', fecha_nacimiento: '2000-01-01', domicilio: 'Av. Independencia 1900',
@@ -143,6 +144,29 @@ describe('DatosPersonalesComponent', () => {
     req.flush({ id: 12, estado: 'BORRADOR', version: 4 });
     expect(component.loading).toBeFalse();
     expect(component.saved).toBeTrue();
+    expect(navigate).toHaveBeenCalledWith(['/portal/documentos', 12]);
+  });
+
+  it('bloquea crear si no puede recuperar la solicitud existente', () => {
+    const component = fixture.componentInstance;
+    const crear = spyOn((component as any).service, 'crear').and.callThrough();
+    component.cargarSolicitudExistente(88);
+    expect(component.solicitudLoading).toBeTrue();
+    http.expectOne(r => r.url.endsWith('/solicitudes/88'))
+      .flush({ detail: 'error' }, { status: 500, statusText: 'Server Error' });
+    expect(component.solicitudLoading).toBeFalse();
+    expect(component.solicitudLoadError).toContain('No pudimos recuperar');
+    component.guardar();
+    expect(crear).not.toHaveBeenCalled();
+  });
+
+  it('mantiene el manejo de sesión para un fallo auth al recuperar la solicitud', () => {
+    const component = fixture.componentInstance;
+    component.cargarSolicitudExistente(89);
+    http.expectOne(r => r.url.endsWith('/solicitudes/89'))
+      .flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(component.catalogosError).toContain('sesión venció');
+    expect(component.solicitudLoadError).toBe('');
   });
 
   it('muestra un mensaje útil cuando el bloque se queda sin cupo', () => {
@@ -163,6 +187,29 @@ describe('DatosPersonalesComponent', () => {
       .flush({ detail: 'El bloque está completo.' }, { status: 409, statusText: 'Conflict' });
     expect(component.loading).toBeFalse();
     expect(component.error).toContain('completo');
+  });
+
+  it('mapea auth y validación al reemplazar un bloque', () => {
+    const component = fixture.componentInstance;
+    component.solicitudExistente = { id: 12, numero: null, estado: 'BORRADOR', carrera_id: 1 };
+    component.blocks = [{ id: 8, nombre: 'Bloque', disponibles: 1, materias: [] }];
+    component.bloqueId = 8;
+    component.form.setValue({
+      apellido: 'Pérez', nombres: 'Ana', dni: '30123456', email: 'ana@example.com',
+      celular: '+5493815555555', fecha_nacimiento: '2000-01-01', domicilio: 'Av. Independencia 1900',
+      discapacidad: false, carrera_id: 1, tipo_ingresante: 'nuevo', acepta_declaracion: true,
+    });
+    http.expectOne(r => r.url.endsWith('/catalogos/bloques')).flush([]);
+    component.blocks = [{ id: 8, nombre: 'Bloque', disponibles: 1, materias: [] }];
+    component.bloqueId = 8;
+    component.guardar();
+    http.expectOne(r => r.url.endsWith('/solicitudes/12/bloque'))
+      .flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(component.error).toContain('sesión venció');
+    component.guardar();
+    http.expectOne(r => r.url.endsWith('/solicitudes/12/bloque'))
+      .flush({}, { status: 422, statusText: 'Unprocessable Entity' });
+    expect(component.error).toContain('Revisá el bloque');
   });
 
   it('mapea errores de autenticación y validación al guardar', () => {

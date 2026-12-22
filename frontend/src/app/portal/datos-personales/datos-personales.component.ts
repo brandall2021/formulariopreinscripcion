@@ -121,7 +121,11 @@ import { of } from 'rxjs';
         <small id="declaracion-ayuda" class="muted">Tenés que aceptar esta declaración antes de guardar y continuar.</small>
         @if (catalogosLoading) { <p class="muted" role="status">Cargando opciones…</p> }
         @if (catalogosError) { <p class="error" role="alert">{{ catalogosError }}</p> }
-        @if (error) { <p class="error" role="alert">{{ error }}</p> }
+         @if (solicitudLoadError) {
+           <p class="error" role="alert">{{ solicitudLoadError }}</p>
+           <button type="button" class="secondary" (click)="reintentarSolicitud()">Volver a intentar</button>
+         }
+         @if (error) { <p class="error" role="alert">{{ error }}</p> }
         @if (saved) { <p class="success" role="status">Datos guardados. Continuá con la documentación.</p> }
          <button type="submit" [disabled]="form.invalid || loading || solicitudLoading || catalogosLoading || !!catalogosError">
           {{ loading ? 'Guardando…' : 'Guardar y continuar' }}
@@ -160,6 +164,8 @@ export class DatosPersonalesComponent implements OnInit {
   error = '';
   solicitudExistente: Solicitud | null = null;
   solicitudLoading = false;
+  solicitudLoadError = '';
+  private solicitudIdPendiente: number | null = null;
   private restaurandoSolicitud = false;
   mensajeErrorCatalogo(status: number, fallback = 'No se pudieron cargar las opciones.') {
     return status === 401 || status === 403
@@ -194,9 +200,13 @@ export class DatosPersonalesComponent implements OnInit {
       });
     });
     const solicitudId = Number(localStorage.getItem('solicitudId'));
-    if (Number.isSafeInteger(solicitudId) && solicitudId > 0) {
-      this.solicitudLoading = true;
-      this.service.obtener(solicitudId).subscribe({
+    if (Number.isSafeInteger(solicitudId) && solicitudId > 0) this.cargarSolicitudExistente(solicitudId);
+  }
+  cargarSolicitudExistente(solicitudId: number) {
+    this.solicitudIdPendiente = solicitudId;
+    this.solicitudLoading = true;
+    this.solicitudLoadError = '';
+    this.service.obtener(solicitudId).subscribe({
         next: solicitud => {
           this.restaurandoSolicitud = true;
           this.solicitudExistente = solicitud;
@@ -207,10 +217,16 @@ export class DatosPersonalesComponent implements OnInit {
         },
         error: ({ status }) => {
           this.solicitudLoading = false;
-          if (status === 401 || status === 403) this.catalogosError = 'Tu sesión venció. Volvé a ingresar con tu correo.';
+          if (status === 401 || status === 403) {
+            this.catalogosError = 'Tu sesión venció. Volvé a ingresar con tu correo.';
+          } else {
+            this.solicitudLoadError = 'No pudimos recuperar tu solicitud. No se creó una nueva para evitar duplicados.';
+          }
         },
-      });
-    }
+    });
+  }
+  reintentarSolicitud() {
+    if (this.solicitudIdPendiente) this.cargarSolicitudExistente(this.solicitudIdPendiente);
   }
   get puedeEditarBloque() {
     return !this.solicitudExistente || this.solicitudExistente.estado === 'BORRADOR';
@@ -222,7 +238,7 @@ export class DatosPersonalesComponent implements OnInit {
     return this.blocks.find(block => block.id === this.bloqueId) ?? null;
   }
   guardar() {
-    if (this.loading || this.solicitudLoading || this.catalogosLoading || this.catalogosError) return;
+    if (this.loading || this.solicitudLoading || this.solicitudLoadError || this.catalogosLoading || this.catalogosError) return;
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
     this.loading = true; this.error = ''; this.saved = false;
     if (this.solicitudExistente && !this.puedeEditarBloque) {
