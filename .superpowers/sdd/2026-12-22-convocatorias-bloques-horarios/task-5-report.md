@@ -28,3 +28,10 @@ Browser-based frontend tests could not execute in this environment because the c
 - `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless --include='src/app/portal/datos-personales/datos-personales.component.spec.ts' --include='src/app/portal/seguimiento/seguimiento.component.spec.ts'` — test bundles compiled successfully, then Karma failed twice because `/tmp/opencode/chrome-headless-nosandbox` could not execute `/usr/bin/google-chrome` (not installed).
 
 Round 1 adds existing-draft loading/replacement, confirmed/non-draft protection, explicit 404 active-convocation messaging, block-only selection payload coverage, and tracking response-shape coverage.
+
+## Round 2 fixes verification
+
+- `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless --include='src/app/portal/datos-personales/datos-personales.component.spec.ts' --include='src/app/portal/seguimiento/seguimiento.component.spec.ts'` — test bundles compiled successfully; Karma then failed twice because `/tmp/opencode/chrome-headless-nosandbox` could not execute `/usr/bin/google-chrome` (not installed).
+- `cd frontend && npm run build` — passed; Angular application bundle generated successfully.
+
+Round 2 ensures the local-storage draft GET completes before submit, preserves its block while initializing the career, uses `selectBlock` for replacement, resets loading for protected confirmed requests, and covers payload/error/navigation/state recovery cases.
