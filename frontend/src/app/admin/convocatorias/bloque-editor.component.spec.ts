@@ -1,12 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { AdminConvocatoriasService } from './admin-convocatorias.service';
 import { BloqueEditorComponent } from './bloque-editor.component';
 
 describe('BloqueEditorComponent', () => {
   function create() {
     const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService', [
-      'listConvocatorias', 'listMaterias', 'listCarreras', 'listBloques', 'occupancy', 'addQuota',
+      'listConvocatorias', 'listMaterias', 'listCarreras', 'listBloques', 'occupancy', 'listQuotaIncrements', 'addQuota',
       'updateBlock', 'createSchedule', 'updateSchedule',
     ]);
     service.listConvocatorias.and.returnValue(of([]));
@@ -17,6 +17,10 @@ describe('BloqueEditorComponent', () => {
       bloque_id: 1, cupo_inicial: 0, incrementos: 0, capacidad_efectiva: 0,
       ocupados: 0, disponibles: 0,
     }));
+    service.listQuotaIncrements.and.returnValue(of([{
+      id: 9, bloque_id: 1, cantidad: 2, fecha: '2027-01-01',
+      actor_usuario_id: 1, idempotency_key: 'persisted', created_at: '',
+    }]));
     service.addQuota.and.returnValue(of({
       id: 10, bloque_id: 1, cantidad: 3, fecha: '2027-01-01',
       actor_usuario_id: 1, idempotency_key: 'key', created_at: '',
@@ -94,6 +98,43 @@ describe('BloqueEditorComponent', () => {
     const service = TestBed.inject(AdminConvocatoriasService) as jasmine.SpyObj<AdminConvocatoriasService>;
     expect(service.updateSchedule).not.toHaveBeenCalled();
     expect(component.subjects()[0].hora_inicio).toBe('08:00');
+  });
+
+  it('patches materia_id for an existing subject and keeps it after reload', () => {
+    const component = create();
+    const block = { id: 1, convocatoria_id: 1, carrera_id: 1, nombre: 'Mañana', cupo_inicial: 5, activo: true, horarios: [] };
+    component.editarBloque(block);
+    component.subjects.set([{ name: 'Materia', id: 19, bloque_id: 1, materia_id: 1, dia_semana: 1, hora_inicio: '08:00', hora_fin: '09:00' }]);
+    component.editSubject(component.subjects()[0], '2', 'materia_id');
+    const service = TestBed.inject(AdminConvocatoriasService) as jasmine.SpyObj<AdminConvocatoriasService>;
+    expect(service.updateSchedule).toHaveBeenCalledWith(1, 19, { materia_id: 2 });
+    expect(component.subjects()[0].materia_id).toBe(2);
+  });
+
+  it('loads persisted dated quota history when selecting a block', () => {
+    const component = create();
+    component.editarBloque({ id: 1, convocatoria_id: 1, carrera_id: 1, nombre: 'Mañana', cupo_inicial: 5, activo: true, horarios: [] });
+    const service = TestBed.inject(AdminConvocatoriasService) as jasmine.SpyObj<AdminConvocatoriasService>;
+    expect(service.listQuotaIncrements).toHaveBeenCalledWith(1);
+    expect(component.history()[0].fecha).toBe('2027-01-01');
+  });
+
+  it('keeps saving true until block and all schedule calls complete', () => {
+    const component = create();
+    const update = new Subject<any>();
+    const schedule = new Subject<any>();
+    const service = TestBed.inject(AdminConvocatoriasService) as jasmine.SpyObj<AdminConvocatoriasService>;
+    service.updateBlock.and.returnValue(update);
+    service.createSchedule.and.returnValue(schedule);
+    component.selectedBlock.set({ id: 1, convocatoria_id: 1, carrera_id: 1, nombre: 'Mañana', cupo_inicial: 5, activo: true, horarios: [] });
+    component.form.patchValue({ convocatoria_id: 1, carrera_id: 1, nombre: 'Mañana', cupo_inicial: 5, activo: true });
+    component.subjects.set([{ name: 'Nueva', materia_id: 1, dia_semana: 1, hora_inicio: '08:00', hora_fin: '09:00' }]);
+    component.guardarBloque();
+    expect(component.saving()).toBeTrue();
+    update.next({ id: 1, convocatoria_id: 1, carrera_id: 1, nombre: 'Mañana', cupo_inicial: 5, activo: true, horarios: [] });
+    expect(component.saving()).toBeTrue();
+    schedule.next({ id: 20, bloque_id: 1, materia_id: 1, dia_semana: 1, hora_inicio: '08:00', hora_fin: '09:00' });
+    expect(component.saving()).toBeFalse();
   });
 
   it('retains one key when the same quota submission is retried after failure', () => {

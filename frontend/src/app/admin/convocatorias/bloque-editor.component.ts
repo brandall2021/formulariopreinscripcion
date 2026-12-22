@@ -28,9 +28,9 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
         @for(s of subjects();track s.id ?? $index){<div class="subject"><label>Materia<select [value]="s.materia_id" (change)="editSubject(s,$any($event.target).value,'materia_id')">@for(m of materias();track m.id){<option [value]="m.id">{{m.nombre}}</option>}</select></label>
           <label>Día (1–7)<input type="number" min="1" max="7" [value]="s.dia_semana" (change)="editSubject(s,$any($event.target).value,'dia_semana')"></label>
           <label>Inicio<input type="time" pattern="[0-9]{2}:[0-9]{2}" [value]="s.hora_inicio" (change)="editSubject(s,$any($event.target).value,'hora_inicio')"></label>
-          <label>Fin<input type="time" pattern="[0-9]{2}:[0-9]{2}" [value]="s.hora_fin" (change)="editSubject(s,$any($event.target).value,'hora_fin')"></label><button type="button" (click)="removeSubject(s)">Quitar</button>
+          <label>Fin<input type="time" pattern="[0-9]{2}:[0-9]{2}" [value]="s.hora_fin" (change)="editSubject(s,$any($event.target).value,'hora_fin')"></label><button type="button" (click)="removeSubject(s)" [disabled]="saving()">Quitar</button>
           @if(subjectError(s)){<small class="error">{{subjectError(s)}}</small>}</div>}
-        <button type="button" (click)="addSubject()" [disabled]="!newSubjectValid()">Agregar materia</button>
+        <button type="button" (click)="addSubject()" [disabled]="!newSubjectValid() || saving()">Agregar materia</button>
       </div>}
       @if(selectedBlock();as b){<div class="admin-panel"><h3>Cupos y ocupación</h3>@if(occupancy();as o){<p>Inicial: {{o.cupo_inicial}} · Adiciones persistidas: {{o.incrementos}} · Capacidad efectiva: {{o.capacidad_efectiva}} · Ocupados: {{o.ocupados}} · Disponibles: {{o.disponibles}}</p>}
         <form [formGroup]="quotaForm" (ngSubmit)="submitQuota()"><label>Cantidad positiva<input type="number" min="1" step="1" formControlName="cantidad"></label><label>Fecha<input type="date" formControlName="fecha"></label><button [disabled]="quotaForm.invalid || quotaSaving()">Agregar cupos</button></form>
@@ -69,11 +69,11 @@ export class BloqueEditorComponent implements OnInit {
   setCarreraFilter(value: string) { this.carreraFilter.set(Number(value)); }
   convocatoriaNombre(id: number) { return this.convocatorias().find(c => c.id === id)?.nombre ?? `#${id}`; }
   carreraNombre(id: number) { return this.carreras().find(c => c.id === id)?.nombre ?? `#${id}`; }
-  nuevoBloque() { this.selectedBlock.set(null); this.subjects.set([]); this.form.reset({ convocatoria_id: 0, carrera_id: 0, nombre: '', cupo_inicial: 0, activo: true }); }
+  nuevoBloque() { this.selectedBlock.set(null); this.subjects.set([]); this.history.set([]); this.occupancy.set(null); this.form.reset({ convocatoria_id: 0, carrera_id: 0, nombre: '', cupo_inicial: 0, activo: true }); }
   editarBloque(block: Bloque) {
-    this.selectedBlock.set(block); this.form.patchValue({ convocatoria_id: block.convocatoria_id, carrera_id: block.carrera_id, nombre: block.nombre, cupo_inicial: block.cupo_inicial, activo: block.activo });
+    this.selectedBlock.set(block); this.history.set([]); this.form.patchValue({ convocatoria_id: block.convocatoria_id, carrera_id: block.carrera_id, nombre: block.nombre, cupo_inicial: block.cupo_inicial, activo: block.activo });
     this.subjects.set(block.horarios.map(s => ({ ...s, name: this.materias().find(m => m.id === s.materia_id)?.nombre ?? '' })));
-    this.refreshOccupancy(block.id);
+    this.loadBlockState(block.id);
   }
   guardarBloque() {
     if (this.form.invalid || !this.validSubjects() || this.saving()) return;
@@ -83,7 +83,7 @@ export class BloqueEditorComponent implements OnInit {
       ? this.service.updateBlock(this.selectedBlock()!.id, { nombre: value.nombre, cupo_inicial: value.cupo_inicial, activo: value.activo })
       : this.service.createBlock(body);
     request.subscribe({ next: block => {
-      const current = this.selectedBlock(); this.success.set('Bloque guardado.'); this.saving.set(false);
+      const current = this.selectedBlock(); this.success.set('Bloque guardado.');
       if (current) this.syncSchedules(current.id); else {
         this.selectedBlock.set(block); this.subjects.set(block.horarios.map(s => ({ ...s, name: this.materiaNombre(s.materia_id) })));
         this.refreshOccupancy(block.id);
@@ -98,13 +98,13 @@ export class BloqueEditorComponent implements OnInit {
         pending++;
         this.service.updateSchedule(blockId, subject.id, this.scheduleUpdate(subject)).subscribe({
           next: () => this.scheduleSaved(blockId, --pending),
-          error: e => { this.mensajeError(e); this.saving.set(false); },
+          error: e => { this.mensajeError(e); this.scheduleSaved(blockId, --pending); },
         });
       } else {
         pending++;
         this.service.createSchedule(blockId, this.schedule(subject)).subscribe({
           next: () => this.scheduleSaved(blockId, --pending),
-          error: e => { this.mensajeError(e); this.saving.set(false); },
+          error: e => { this.mensajeError(e); this.scheduleSaved(blockId, --pending); },
         });
       }
     }
@@ -124,6 +124,7 @@ export class BloqueEditorComponent implements OnInit {
     this.subjects.update(rows => [...rows, { materia_id: first.id, dia_semana: 1, hora_inicio: '08:00', hora_fin: '09:00', name: first.nombre }]);
   }
   editSubject(subject: SubjectRow, raw: string, field: keyof Schedule) {
+    if (this.saving()) return;
     const previous = { ...subject };
     const value = field === 'materia_id' || field === 'dia_semana' ? Number(raw) : raw;
     this.subjects.update(rows => rows.map(s => s === subject ? { ...s, [field]: value, name: field === 'materia_id' ? this.materiaNombre(Number(raw)) : s.name } : s));
@@ -134,16 +135,26 @@ export class BloqueEditorComponent implements OnInit {
       return;
     }
     if (subject.id && this.selectedBlock()) {
-      const patch = field === 'dia_semana' ? { dia_semana: Number(value) } :
+      this.saving.set(true);
+      const patch = field === 'materia_id' ? { materia_id: Number(value) } :
+        field === 'dia_semana' ? { dia_semana: Number(value) } :
         field === 'hora_inicio' ? { hora_inicio: String(value) } :
         field === 'hora_fin' ? { hora_fin: String(value) } : {};
       this.service.updateSchedule(this.selectedBlock()!.id, subject.id, patch).subscribe({
-        error: e => { this.subjects.update(rows => rows.map(s => s === changed ? previous : s)); this.mensajeError(e); },
+        next: () => this.saving.set(false),
+        error: e => { this.subjects.update(rows => rows.map(s => s === changed ? previous : s)); this.saving.set(false); this.mensajeError(e); },
       });
     }
   }
   removeSubject(subject: SubjectRow) {
-    if (subject.id && this.selectedBlock()) this.service.deleteSchedule(this.selectedBlock()!.id, subject.id).subscribe({ next: () => this.subjects.update(rows => rows.filter(s => s !== subject)), error: e => this.mensajeError(e) });
+    if (this.saving()) return;
+    if (subject.id && this.selectedBlock()) {
+      this.saving.set(true);
+      this.service.deleteSchedule(this.selectedBlock()!.id, subject.id).subscribe({
+        next: () => { this.subjects.update(rows => rows.filter(s => s !== subject)); this.saving.set(false); },
+        error: e => { this.saving.set(false); this.mensajeError(e); },
+      });
+    }
     else this.subjects.update(rows => rows.filter(s => s !== subject));
   }
   subjectError(s: Schedule) {
@@ -160,13 +171,17 @@ export class BloqueEditorComponent implements OnInit {
     this.quotaSaving.set(true); const value = this.quotaForm.getRawValue();
     this.quotaSubmissionKey ??= crypto.randomUUID();
     this.service.addQuota(this.selectedBlock()!.id, { cantidad: value.cantidad, fecha: value.fecha, idempotency_key: this.quotaSubmissionKey }).subscribe({
-      next: quota => { this.history.update(h => [...h, quota]); this.quotaSubmissionKey = null; this.quotaSaving.set(false); this.success.set('Cupos agregados.'); this.refreshOccupancy(this.selectedBlock()!.id); this.quotaForm.reset({ cantidad: 0, fecha: '' }); },
+      next: quota => { this.quotaSubmissionKey = null; this.quotaSaving.set(false); this.success.set('Cupos agregados.'); this.loadBlockState(this.selectedBlock()!.id); this.quotaForm.reset({ cantidad: 0, fecha: '' }); },
       error: e => { this.quotaSaving.set(false); this.mensajeError(e); },
     });
   }
   quotaPayload(fecha: string) { this.quotaSubmissionKey ??= crypto.randomUUID(); return { cantidad: this.quotaForm.controls.cantidad.value, fecha, idempotency_key: this.quotaSubmissionKey }; }
   quotaIdempotencyKey() { return this.quotaSubmissionKey; }
   refreshOccupancy(id: number) { this.service.occupancy(id).subscribe(v => this.occupancy.set(v), e => this.mensajeError(e)); }
+  loadBlockState(id: number) {
+    this.refreshOccupancy(id);
+    this.service.listQuotaIncrements(id).subscribe(v => this.history.set(v), e => this.mensajeError(e));
+  }
   private schedule(s: Schedule): Schedule { return { materia_id: s.materia_id, dia_semana: s.dia_semana, hora_inicio: s.hora_inicio, hora_fin: s.hora_fin }; }
   private scheduleUpdate(s: Schedule) { return { dia_semana: s.dia_semana, hora_inicio: s.hora_inicio, hora_fin: s.hora_fin }; }
   private materiaNombre(id: number) { return this.materias().find(m => m.id === id)?.nombre ?? ''; }

@@ -9,6 +9,7 @@ from app.auth.deps import require_roles
 from app.auth.models import Usuario
 from app.catalogos.academic_models import (
     Bloque,
+    BloqueCupoIncremento,
     BloqueMateriaHorario,
     Materia,
 )
@@ -50,6 +51,7 @@ class ConvocatoriaUpdate(BaseModel):
 
 
 class HorarioUpdate(BaseModel):
+    materia_id: int | None = None
     dia_semana: int | None = Field(default=None, ge=1, le=7)
     hora_inicio: time | None = None
     hora_fin: time | None = None
@@ -320,6 +322,16 @@ def update_horario(item_id: int, schedule_id: int, payload: HorarioUpdate,
     ).first()
     if item is None:
         _not_found("horario no encontrado")
+    if payload.materia_id is not None:
+        if db.get(Materia, payload.materia_id) is None:
+            _not_found("materia no encontrada")
+        duplicate = db.query(BloqueMateriaHorario).filter(
+            BloqueMateriaHorario.bloque_id == item_id,
+            BloqueMateriaHorario.materia_id == payload.materia_id,
+            BloqueMateriaHorario.id != schedule_id,
+        ).first()
+        if duplicate is not None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "materia duplicada dentro del bloque")
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(item, key, value)
     if item.hora_inicio >= item.hora_fin:
@@ -328,6 +340,15 @@ def update_horario(item_id: int, schedule_id: int, payload: HorarioUpdate,
     db.commit()
     db.refresh(item)
     return item
+
+
+@router.get("/bloques/{item_id}/cupos", response_model=list[AdminQuotaOut],
+            dependencies=[reader])
+def quota_history(item_id: int, db: Session = Depends(get_db)):
+    _block(db, item_id)
+    return db.query(BloqueCupoIncremento).filter(
+        BloqueCupoIncremento.bloque_id == item_id
+    ).order_by(BloqueCupoIncremento.fecha, BloqueCupoIncremento.id).all()
 
 
 @router.delete("/bloques/{item_id}/horarios/{schedule_id}", dependencies=[admin])

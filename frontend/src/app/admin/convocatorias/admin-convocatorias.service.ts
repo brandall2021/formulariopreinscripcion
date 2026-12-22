@@ -27,7 +27,7 @@ export interface BlockRequest {
 export interface BlockUpdateRequest { nombre?: string; cupo_inicial?: number; activo?: boolean; }
 export interface MateriaUpdateRequest { nombre?: string; activa?: boolean; }
 export interface ScheduleUpdateRequest {
-  dia_semana?: number; hora_inicio?: string; hora_fin?: string;
+  materia_id?: number; dia_semana?: number; hora_inicio?: string; hora_fin?: string;
 }
 export interface Bloque extends BlockRequest { id: number; activo: boolean; horarios: Schedule[]; }
 export interface Occupancy {
@@ -83,6 +83,9 @@ export class AdminConvocatoriasService {
   }
   addQuota(blockId: number, body: QuotaRequest): Observable<Quota> {
     return this.api.post(`/admin/bloques/${blockId}/cupos`, body);
+  }
+  listQuotaIncrements(blockId: number): Observable<Quota[]> {
+    return this.api.get(`/admin/bloques/${blockId}/cupos`);
   }
   occupancy(blockId: number): Observable<Occupancy> {
     return this.api.get(`/admin/bloques/${blockId}/ocupacion`);
