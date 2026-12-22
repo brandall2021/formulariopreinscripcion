@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { AdminConvocatoriasService, Convocatoria } from './admin-convocatorias.service';
 import { ConvocatoriasComponent } from './convocatorias.component';
 
@@ -36,8 +36,26 @@ describe('ConvocatoriasComponent', () => {
     const fixture = TestBed.createComponent(ConvocatoriasComponent);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-page-header')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('h1#conv-title')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('app-status-badge')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('app-responsive-table')).toBeTruthy();
+  });
+
+  it('keeps the empty table hidden until the initial request finishes', () => {
+    const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService', ['listConvocatorias']);
+    const response = new Subject<Convocatoria[]>();
+    service.listConvocatorias.and.returnValue(response);
+    TestBed.configureTestingModule({ imports: [ConvocatoriasComponent], providers: [
+      { provide: AdminConvocatoriasService, useValue: service },
+    ]});
+    const fixture = TestBed.createComponent(ConvocatoriasComponent);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.loading()).toBeTrue();
+    expect(fixture.nativeElement.textContent).not.toContain('No hay convocatorias.');
+    response.next([]);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.loading()).toBeFalse();
+    expect(fixture.nativeElement.textContent).toContain('No hay convocatorias.');
   });
 
   it('edits dates and sends an update payload', () => {

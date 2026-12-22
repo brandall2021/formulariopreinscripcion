@@ -327,6 +327,9 @@ describe('AdminAlumnosComponent', () => {
     if (!paginaAdmin) return;
     const tabla = paginaAdmin.querySelector('.admin-table-wrap') as HTMLElement;
     expect(paginaAdmin.querySelector('header.admin-page-header h1.admin-page-title')).toBeTruthy();
+    expect(paginaAdmin.querySelector('app-page-header')).toBeTruthy();
+    expect(paginaAdmin.querySelector('app-status-badge')).toBeTruthy();
+    expect(paginaAdmin.querySelector('app-responsive-table')).toBeTruthy();
     expect(paginaAdmin.querySelector('form.admin-panel')).toBeTruthy();
     expect(tabla).toBeTruthy();
     if (!tabla) return;

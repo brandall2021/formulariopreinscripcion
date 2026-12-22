@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { DashboardComponent } from './dashboard.component';
 
@@ -49,6 +49,17 @@ describe('DashboardComponent', () => {
     expect(pagina.querySelector('header.admin-page-header h1.admin-page-title')).toBeTruthy();
     expect(pagina.querySelectorAll('.admin-panel').length).toBeGreaterThanOrEqual(2);
     expect(pagina.querySelector('app-page-header')).toBeTruthy();
-    expect(pagina.querySelector('app-feedback-state')).toBeTruthy();
+    expect(pagina.querySelector('app-feedback-state')).toBeFalsy();
+  });
+
+  it('shows feedback only while the initial report is loading and after an error', () => {
+    const response = new Subject<unknown>();
+    api.get.and.returnValue(response as never);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-feedback-state')).toBeTruthy();
+    response.error(new Error('offline'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.feedback-state--error')).toBeTruthy();
+    expect(fixture.nativeElement.textContent).not.toContain('No hay solicitudes todavía.');
   });
 });

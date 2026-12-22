@@ -14,6 +14,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge.component';
     <section class="stack admin-page" aria-labelledby="conv-title">
        <app-page-header title="Convocatorias" headingId="conv-title"
          description="Gestioná fechas y activación. Solo una convocatoria puede estar activa." />
+       @if (loading()) { <app-feedback-state kind="loading" message="Cargando convocatorias…" /> }
        @if (error()) { <app-feedback-state kind="error" [message]="error()" /> } @if (success()) { <p class="ok" role="status">{{success()}}</p> }
       <form class="admin-panel" [formGroup]="form" (ngSubmit)="guardar()"><h3>{{editing() ? 'Editar convocatoria' : 'Nueva convocatoria'}}</h3>
         <label>Nombre<input formControlName="nombre"></label><label>Año<input formControlName="anio" type="number"></label>
@@ -22,18 +23,20 @@ import { StatusBadgeComponent } from '../../shared/status-badge.component';
         <div class="actions"><button [disabled]="form.invalid || saving()">{{saving() ? 'Guardando…' : (editing() ? 'Actualizar' : 'Crear')}}</button>
           @if(editing()){<button type="button" class="button button-ghost" (click)="cancelarEdicion()">Cancelar</button>}</div>
       </form>
-       <app-responsive-table><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Nombre</th><th>Año</th><th>Apertura</th><th>Cierre</th><th>Estado</th><th>Acciones</th></tr></thead>
+       @if (!loading() && !initialError()) { <app-responsive-table><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Nombre</th><th>Año</th><th>Apertura</th><th>Cierre</th><th>Estado</th><th>Acciones</th></tr></thead>
       <tbody>@for(item of convocatorias();track item.id){<tr><td>{{item.nombre}}</td><td>{{item.anio}}</td><td>{{item.fecha_apertura || '—'}}</td><td>{{item.fecha_cierre || '—'}}</td>
          <td><app-status-badge [label]="item.activa ? 'Activa' : 'Inactiva'"
            [variant]="item.activa ? 'success' : 'neutral'" /></td><td class="actions"><button type="button" (click)="editar(item)">Editar</button>
         @if(item.activa){<button type="button" (click)="desactivar(item)">Desactivar</button>}@else{<button type="button" (click)="activar(item)">Activar</button>}</td></tr>}
-       @empty{<tr><td colspan="6">No hay convocatorias.</td></tr>}</tbody></table></div></app-responsive-table>
+       @empty{<tr><td colspan="6">No hay convocatorias.</td></tr>}</tbody></table></div></app-responsive-table> }
     </section>`,
 })
 export class ConvocatoriasComponent implements OnInit {
   private service = inject(AdminConvocatoriasService);
   private fb = inject(FormBuilder);
-  readonly convocatorias = signal<Convocatoria[]>([]);
+   readonly convocatorias = signal<Convocatoria[]>([]);
+   readonly loading = signal(true);
+   readonly initialError = signal(false);
   readonly error = signal(''); readonly success = signal(''); readonly saving = signal(false);
   readonly editing = signal<Convocatoria | null>(null);
   readonly form = this.fb.nonNullable.group({
@@ -42,7 +45,14 @@ export class ConvocatoriasComponent implements OnInit {
     fecha_apertura: [''], fecha_cierre: [''],
   });
   ngOnInit() { this.cargar(); }
-  cargar() { this.service.listConvocatorias().subscribe({ next: v => this.convocatorias.set(v), error: e => this.mensajeError(e) }); }
+  cargar() {
+    this.loading.set(true);
+    this.initialError.set(false);
+    this.service.listConvocatorias().subscribe({
+      next: v => { this.convocatorias.set(v); this.loading.set(false); },
+      error: e => { this.loading.set(false); this.initialError.set(true); this.mensajeError(e); },
+    });
+  }
   editar(item: Convocatoria) {
     this.editing.set(item);
     this.form.patchValue({ nombre: item.nombre, anio: item.anio, fecha_apertura: item.fecha_apertura ?? '', fecha_cierre: item.fecha_cierre ?? '' });

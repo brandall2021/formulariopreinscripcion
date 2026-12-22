@@ -20,8 +20,11 @@ import { ResponsiveTableComponent } from '../../shared/responsive-table.componen
     <div class="admin-page">
       <app-page-header title="Auditoría documental"
         description="Exportaciones del legajo de un alumno y del listado de solicitudes." />
+      @if (loading()) { <app-feedback-state kind="loading" message="Cargando exportaciones…" /> }
       @if (errorCarga()) { <app-feedback-state kind="error" [message]="errorCarga()" /> }
+      @if (errorListado()) { <p role="alert">{{ errorListado() }}</p> }
 
+      @if (!loading() && !initialError()) {
     <section class="admin-panel">
       <h2>Exportar legajo del alumno</h2>
       <p>El ZIP incluye los datos del alumno, sus solicitudes y todas las versiones disponibles de los documentos. El archivo legajo.json identifica las versiones faltantes.</p>
@@ -73,7 +76,7 @@ import { ResponsiveTableComponent } from '../../shared/responsive-table.componen
         <app-feedback-state kind="empty" message="No hay solicitudes que coincidan con la búsqueda." />
       }
       @if (errorLegajo()) { <p role="alert">{{ errorLegajo() }}</p> }
-    </section>
+    </section> }
 
     <section class="admin-panel">
       <h2>Listado de alumnos</h2>
@@ -119,7 +122,10 @@ export class ExportacionesComponent implements OnInit {
   readonly exportandoListado = signal(false);
   readonly errorLegajo = signal('');
   readonly errorListado = signal('');
-  readonly errorCarga = signal('');
+   readonly errorCarga = signal('');
+   readonly loading = signal(true);
+   readonly initialError = signal(false);
+   private initialLoadsPending = 0;
 
   readonly solicitudesFiltradas = computed(() => {
     const texto = this.busquedaLegajo().trim().toLowerCase();
@@ -133,14 +139,20 @@ export class ExportacionesComponent implements OnInit {
   });
 
   ngOnInit() {
+    this.initialLoadsPending = 2;
     this.auditoria.solicitudes().subscribe({
-      next: filas => this.solicitudes.set(filas),
-      error: () => this.errorCarga.set('No se pudo cargar el listado de solicitudes.'),
+      next: filas => { this.solicitudes.set(filas); this.initialLoadDone(); },
+      error: () => { this.initialError.set(true); this.errorCarga.set('No se pudo cargar el listado de solicitudes.'); this.initialLoadDone(); },
     });
     this.auditoria.carreras().subscribe({
-      next: carreras => this.carreras.set(carreras),
-      error: () => this.errorListado.set('No se pudieron cargar las opciones de carrera.'),
+      next: carreras => { this.carreras.set(carreras); this.initialLoadDone(); },
+      error: () => { this.initialError.set(true); this.errorListado.set('No se pudieron cargar las opciones de carrera.'); this.initialLoadDone(); },
     });
+  }
+
+  private initialLoadDone() {
+    this.initialLoadsPending -= 1;
+    if (!this.initialLoadsPending) this.loading.set(false);
   }
 
   exportarLegajo(sol: SolicitudAuditoria) {

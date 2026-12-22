@@ -119,6 +119,19 @@ describe('BloqueEditorComponent', () => {
     expect(component.history()[0].fecha).toBe('2027-01-01');
   });
 
+  it('exposes the shared header, status badge, table and quota values', () => {
+    const component = create();
+    component.bloques.set([{
+      id: 1, convocatoria_id: 1, carrera_id: 1, nombre: 'Mañana',
+      cupo_inicial: 5, activo: true, horarios: [],
+    }]);
+    const fixture = TestBed.createComponent(BloqueEditorComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-page-header')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('h1#blocks-title')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('app-responsive-table')).toBeTruthy();
+  });
+
   it('keeps saving true until block and all schedule calls complete', () => {
     const component = create();
     const update = new Subject<any>();

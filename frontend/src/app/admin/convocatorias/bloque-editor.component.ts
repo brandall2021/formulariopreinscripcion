@@ -17,13 +17,14 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
      PageHeaderComponent, ResponsiveTableComponent, StatusBadgeComponent],
   styles: [`.actions{display:flex;gap:8px;flex-wrap:wrap}.error{color:#8a0f19;font-weight:650}.subject{display:grid;grid-template-columns:1.5fr repeat(3,1fr) auto;gap:8px;align-items:end;margin:8px 0}.filters{display:flex;gap:12px;flex-wrap:wrap}`],
   template: `
-     <section class="stack admin-page" aria-labelledby="blocks-title"><app-page-header title="Bloques y horarios"
+     <section class="stack admin-page" aria-labelledby="blocks-title"><app-page-header title="Bloques y horarios" headingId="blocks-title"
        description="Configurá bloques, materias, horarios y cupos." />
+       @if(loading()){<app-feedback-state kind="loading" message="Cargando configuración académica…" />}
        @if(error()){<app-feedback-state kind="error" [message]="error()" />} @if(success()){<p role="status">{{success()}}</p>}
       <div class="admin-panel filters"><label>Filtrar convocatoria<select [value]="convocatoriaFilter()" (change)="setConvocatoriaFilter($any($event.target).value)"><option value="0">Todas</option>@for(c of convocatorias();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
       <label>Filtrar carrera<select [value]="carreraFilter()" (change)="setCarreraFilter($any($event.target).value)"><option value="0">Todas</option>@for(c of carreras();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label></div>
-       <app-responsive-table><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Bloque</th><th>Convocatoria</th><th>Carrera</th><th>Cupo inicial</th><th>Estado</th><th></th></tr></thead><tbody>
-       @for(b of bloquesFiltrados();track b.id){<tr><td>{{b.nombre}}</td><td>{{convocatoriaNombre(b.convocatoria_id)}}</td><td>{{carreraNombre(b.carrera_id)}}</td><td>{{b.cupo_inicial}}</td><td><app-status-badge [label]="b.activo?'Activo':'Inactivo'" [variant]="b.activo?'success':'neutral'" /></td><td><button type="button" (click)="editarBloque(b)">Editar</button></td></tr>}@empty{<tr><td colspan="6">No hay bloques.</td></tr>}</tbody></table></div></app-responsive-table>
+       @if(!loading() && !initialError()){<app-responsive-table><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Bloque</th><th>Convocatoria</th><th>Carrera</th><th>Cupo inicial</th><th>Estado</th><th></th></tr></thead><tbody>
+       @for(b of bloquesFiltrados();track b.id){<tr><td>{{b.nombre}}</td><td>{{convocatoriaNombre(b.convocatoria_id)}}</td><td>{{carreraNombre(b.carrera_id)}}</td><td>{{b.cupo_inicial}}</td><td><app-status-badge [label]="b.activo?'Activo':'Inactivo'" [variant]="b.activo?'success':'neutral'" /></td><td><button type="button" (click)="editarBloque(b)">Editar</button></td></tr>}@empty{<tr><td colspan="6">No hay bloques.</td></tr>}</tbody></table></div></app-responsive-table>}
       <form class="admin-panel" [formGroup]="form" (ngSubmit)="guardarBloque()"><h3>{{selectedBlock()?'Editar bloque':'Nuevo bloque'}}</h3>
         <label>Convocatoria<select formControlName="convocatoria_id">@for(c of convocatorias();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
         <label>Carrera<select formControlName="carrera_id">@for(c of carreras();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
@@ -52,7 +53,10 @@ export class BloqueEditorComponent implements OnInit {
   readonly subjects = signal<SubjectRow[]>([]); readonly selectedBlock = signal<Bloque | null>(null);
   readonly occupancy = signal<Occupancy | null>(null); readonly history = signal<Quota[]>([]);
   readonly convocatoriaFilter = signal(0); readonly carreraFilter = signal(0);
-  readonly error = signal(''); readonly success = signal(''); readonly saving = signal(false); readonly quotaSaving = signal(false);
+   readonly error = signal(''); readonly success = signal(''); readonly loading = signal(true);
+   readonly saving = signal(false); readonly quotaSaving = signal(false);
+   readonly initialError = signal(false);
+   private initialLoadsPending = 0;
   readonly form = this.fb.nonNullable.group({
     convocatoria_id: [0, Validators.required], carrera_id: [0, Validators.required], nombre: ['', Validators.required],
     cupo_inicial: [0, [Validators.required, Validators.min(0)]], activo: [true],
@@ -65,10 +69,17 @@ export class BloqueEditorComponent implements OnInit {
 
   ngOnInit() { this.refreshCatalogs(); }
   refreshCatalogs() {
-    this.service.listConvocatorias().subscribe(v => this.convocatorias.set(v), e => this.mensajeError(e));
-    this.service.listCarreras().subscribe(v => this.carreras.set(v), e => this.mensajeError(e));
-    this.service.listMaterias().subscribe(v => this.materias.set(v), e => this.mensajeError(e));
-    this.service.listBloques().subscribe(v => this.bloques.set(v), e => this.mensajeError(e));
+    this.loading.set(true);
+    this.initialError.set(false);
+    this.initialLoadsPending = 4;
+    const loaded = () => {
+      this.initialLoadsPending -= 1;
+      if (!this.initialLoadsPending) this.loading.set(false);
+    };
+    this.service.listConvocatorias().subscribe(v => { this.convocatorias.set(v); loaded(); }, e => { this.initialError.set(true); this.mensajeError(e); loaded(); });
+    this.service.listCarreras().subscribe(v => { this.carreras.set(v); loaded(); }, e => { this.initialError.set(true); this.mensajeError(e); loaded(); });
+    this.service.listMaterias().subscribe(v => { this.materias.set(v); loaded(); }, e => { this.initialError.set(true); this.mensajeError(e); loaded(); });
+    this.service.listBloques().subscribe(v => { this.bloques.set(v); loaded(); }, e => { this.initialError.set(true); this.mensajeError(e); loaded(); });
   }
   bloquesFiltrados() { return this.bloques().filter(b => (!this.convocatoriaFilter() || b.convocatoria_id === this.convocatoriaFilter()) && (!this.carreraFilter() || b.carrera_id === this.carreraFilter())); }
   setConvocatoriaFilter(value: string) { this.convocatoriaFilter.set(Number(value)); }

@@ -29,7 +29,7 @@ export interface AdminUser {
   `],
   template: `
     <section class="stack admin-page" aria-labelledby="users-title">
-       <app-page-header title="Usuarios"
+       <app-page-header title="Usuarios" headingId="users-title"
          description="Habilitá cuentas Google y asignales un rol dentro de FACE." />
 
       <form class="admin-panel" [formGroup]="form" (ngSubmit)="crear()">

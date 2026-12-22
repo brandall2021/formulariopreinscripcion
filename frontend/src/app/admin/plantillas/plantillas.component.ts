@@ -55,7 +55,7 @@ const ETIQUETAS: Record<string, string> = {
   `],
   template: `
     <section class="stack admin-page" aria-labelledby="plantillas-title">
-       <app-page-header title="Plantillas de correo"
+       <app-page-header title="Plantillas de correo" headingId="plantillas-title"
          description="Editá el asunto y el cuerpo de cada correo automático. Las notificaciones ya enviadas conservan su copia." />
 
        @if (cargando()) { <app-feedback-state kind="loading" message="Cargando plantillas…" /> }

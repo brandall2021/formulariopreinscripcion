@@ -50,6 +50,7 @@ describe('DetalleComponent', () => {
     expect(fixture.nativeElement.querySelector('.admin-page')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('header.admin-page-header h1.admin-page-title'))
       .toBeTruthy();
+    expect(fixture.nativeElement.querySelector('app-status-badge')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('.admin-panel')).toBeTruthy();
     expect(fixture.nativeElement.textContent).toContain('Bloque seleccionado: Turno mañana');
     expect(fixture.nativeElement.textContent).toContain('Matemática');
