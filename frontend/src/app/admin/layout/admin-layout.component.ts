@@ -6,7 +6,13 @@ interface ItemMenu {
   path: string;
   label: string;
   roles: string[];
+  icon: string;
   hijos?: ItemMenu[];
+}
+
+interface GrupoMenu {
+  label: string;
+  items: ItemMenu[];
 }
 
 @Component({
@@ -46,8 +52,20 @@ interface ItemMenu {
     }
     nav a:hover { background: rgba(255, 255, 255, .08); color: #fff; }
     nav a.is-active {
-      background: rgba(255, 255, 255, .12); border-left-color: var(--gold);
-      color: #fff;
+      background: rgba(255, 255, 255, .12); border-left-color: var(--gold); color: #fff;
+    }
+    nav a:focus-visible, .menu-toggle:focus-visible, .skip-link:focus-visible {
+      outline: 3px solid var(--gold); outline-offset: 2px;
+    }
+    .nav-group { display: grid; gap: 4px; }
+    .nav-group + .nav-group { margin-top: 10px; }
+    .nav-group-title {
+      margin: 0; padding: 0 12px; color: #c9d6e6; font-size: .7rem;
+      font-weight: 750; letter-spacing: .08em; text-transform: uppercase;
+    }
+    .nav-icon {
+      width: 1.25rem; margin-right: 8px; color: var(--gold);
+      font-size: 1rem; line-height: 1; text-align: center;
     }
     .submenu {
       display: grid; gap: 2px; margin: 2px 0 8px 12px; padding-left: 10px;
@@ -71,8 +89,9 @@ interface ItemMenu {
         background: transparent; border: 1px solid rgba(255, 255, 255, .45);
         color: #fff; font-weight: 700;
       }
-      nav { display: none; }
+      nav { display: none; width: 100%; }
       nav.is-open { display: grid; }
+      .admin-content { width: 100%; }
     }
   `],
   template: `
@@ -87,19 +106,30 @@ interface ItemMenu {
           </button>
         </div>
         <nav id="admin-nav" aria-label="Administración" [class.is-open]="menuAbierto()">
-          @for (item of itemsVisibles(); track item.path) {
-            <a [routerLink]="item.path" routerLinkActive="is-active"
-               ariaCurrentWhenActive="page" (click)="menuAbierto.set(false)">{{ item.label }}</a>
-            @if (hijosVisibles(item); as hijos) {
-              @if (hijos.length) {
-                <div class="submenu">
-                  @for (hijo of hijos; track hijo.path) {
-                    <a [routerLink]="hijo.path" routerLinkActive="is-active"
-                       ariaCurrentWhenActive="page" (click)="menuAbierto.set(false)">{{ hijo.label }}</a>
+          @for (grupo of gruposVisibles(); track grupo.label) {
+            <section class="nav-group" [attr.data-nav-group]="grupo.label">
+              <h2 class="nav-group-title">{{ grupo.label }}</h2>
+              @for (item of grupo.items; track item.path) {
+                <a [routerLink]="item.path" routerLinkActive="is-active"
+                   ariaCurrentWhenActive="page" (click)="cerrarMenu()">
+                  <span class="nav-icon" data-nav-icon aria-hidden="true">{{ item.icon }}</span>
+                  <span>{{ item.label }}</span>
+                </a>
+                @if (hijosVisibles(item); as hijos) {
+                  @if (hijos.length) {
+                    <div class="submenu">
+                      @for (hijo of hijos; track hijo.path) {
+                        <a [routerLink]="hijo.path" routerLinkActive="is-active"
+                           ariaCurrentWhenActive="page" (click)="cerrarMenu()">
+                          <span class="nav-icon" data-nav-icon aria-hidden="true">{{ hijo.icon }}</span>
+                          <span>{{ hijo.label }}</span>
+                        </a>
+                      }
+                    </div>
                   }
-                </div>
+                }
               }
-            }
+            </section>
           }
         </nav>
         <div class="sidebar-foot">
@@ -118,28 +148,42 @@ export class AdminLayoutComponent {
   private router = inject(Router);
   protected readonly menuAbierto = signal(false);
 
-  private readonly items: ItemMenu[] = [
-    {
-      path: '/admin/auditoria', label: 'Auditoría documental', roles: ['admin', 'auditor'],
-      hijos: [
-        { path: '/admin/auditoria/pendientes', label: 'Pendientes', roles: ['admin', 'auditor'] },
-        { path: '/admin/auditoria/historial', label: 'Historial', roles: ['admin', 'auditor'] },
-        { path: '/admin/auditoria/exportaciones', label: 'Exportaciones', roles: ['admin', 'auditor'] },
-      ],
-    },
-    { path: '/admin/alumnos', label: 'Alumnos', roles: ['admin', 'auditor'] },
-    { path: '/admin/tablero', label: 'Tablero', roles: ['admin'] },
-     { path: '/admin/plantillas', label: 'Plantillas', roles: ['admin'] },
-     { path: '/admin/convocatorias', label: 'Convocatorias y bloques', roles: ['admin'] },
-     { path: '/admin/bloques', label: 'Administrar bloques', roles: ['admin'] },
-     { path: '/admin/usuarios', label: 'Usuarios', roles: ['admin'] },
+  private readonly grupos: GrupoMenu[] = [
+    { label: 'Inicio', items: [
+      { path: '/admin/tablero', label: 'Tablero', roles: ['admin'], icon: '⌂' },
+    ]},
+    { label: 'Gestión académica', items: [
+      {
+        path: '/admin/convocatorias', label: 'Convocatorias y bloques', roles: ['admin'], icon: '▦',
+        hijos: [{ path: '/admin/bloques', label: 'Bloques', roles: ['admin'], icon: '▪' }],
+      },
+      { path: '/admin/alumnos', label: 'Alumnos', roles: ['admin', 'auditor'], icon: '♙' },
+    ]},
+    { label: 'Auditoría documental', items: [
+      {
+        path: '/admin/auditoria', label: 'Auditoría documental', roles: ['admin', 'auditor'], icon: '✓',
+        hijos: [
+          { path: '/admin/auditoria/pendientes', label: 'Pendientes', roles: ['admin', 'auditor'], icon: '◷' },
+          { path: '/admin/auditoria/historial', label: 'Historial', roles: ['admin', 'auditor'], icon: '↺' },
+          { path: '/admin/auditoria/exportaciones', label: 'Exportaciones', roles: ['admin', 'auditor'], icon: '⇩' },
+        ],
+      },
+    ]},
+    { label: 'Configuración', items: [
+      { path: '/admin/plantillas', label: 'Plantillas', roles: ['admin'], icon: '▤' },
+      { path: '/admin/usuarios', label: 'Usuarios', roles: ['admin'], icon: '♙' },
+    ]},
   ];
 
   get email() { return this.auth.claims()?.sub ?? ''; }
 
-  itemsVisibles(): ItemMenu[] {
+  itemsVisibles(): ItemMenu[] { return this.gruposVisibles().flatMap(grupo => grupo.items); }
+
+  gruposVisibles(): GrupoMenu[] {
     const rol = this.auth.role();
-    return this.items.filter(item => this.tieneRol(item.roles, rol));
+    return this.grupos
+      .map(grupo => ({ ...grupo, items: grupo.items.filter(item => this.tieneRol(item.roles, rol)) }))
+      .filter(grupo => grupo.items.length > 0);
   }
 
   hijosVisibles(item: ItemMenu): ItemMenu[] {
@@ -148,12 +192,11 @@ export class AdminLayoutComponent {
   }
 
   private tieneRol(roles: string[], rol: string | null): boolean {
-    return !!rol && (
-      roles.includes(rol) || (rol === 'superadmin' && roles.includes('admin'))
-    );
+    return !!rol && (roles.includes(rol) || (rol === 'superadmin' && roles.includes('admin')));
   }
 
   alternarMenu() { this.menuAbierto.update(abierto => !abierto); }
+  cerrarMenu() { this.menuAbierto.set(false); }
 
   salir() {
     this.auth.clear();

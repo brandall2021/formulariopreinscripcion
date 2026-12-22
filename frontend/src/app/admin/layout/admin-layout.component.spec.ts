@@ -37,6 +37,10 @@ describe('AdminLayoutComponent', () => {
     expect(texto).toContain('Exportaciones');
     expect(texto).toContain('Tablero');
     expect(texto).toContain('Usuarios');
+    expect(nav.querySelector('[data-nav-group="Inicio"]')).toBeTruthy();
+    expect(nav.querySelector('[data-nav-group="Gestión académica"]')).toBeTruthy();
+    expect(nav.querySelector('[data-nav-group="Auditoría documental"]')).toBeTruthy();
+    expect(nav.querySelector('[data-nav-group="Configuración"]')).toBeTruthy();
     expect(fixture.nativeElement.textContent).toContain('admin@face.unt.edu.ar');
   });
 
@@ -85,5 +89,23 @@ describe('AdminLayoutComponent', () => {
     fixture.detectChanges();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(fixture.nativeElement.querySelector('#admin-nav').classList).toContain('is-open');
+    expect(toggle.getAttribute('aria-controls')).toBe('admin-nav');
+    const activeLink: HTMLAnchorElement = fixture.nativeElement.querySelector('a[href="/admin/tablero"]');
+    activeLink.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('expone iconos con nombres accesibles y navegación con foco visible', async () => {
+    await crear('admin');
+    const icons = fixture.nativeElement.querySelectorAll('[data-nav-icon]');
+    expect(icons.length).toBeGreaterThan(0);
+    icons.forEach((icon: HTMLElement) => expect(icon.getAttribute('aria-hidden')).toBe('true'));
+    const links = fixture.nativeElement.querySelectorAll('nav a');
+    expect(links.length).toBeGreaterThan(0);
+    links.forEach((link: HTMLAnchorElement) => expect(link.getAttribute('aria-current')).toBeNull());
+    const toggle: HTMLButtonElement = fixture.nativeElement.querySelector('.menu-toggle');
+    toggle.focus();
+    expect(document.activeElement).toBe(toggle);
   });
 });
