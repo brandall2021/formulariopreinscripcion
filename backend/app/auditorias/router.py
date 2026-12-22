@@ -16,6 +16,7 @@ from app.auditorias.service import registrar_auditoria
 from app.auth.deps import require_roles
 from app.auth.models import Usuario
 from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
+from app.catalogos.academic_models import Bloque, BloqueMateriaHorario, Materia
 from app.historial.models import HistorialEstado
 from app.documentos.models import Documento, DocumentoVersion
 from app.documentos.router import get_store
@@ -169,13 +170,28 @@ def listado(resultado: str | None = None, desde: date | None = None,
     salida = io.StringIO(newline="")
     escritor = csv.writer(salida, delimiter=";")
     escritor.writerow(["Apellido", "Nombres", "DNI", "Correo", "Teléfono", "Carrera", "Convocatoria",
+                       "Bloque", "Horarios",
                        "Solicitud", "Tipo de ingresante", "Estado actual", "Fecha de resolución (Argentina)",
                        "Motivo", "Fecha de nacimiento", "Domicilio", "Discapacidad"])
     for sol, alumno, carrera, convocatoria, historial in consulta.order_by(Alumno.apellido, Alumno.nombres, Solicitud.id):
+        bloque = db.get(Bloque, sol.bloque_id) if sol.bloque_id else None
+        horarios = (db.query(Materia.nombre, BloqueMateriaHorario.dia_semana,
+                              BloqueMateriaHorario.hora_inicio,
+                              BloqueMateriaHorario.hora_fin)
+                    .join(BloqueMateriaHorario,
+                          Materia.id == BloqueMateriaHorario.materia_id)
+                    .filter(BloqueMateriaHorario.bloque_id == sol.bloque_id)
+                    .all()) if bloque else []
+        horarios_csv = " | ".join(
+            f"{nombre} (día {dia} {inicio:%H:%M}-{fin:%H:%M})"
+            for nombre, dia, inicio, fin in horarios
+        )
         fecha = (historial.fecha.replace(tzinfo=timezone.utc).astimezone(ARGENTINA)
                  .strftime("%Y-%m-%d %H:%M:%S")) if historial else ""
         escritor.writerow(map(celda_csv, [
             alumno.apellido, alumno.nombres, sol.dni, alumno.email, alumno.celular, carrera, convocatoria,
+            bloque.nombre if bloque else None,
+            horarios_csv,
             sol.numero, sol.tipo_ingresante, sol.estado, fecha, historial.motivo if historial else None,
             alumno.fecha_nacimiento, alumno.domicilio, "Sí" if alumno.discapacidad else "No",
         ]))

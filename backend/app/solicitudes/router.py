@@ -21,7 +21,7 @@ from app.notificaciones.models import Notificacion
 from app.solicitudes import service
 from app.solicitudes.models import Solicitud
 from app.solicitudes.pdf import generar_comprobante_pdf, generar_constancia_pdf
-from app.solicitudes.schemas import ConfirmacionOut, SolicitudOut
+from app.solicitudes.schemas import BloqueSeleccionIn, ConfirmacionOut, SolicitudOut
 from app.solicitudes.service import registrar_transicion
 from worker.tasks import validar_documentos_solicitud
 
@@ -37,7 +37,7 @@ class SolicitudIn(BaseModel):
     domicilio: str | None = Field(default=None, max_length=300)
     discapacidad: bool = False
     acepta_declaracion: bool = False
-    convocatoria_id: int
+    convocatoria_id: int | None = None
     carrera_id: int
     tipo_ingresante: str
 
@@ -51,8 +51,6 @@ class ReenviarIn(BaseModel):
 def crear(data: SolicitudIn, db: Session = Depends(get_db), claims: dict = Depends(require_roles("alumno"))):
     if not data.acepta_declaracion:
         raise HTTPException(422, "Aceptá las reglas y la declaración de autenticidad para continuar.")
-    if db.get(Convocatoria, data.convocatoria_id) is None:
-        raise HTTPException(422, "Seleccioná una convocatoria válida.")
     if db.get(Carrera, data.carrera_id) is None:
         raise HTTPException(422, "Seleccioná una carrera válida.")
     if data.fecha_nacimiento and data.fecha_nacimiento > date.today():
@@ -62,6 +60,8 @@ def crear(data: SolicitudIn, db: Session = Depends(get_db), claims: dict = Depen
     payload["email"] = claims.get("sub", str(data.email))
     try:
         return service.crear_borrador(db, payload["email"], payload)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     except IntegrityError as exc:
         db.rollback()
         if getattr(getattr(exc.orig, "diag", None), "constraint_name", None) != "solicitudes_convocatoria_id_dni_key":
@@ -125,6 +125,19 @@ def confirmar(solicitud_id: int, data: ConfirmarIn, db: Session = Depends(get_db
         raise HTTPException(409, str(exc)) from exc
     return {"numero": sol.numero, "fecha": sol.updated_at,
             "estado": sol.estado, "comprobante": f"Recibido {sol.numero}"}
+
+@router.put("/{solicitud_id}/bloque", response_model=SolicitudOut)
+def seleccionar_bloque(solicitud_id: int, data: BloqueSeleccionIn,
+                       db: Session = Depends(get_db),
+                       claims: dict = Depends(require_roles("alumno"))):
+    sol = db.get(Solicitud, solicitud_id)
+    if sol is None:
+        raise HTTPException(404, "solicitud no encontrada")
+    _assert_solicitud_access(sol, claims, db)
+    try:
+        return service.seleccionar_bloque(db, solicitud_id, data.bloque_id)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 @router.get("/{solicitud_id}/documentos-observados")
 def documentos_observados(solicitud_id: int, db: Session = Depends(get_db), claims: dict = Depends(get_current_claims)):
@@ -207,6 +220,16 @@ def _detalle_alumno(db: Session, sol: Solicitud) -> dict:
     alumno = db.get(Alumno, sol.alumno_id)
     conv = db.get(Convocatoria, sol.convocatoria_id)
     car = db.get(Carrera, sol.carrera_id)
+    from app.catalogos.academic_models import Bloque, BloqueMateriaHorario, Materia
+    bloque = db.get(Bloque, sol.bloque_id) if sol.bloque_id else None
+    horarios = []
+    if bloque:
+        horarios = [{"materia": materia.nombre, "dia_semana": horario.dia_semana,
+                     "hora_inicio": horario.hora_inicio.isoformat(),
+                     "hora_fin": horario.hora_fin.isoformat()}
+                    for horario, materia in db.query(BloqueMateriaHorario, Materia)
+                    .join(Materia, Materia.id == BloqueMateriaHorario.materia_id)
+                    .filter(BloqueMateriaHorario.bloque_id == bloque.id).all()]
     filas = (db.query(Documento, DocumentoVersion, TipoDocumento)
              .join(TipoDocumento, Documento.tipo_documento_id == TipoDocumento.id)
              .outerjoin(DocumentoVersion, Documento.version_vigente_id == DocumentoVersion.id)
@@ -235,6 +258,8 @@ def _detalle_alumno(db: Session, sol: Solicitud) -> dict:
             "convocatoria": conv.nombre if conv else None,
             "anio": conv.anio if conv else None,
             "carrera": car.nombre if car else None,
+            "bloque": bloque.nombre if bloque else None,
+            "horarios": horarios,
         },
         "alumno": {
             "apellido": alumno.apellido if alumno else None,

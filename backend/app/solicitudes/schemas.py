@@ -10,6 +10,9 @@ class SolicitudOut(BaseModel):
     version: int
     created_at: datetime
     updated_at: datetime
+    convocatoria_id: int
+    carrera_id: int
+    bloque_id: int | None = None
 
     model_config = {"from_attributes": True}
 
@@ -18,3 +21,6 @@ class ConfirmacionOut(BaseModel):
     fecha: datetime
     estado: str
     comprobante: str
+
+class BloqueSeleccionIn(BaseModel):
+    bloque_id: int

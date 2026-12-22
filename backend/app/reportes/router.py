@@ -4,6 +4,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.auth.deps import require_roles
 from app.catalogos.models import Carrera
+from app.catalogos.academic_models import Bloque
 from app.documentos.models import Documento
 from app.infra.db import get_db
 from app.notificaciones.models import Notificacion
@@ -29,6 +30,12 @@ def resumen(db: Session = Depends(get_db)):
         "total": sum(por_estado.values()),
         "por_estado": por_estado,
         "por_carrera": por_carrera,
+        "por_bloque": [
+            {"bloque": nombre, "total": total}
+            for nombre, total in (db.query(Bloque.nombre, func.count(Solicitud.id))
+                                  .select_from(Solicitud).join(Bloque, Bloque.id == Solicitud.bloque_id)
+                                  .group_by(Bloque.nombre).order_by(Bloque.nombre).all())
+        ],
         "notificaciones_enviadas": db.query(Notificacion).filter_by(estado="ENVIADA").count(),
         "notificaciones_fallidas": db.query(Notificacion).filter_by(estado="FALLIDA").count(),
     }

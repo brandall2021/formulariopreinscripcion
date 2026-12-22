@@ -6,6 +6,7 @@ import jwt
 from app.infra.config import get_settings
 from app.alumnos.models import Alumno
 from app.catalogos.models import Carrera, Convocatoria, RequisitoDocumental
+from app.catalogos.academic_models import Bloque
 from app.catalogos.seed import seed_catalogos
 from app.documentos.models import Documento
 from app.historial.models import HistorialEstado
@@ -64,6 +65,28 @@ def test_rechaza_version_obsoleta(db: Session):
         confirmar(db, sol.id, sol.version + 1)
 
 
+def test_borrador_puede_seleccionar_y_reemplazar_bloque_de_su_carrera(db: Session):
+    seed_catalogos(db)
+    conv = db.query(Convocatoria).filter_by(nombre="Convocatoria 2026").one()
+    car = db.query(Carrera).filter_by(codigo="CP").one()
+    bloque_a = Bloque(convocatoria_id=conv.id, carrera_id=car.id, nombre="A",
+                      cupo_inicial=2, activo=True)
+    bloque_b = Bloque(convocatoria_id=conv.id, carrera_id=car.id, nombre="B",
+                      cupo_inicial=2, activo=True)
+    db.add_all([bloque_a, bloque_b])
+    db.commit()
+    sol = crear_borrador(db, "bloque@example.com", {
+        "apellido": "Bloque", "nombres": "Ana", "dni": "40123456",
+        "email": "bloque@example.com", "celular": "1", **_ids(db),
+        "tipo_ingresante": "nuevo"})
+
+    from app.solicitudes.service import seleccionar_bloque
+    seleccionar_bloque(db, sol.id, bloque_a.id)
+    assert db.get(type(sol), sol.id).bloque_id == bloque_a.id
+    seleccionar_bloque(db, sol.id, bloque_b.id)
+    assert db.get(type(sol), sol.id).bloque_id == bloque_b.id
+
+
 def _borrador_con_requisitos(db: Session, dni: str, email: str):
     seed_catalogos(db)
     db.add(Alumno(apellido="Éxito", nombres="Ana", dni=dni,
@@ -73,6 +96,11 @@ def _borrador_con_requisitos(db: Session, dni: str, email: str):
     sol = crear_borrador(db, email, {
         "apellido": "Éxito", "nombres": "Ana", "dni": dni, "email": email,
         "celular": "+5493815555559", **ids, "tipo_ingresante": "nuevo"})
+    block = Bloque(convocatoria_id=ids["convocatoria_id"], carrera_id=ids["carrera_id"],
+                   nombre="Bloque único", cupo_inicial=2, activo=True)
+    db.add(block)
+    db.flush()
+    sol.bloque_id = block.id
     requisitos = db.query(RequisitoDocumental).filter_by(
         convocatoria_id=ids["convocatoria_id"], carrera_id=ids["carrera_id"],
         tipo_ingresante="nuevo").all()
