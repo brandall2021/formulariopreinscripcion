@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from pydantic import BaseModel
 
 class SolicitudOut(BaseModel):
@@ -19,7 +19,7 @@ class SolicitudOut(BaseModel):
     nombres: str | None = None
     email: str | None = None
     celular: str | None = None
-    fecha_nacimiento: str | None = None
+    fecha_nacimiento: date | None = None
     domicilio: str | None = None
     discapacidad: bool = False
     acepta_declaracion: bool = False

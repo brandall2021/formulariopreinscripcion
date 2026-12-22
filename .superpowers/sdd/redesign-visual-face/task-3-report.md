@@ -30,3 +30,13 @@ Browser-based specs require a Chrome/Chromium binary to execute.
 - Karma bundles/compiles the affected specs, but execution is blocked because `/usr/bin/google-chrome` is unavailable.
 - Backend `compileall` passes. The full backend suite remains blocked by two pre-existing broker fixture errors (`172 passed, 89 errors`).
 - Solicitation regression tests pass independently: `backend/tests/test_solicitudes.py` (`10 passed`).
+
+## Round 2 fixes
+
+- `SolicitudOut.fecha_nacimiento` now uses `date | None`, allowing FastAPI/Pydantic to serialize SQLAlchemy dates as ISO JSON without changing the API meaning.
+- Added a backend GET-draft regression test and retained frontend draft restoration coverage for the ISO birth-date value.
+
+## Round 2 verification
+
+- Focused backend regression passes: `1 passed`.
+- Frontend production build passes and the portal spec bundle compiles; Karma execution is unavailable because `/usr/bin/google-chrome` is missing.

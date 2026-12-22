@@ -1,5 +1,5 @@
 import pytest
-from datetime import time
+from datetime import date, time
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -190,6 +190,20 @@ def test_request_reads_include_block_and_schedules(db: Session):
     )
     assert selected.status_code == 200
     assert selected.json()["horarios"][0]["hora_inicio"] == "08:00:00"
+
+
+def test_get_draft_serializes_sqlalchemy_birth_date_and_preserves_iso_value(db: Session):
+    sol = _borrador_con_requisitos(db, "36123458", "birth-date@example.com")
+    alumno = db.get(Alumno, sol.alumno_id)
+    alumno.fecha_nacimiento = date(2001, 2, 3)
+    db.flush()
+    app = FastAPI()
+    app.include_router(solicitudes_router)
+    app.dependency_overrides[get_db] = lambda: db
+    response = TestClient(app).get(
+        f"/solicitudes/{sol.id}", headers=_alumno_headers("birth-date@example.com"))
+    assert response.status_code == 200
+    assert response.json()["fecha_nacimiento"] == "2001-02-03"
 
 
 def test_rechaza_confirmacion_duplicada(db: Session):
