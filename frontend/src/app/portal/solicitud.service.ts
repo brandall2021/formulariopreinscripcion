@@ -7,9 +7,26 @@ export interface Solicitud {
   numero: string | null;
   estado: string;
   version?: number;
+  bloque_id?: number | null;
+  bloque?: string | null;
+  horarios?: BlockSubjectSchedule[];
 }
 export interface Convocatoria {
   id: number; nombre: string; anio: number; activa: boolean;
+}
+export interface ActiveConvocatoria {
+  id: number; nombre: string; anio: number; activa: boolean;
+}
+export interface BlockSubjectSchedule {
+  nombre?: string; materia?: string; dia_semana: number; hora_inicio: string; hora_fin: string;
+}
+export interface AvailableBlock {
+  id: number; convocatoria_id?: number; carrera_id?: number; nombre: string;
+  disponibles: number; materias: BlockSubjectSchedule[];
+}
+export interface BlockDetail extends AvailableBlock {
+  cupo_inicial: number; incrementos: number; capacidad_efectiva: number;
+  ocupados: number; activo?: boolean;
 }
 export interface Carrera {
   id: number; nombre: string; codigo: string; activa: boolean;
@@ -35,6 +52,18 @@ export class SolicitudService {
   }
   carreras() {
     return this.api.get<Carrera[]>('/catalogos/carreras');
+  }
+  getActiveConvocatoria() {
+    return this.api.get<ActiveConvocatoria | null>('/catalogos/convocatoria-activa');
+  }
+  getAvailableBlocks(carreraId: number) {
+    return this.api.get<AvailableBlock[]>('/catalogos/bloques', { carrera_id: carreraId });
+  }
+  getBlockDetail(blockId: number) {
+    return this.api.get<BlockDetail>(`/catalogos/bloques/${blockId}`);
+  }
+  selectBlock(solicitudId: number, blockId: number) {
+    return this.api.put<Solicitud>(`/solicitudes/${solicitudId}/bloque`, { bloque_id: blockId });
   }
   requisitos(convocatoriaId: number, carreraId: number, tipoIngresante: string) {
     return this.api.get<Requisito[]>('/catalogos/requisitos', {

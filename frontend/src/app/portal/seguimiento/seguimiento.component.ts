@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-import { Solicitud, SolicitudService } from '../solicitud.service';
+import { BlockSubjectSchedule, Solicitud, SolicitudService } from '../solicitud.service';
 import { EventoTimeline, TimelineComponent } from '../../shared/timeline/timeline.component';
 
 interface DetalleAlumno {
@@ -90,6 +90,16 @@ const estados: Record<string, [string, string, string]> = {
             </div>
           }
         </section>
+        @if (solicitud.bloque) {
+          <section class="card" aria-labelledby="bloque-titulo">
+            <h2 id="bloque-titulo">Bloque confirmado: {{ solicitud.bloque }}</h2>
+            <ul>
+              @for (schedule of solicitud.horarios ?? []; track $index) {
+                <li>{{ schedule.materia ?? schedule.nombre }} · {{ dia(schedule.dia_semana) }} · {{ schedule.hora_inicio }} a {{ schedule.hora_fin }}</li>
+              }
+            </ul>
+          </section>
+        }
         @if (historial.length) {
           <section aria-labelledby="recorrido-titulo" class="card">
             <h2 id="recorrido-titulo">Recorrido de tu solicitud</h2>
@@ -194,6 +204,9 @@ export class SeguimientoComponent implements OnInit {
       grupos.get(doc.tipo_documento_id)!.archivos.push(doc);
     }
     return [...grupos.values()];
+  }
+  dia(day: number) {
+    return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][day] ?? `día ${day}`;
   }
 
   ngOnInit() {

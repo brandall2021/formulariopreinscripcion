@@ -2,7 +2,7 @@ import { Component, inject, OnInit } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
-import { SolicitudService } from '../solicitud.service';
+import { ActiveConvocatoria, AvailableBlock, SolicitudService } from '../solicitud.service';
 
 @Component({
   selector: 'app-datos-personales',
@@ -75,16 +75,11 @@ import { SolicitudService } from '../solicitud.service';
             </select>
             <small id="tipo-ayuda" class="muted">Seleccioná la modalidad que corresponda a tu inscripción.</small>
           </label>
-          <label for="convocatoria">Convocatoria
-            <select id="convocatoria" formControlName="convocatoria_id" aria-describedby="convocatoria-ayuda">
-              <option [ngValue]="0">Seleccioná una convocatoria</option>
-              @for (convocatoria of convocatorias; track convocatoria.id) {
-                <option [ngValue]="convocatoria.id">{{ convocatoria.nombre }} ({{ convocatoria.anio }})</option>
-              }
-            </select>
-            <small id="convocatoria-ayuda" class="muted">Elegí la convocatoria vigente para la que querés preinscribirte.</small>
-          </label>
-          <label for="carrera">Carrera
+           <div aria-live="polite">
+             <span class="muted">Convocatoria activa</span>
+             <p id="convocatoria-activa"><strong>{{ convocatoria?.nombre }}</strong> ({{ convocatoria?.anio }})</p>
+           </div>
+           <label for="carrera">Carrera
             <select id="carrera" formControlName="carrera_id" aria-describedby="carrera-ayuda">
               <option [ngValue]="0">Seleccioná una carrera</option>
               @for (carrera of carreras; track carrera.id) {
@@ -92,7 +87,27 @@ import { SolicitudService } from '../solicitud.service';
               }
             </select>
             <small id="carrera-ayuda" class="muted">Elegí la carrera a la que querés preinscribirte.</small>
-          </label>
+           </label>
+           @if (blocksLoading) { <p class="muted" role="status">Cargando bloques disponibles…</p> }
+           @if (blocks.length) {
+             <fieldset>
+               <legend>Elegí un bloque horario (opcional)</legend>
+               @for (block of blocks; track block.id) {
+                 <label>
+                   <input type="radio" name="bloque" [value]="block.id" (change)="bloqueId = block.id">
+                   <strong>{{ block.nombre }}</strong> · {{ block.disponibles }} cupos disponibles
+                   <ul>
+                     @for (schedule of block.materias; track $index) {
+                       <li>{{ schedule.nombre }} · {{ dia(schedule.dia_semana) }} · {{ schedule.hora_inicio }} a {{ schedule.hora_fin }}</li>
+                     }
+                   </ul>
+                 </label>
+               }
+             </fieldset>
+           }
+           @if (bloqueSeleccionado; as selected) {
+             <p class="success" role="status">Bloque seleccionado: {{ selected.nombre }}</p>
+           }
         </div>
         <label class="declaracion">
           <input type="checkbox" formControlName="acepta_declaracion" required aria-describedby="declaracion-ayuda">
@@ -124,13 +139,15 @@ export class DatosPersonalesComponent implements OnInit {
     fecha_nacimiento: ['', Validators.required],
     domicilio: ['', Validators.required],
     discapacidad: [false],
-    convocatoria_id: [0, Validators.min(1)],
     carrera_id: [0, Validators.min(1)],
     tipo_ingresante: ['nuevo', Validators.required],
     acepta_declaracion: [false, Validators.requiredTrue],
   });
-  convocatorias: { id: number; nombre: string; anio: number }[] = [];
+  convocatoria: ActiveConvocatoria | null = null;
   carreras: { id: number; nombre: string; codigo: string }[] = [];
+  blocks: AvailableBlock[] = [];
+  bloqueId: number | null = null;
+  blocksLoading = false;
   catalogosLoading = true;
   catalogosError = '';
   loading = false;
@@ -139,14 +156,34 @@ export class DatosPersonalesComponent implements OnInit {
   ngOnInit() {
     let loaded = 0;
     const done = () => { loaded += 1; if (loaded === 2) this.catalogosLoading = false; };
-    this.service.convocatorias().subscribe({
-      next: items => { this.convocatorias = items; done(); },
-      error: () => { this.catalogosError = 'No se pudieron cargar las convocatorias.'; done(); },
+    this.service.getActiveConvocatoria().subscribe({
+      next: item => { this.convocatoria = item; if (!item) this.catalogosError = 'No hay una convocatoria activa y abierta.'; done(); },
+      error: ({ status }) => { this.catalogosError = status === 401 || status === 403 ? 'Tu sesión venció. Volvé a ingresar con tu correo.' : 'No se pudo consultar la convocatoria activa.'; done(); },
     });
     this.service.carreras().subscribe({
       next: items => { this.carreras = items; done(); },
       error: () => { this.catalogosError = 'No se pudieron cargar las carreras.'; done(); },
     });
+    this.form.controls.carrera_id.valueChanges.subscribe(id => {
+      this.blocks = []; this.bloqueId = null;
+      if (!id) return;
+      this.blocksLoading = true;
+      this.service.getAvailableBlocks(id).subscribe({
+        next: blocks => { this.blocks = blocks; this.blocksLoading = false; },
+        error: ({ status }) => {
+          this.blocksLoading = false;
+          this.catalogosError = status === 401 || status === 403
+            ? 'Tu sesión venció. Volvé a ingresar con tu correo.'
+            : status === 404 ? 'No hay una convocatoria activa y abierta.' : 'No se pudieron cargar los bloques disponibles.';
+        },
+      });
+    });
+  }
+  dia(day: number) {
+    return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][day] ?? `día ${day}`;
+  }
+  get bloqueSeleccionado() {
+    return this.blocks.find(block => block.id === this.bloqueId) ?? null;
   }
   guardar() {
     if (this.loading || this.catalogosLoading || this.catalogosError) return;
@@ -156,13 +193,25 @@ export class DatosPersonalesComponent implements OnInit {
       next: sol => {
         localStorage.setItem('solicitudId', String(sol.id));
         localStorage.setItem('solicitudVersion', String(sol.version ?? 1));
-        localStorage.setItem('convocatoriaId', String(this.form.controls.convocatoria_id.value));
         localStorage.setItem('carreraId', String(this.form.controls.carrera_id.value));
         localStorage.setItem('tipoIngresante', this.form.controls.tipo_ingresante.value);
-        this.loading = false; this.saved = true;
-        void this.router.navigate(sol.estado === 'BORRADOR'
-          ? ['/portal/documentos', sol.id]
-          : ['/portal/seguimiento', sol.id]);
+        const continuar = () => {
+          this.loading = false; this.saved = true;
+          void this.router.navigate(sol.estado === 'BORRADOR'
+            ? ['/portal/documentos', sol.id]
+            : ['/portal/seguimiento', sol.id]);
+        };
+        if (this.bloqueId && sol.estado === 'BORRADOR') {
+          this.service.selectBlock(sol.id, this.bloqueId).subscribe({
+            next: selected => { localStorage.setItem('solicitudVersion', String(selected.version ?? sol.version ?? 1)); continuar(); },
+            error: ({ status, error }) => {
+              this.loading = false;
+              this.error = status === 409 ? (typeof error?.detail === 'string' ? error.detail : 'El bloque seleccionado ya no tiene cupos disponibles.') :
+                status === 401 || status === 403 ? 'Tu sesión venció. Volvé a ingresar con tu correo.' :
+                status === 422 ? 'Revisá el bloque seleccionado.' : 'No pudimos guardar el bloque. Intentá nuevamente.';
+            },
+          });
+        } else continuar();
       },
       error: ({ status, error }) => {
         this.loading = false;
@@ -175,7 +224,7 @@ export class DatosPersonalesComponent implements OnInit {
         } else if (status === 422) {
           this.error = typeof error?.detail === 'string'
             ? error.detail
-            : 'Revisá el correo, la convocatoria y la carrera seleccionada.';
+             : 'Revisá el correo y la carrera seleccionada.';
         } else {
           this.error = 'No pudimos guardar tus datos. Intentá nuevamente.';
         }
