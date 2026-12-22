@@ -11,6 +11,15 @@ depends_on = None
 
 
 def upgrade():
+    # Legacy installations could contain several active rows.  Keep the
+    # highest id (the same deterministic preference used by the application)
+    # and deactivate older rows before adding the invariant.
+    op.execute(sa.text("""
+        UPDATE convocatorias
+        SET activa = FALSE
+        WHERE activa = TRUE
+          AND id <> (SELECT MAX(id) FROM convocatorias WHERE activa = TRUE)
+    """))
     op.create_index(
         "uq_convocatorias_una_activa",
         "convocatorias",

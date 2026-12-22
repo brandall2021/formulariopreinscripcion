@@ -32,6 +32,11 @@ def registrar_transicion(db: Session, sol: Solicitud, nuevo: str,
     return sol
 
 def crear_borrador(db: Session, email: str, data: dict) -> Solicitud:
+    # The public student payload never selects a convocatoria.  Resolve it
+    # from the current server-side window before touching student data.
+    conv = get_active_open_convocatoria(db)
+    if conv is None:
+        raise ValueError("No hay una convocatoria activa y abierta.")
     alumno = db.query(Alumno).filter_by(email=email.strip().lower()).first()
     if alumno is None:
         alumno = Alumno(apellido=data["apellido"], nombres=data["nombres"],
@@ -44,9 +49,6 @@ def crear_borrador(db: Session, email: str, data: dict) -> Solicitud:
     for campo in ("fecha_nacimiento", "domicilio", "discapacidad"):
         if data.get(campo) is not None:
             setattr(alumno, campo, data[campo])
-    conv = get_active_open_convocatoria(db)
-    if conv is None:
-        raise ValueError("No hay una convocatoria activa y abierta.")
     sol = Solicitud(numero=None, alumno_id=alumno.id, convocatoria_id=conv.id,
                     carrera_id=data["carrera_id"],
                     tipo_ingresante=data["tipo_ingresante"],

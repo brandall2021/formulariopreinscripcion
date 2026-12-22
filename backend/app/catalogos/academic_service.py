@@ -21,11 +21,17 @@ def convocatoria_abierta(convocatoria: Convocatoria, hoy: date | None = None) ->
     """Return false for malformed legacy dates instead of leaking them publicly."""
     hoy = hoy or date.today()
     try:
-        apertura = date.fromisoformat(convocatoria.fecha_apertura) if convocatoria.fecha_apertura else None
-        cierre = date.fromisoformat(convocatoria.fecha_cierre) if convocatoria.fecha_cierre else None
+        apertura = _as_date(convocatoria.fecha_apertura)
+        cierre = _as_date(convocatoria.fecha_cierre)
     except (TypeError, ValueError):
         return False
     return (apertura is None or apertura <= hoy) and (cierre is None or hoy <= cierre)
+
+
+def _as_date(value) -> date | None:
+    if value is None or isinstance(value, date):
+        return value
+    return date.fromisoformat(value)
 
 
 def get_active_convocatoria(db: Session) -> Convocatoria | None:

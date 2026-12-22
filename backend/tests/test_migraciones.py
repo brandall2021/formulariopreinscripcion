@@ -288,3 +288,18 @@ def test_migracion_preserva_relaciones_historicas_y_es_reversible(test_engine):
             JOIN convocatorias c ON c.id = s.convocatoria_id
             WHERE s.id = 9001
         """)).one() == (9001, 9001, "Migración")
+
+
+def test_migracion_0011_reconcilia_activas_duplicadas(test_engine):
+    _preparar_migracion(test_engine, "0010")
+    with test_engine.begin() as conn:
+        conn.execute(text("""
+            INSERT INTO convocatorias (id, nombre, anio, activa)
+            VALUES (9201, 'Activa antigua', 2026, true),
+                   (9202, 'Activa nueva', 2027, true)
+        """))
+    _migrar("head")
+    with test_engine.connect() as conn:
+        assert conn.execute(text(
+            "SELECT id FROM convocatorias WHERE activa = TRUE"
+        )).all() == [(9202,)]

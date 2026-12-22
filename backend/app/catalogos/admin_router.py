@@ -60,6 +60,13 @@ class ConvocatoriaUpdate(BaseModel):
     fecha_apertura: date | None = None
     fecha_cierre: date | None = None
 
+    @model_validator(mode="after")
+    def validate_dates(self):
+        if (self.fecha_apertura and self.fecha_cierre
+                and self.fecha_apertura > self.fecha_cierre):
+            raise ValueError("fecha_apertura debe ser menor o igual que fecha_cierre")
+        return self
+
 
 class HorarioUpdate(BaseModel):
     materia_id: int | None = None
@@ -236,8 +243,9 @@ def update_convocatoria(item_id: int, payload: ConvocatoriaUpdate,
     if apertura and cierre and apertura > cierre:
         raise HTTPException(422, "fecha_apertura debe ser menor o igual que fecha_cierre")
     for key, value in values.items():
+        # Convocatoria dates intentionally remain VARCHAR(10) for compatibility
+        # with the original schema and legacy rows.
         setattr(item, key, value.isoformat() if isinstance(value, date) else value)
-        setattr(item, key, value)
     db.commit()
     db.refresh(item)
     return item

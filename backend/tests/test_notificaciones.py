@@ -70,7 +70,9 @@ def test_idempotencia(db: Session):
 
 
 def _solicitud_notificable(db: Session, dni: str, email: str, nombre: str):
-    conv = Convocatoria(nombre=f"2026-{nombre}", anio=2026, activa=True)
+    conv = db.query(Convocatoria).filter_by(activa=True).first()
+    if conv is None:
+        conv = Convocatoria(nombre=f"2026-{nombre}", anio=2026, activa=True)
     car = Carrera(nombre="Economía", codigo=f"ECO{nombre}", activa=True)
     alumno = Alumno(apellido="Pérez", nombres="Ana", dni=dni, email=email,
                     celular="+5493815555555")

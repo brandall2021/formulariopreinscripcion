@@ -1,4 +1,5 @@
 import time
+from datetime import date
 
 import jwt
 import pytest
@@ -10,6 +11,7 @@ from app.auditorias.models import Auditoria
 from app.auth.deps import require_roles
 from app.auth.models import Usuario
 from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
+from app.catalogos.academic_service import convocatoria_abierta
 from app.catalogos.academic_models import Bloque
 from app.documentos.models import Documento, DocumentoVersion
 from app.documentos.router import get_store
@@ -251,6 +253,42 @@ async def test_crear_convocatoria_activa_desactiva_la_anterior(client, db, escen
     assert response.status_code == 200, response.text
     assert db.query(Convocatoria).filter_by(activa=True).count() == 1
     assert db.query(Convocatoria).filter_by(nombre="Nueva", activa=True).count() == 1
+
+
+@pytest.mark.asyncio
+async def test_convocatoria_dates_create_update_and_inclusive_boundary(client, db, escenario):
+    _sol, _doc, _version, _auditor, _otro = escenario
+    admin = Usuario(email="date-admin@example.com", password_hash="x",
+                    rol="admin", activo=True)
+    db.add(admin)
+    db.commit()
+    headers = {"Authorization": f"Bearer {_token(admin.email, 'admin')}"}
+    created = await client.post(
+        "/admin/convocatorias",
+        json={
+            "nombre": "Fechas", "anio": 2028,
+            "fecha_apertura": "2028-01-01", "fecha_cierre": "2028-01-31",
+        },
+        headers=headers,
+    )
+    assert created.status_code == 200, created.text
+    item = db.query(Convocatoria).filter_by(nombre="Fechas").one()
+    assert (item.fecha_apertura, item.fecha_cierre) == ("2028-01-01", "2028-01-31")
+    invalid = await client.patch(
+        f"/admin/convocatorias/{item.id}",
+        json={"fecha_apertura": "2028-02-01", "fecha_cierre": "2028-01-31"},
+        headers=headers,
+    )
+    assert invalid.status_code == 422
+    updated = await client.patch(
+        f"/admin/convocatorias/{item.id}",
+        json={"fecha_apertura": "2028-01-02", "fecha_cierre": "2028-02-01"},
+        headers=headers,
+    )
+    assert updated.status_code == 200, updated.text
+    assert (item.fecha_apertura, item.fecha_cierre) == ("2028-01-02", "2028-02-01")
+    assert convocatoria_abierta(item, date(2028, 2, 1))
+    assert not convocatoria_abierta(item, date(2028, 2, 2))
 
 
 @pytest.mark.asyncio

@@ -14,6 +14,7 @@ from app.historial.models import HistorialEstado
 from app.infra.db import get_db
 from app.solicitudes.router import router as solicitudes_router
 from app.solicitudes.router import SolicitudIn
+from app.solicitudes.models import Solicitud
 from app.solicitudes.service import crear_borrador, confirmar
 
 
@@ -48,6 +49,35 @@ def test_student_request_contract_does_not_accept_convocatoria_id():
             celular="1", carrera_id=1, tipo_ingresante="nuevo",
             acepta_declaracion=True, convocatoria_id=999,
         )
+
+
+def test_http_creation_uses_server_active_convocatoria_and_rejects_tampering(db: Session):
+    active = Convocatoria(
+        nombre="Activa", anio=2027, activa=True,
+    )
+    career = Carrera(nombre="Sistemas", codigo="HTTP", activa=True)
+    db.add_all([active, career])
+    db.commit()
+    app = FastAPI()
+    app.include_router(solicitudes_router)
+    app.dependency_overrides[get_db] = lambda: db
+    client = TestClient(app)
+    payload = {
+        "apellido": "Pérez", "nombres": "Ana", "dni": "30123456",
+        "email": "http-create@example.com", "celular": "1",
+        "carrera_id": career.id, "tipo_ingresante": "nuevo",
+        "acepta_declaracion": True,
+    }
+    response = client.post("/solicitudes", json=payload,
+                           headers=_alumno_headers(payload["email"]))
+    assert response.status_code == 200, response.text
+    assert response.json()["convocatoria_id"] == active.id
+
+    tampered = {**payload, "dni": "30123457", "convocatoria_id": active.id + 999}
+    response = client.post("/solicitudes", json=tampered,
+                           headers=_alumno_headers(payload["email"]))
+    assert response.status_code == 422
+    assert db.query(Solicitud).filter_by(dni="30123457").count() == 0
 
 def test_numero_y_transicion(db: Session):
     seed_catalogos(db)
