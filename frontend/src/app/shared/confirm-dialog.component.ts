@@ -1,5 +1,7 @@
 import { Component, input, output } from '@angular/core';
 
+let nextConfirmDialogId = 0;
+
 @Component({
   selector: 'app-confirm-dialog',
   standalone: true,
@@ -9,9 +11,9 @@ import { Component, input, output } from '@angular/core';
    */
   template: `
     <div class="confirm-dialog" role="dialog" aria-modal="true"
-      aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-message">
-      <h2 id="confirm-dialog-title">{{ title() }}</h2>
-      <p id="confirm-dialog-message">{{ message() }}</p>
+      [attr.aria-labelledby]="titleId" [attr.aria-describedby]="messageId">
+      <h2 [id]="titleId">{{ title() }}</h2>
+      <p [id]="messageId">{{ message() }}</p>
       <div class="confirm-dialog__actions">
         <button type="button" class="confirm-dialog__confirm" (click)="confirm.emit()">{{ confirmLabel() }}</button>
         <button type="button" class="confirm-dialog__cancel" (click)="cancel.emit()">Cancelar</button>
@@ -31,6 +33,8 @@ import { Component, input, output } from '@angular/core';
   `],
 })
 export class ConfirmDialogComponent {
+  readonly titleId = `confirm-dialog-title-${++nextConfirmDialogId}`;
+  readonly messageId = `confirm-dialog-message-${nextConfirmDialogId}`;
   readonly title = input.required<string>();
   readonly message = input.required<string>();
   readonly confirmLabel = input('Confirmar');
