@@ -30,38 +30,38 @@ type SolicitudConDatos = Solicitud & {
          <app-form-section>
          <div form-section-heading><h2>Datos personales</h2></div>
          <div form-section-content class="grid-2">
-          <label for="apellido">Apellido
+           <label for="apellido">Apellido (obligatorio)
             <input id="apellido" formControlName="apellido" autocomplete="family-name" placeholder="Ej. Pérez" maxlength="100">
             @if (form.controls.apellido.touched && form.controls.apellido.invalid) {
               <small class="error" role="alert">Ingresá tu apellido.</small>
             }
           </label>
-          <label for="nombres">Nombres
+           <label for="nombres">Nombres (obligatorio)
             <input id="nombres" formControlName="nombres" autocomplete="given-name" placeholder="Ej. Ana María" maxlength="100">
             @if (form.controls.nombres.touched && form.controls.nombres.invalid) {
               <small class="error" role="alert">Ingresá tus nombres.</small>
             }
           </label>
-          <label for="dni">DNI
+           <label for="dni">DNI (obligatorio)
             <input id="dni" formControlName="dni" inputmode="numeric" autocomplete="off" placeholder="Ej. 30123456" maxlength="20"
                    aria-describedby="dni-ayuda">
             <small id="dni-ayuda" class="muted">Ingresá solo números, sin puntos ni espacios.</small>
           </label>
-          <label for="email">Correo electrónico
+           <label for="email">Correo electrónico (obligatorio)
             <input id="email" formControlName="email" type="email" autocomplete="email" readonly aria-describedby="correo-ayuda">
             <small id="correo-ayuda" class="muted">Correo que usaste para recibir el código de ingreso. No se puede modificar desde esta pantalla.</small>
           </label>
-          <label for="celular">Celular
+           <label for="celular">Celular (obligatorio)
             <input id="celular" formControlName="celular" type="tel" autocomplete="tel" placeholder="Ej. +54 9 381 555 0123" maxlength="30"
                    aria-describedby="celular-ayuda">
             <small id="celular-ayuda" class="muted">Incluí código de país y área para que podamos contactarte si hace falta.</small>
           </label>
-          <label for="nacimiento">Fecha de nacimiento
+           <label for="nacimiento">Fecha de nacimiento (obligatorio)
             <input id="nacimiento" formControlName="fecha_nacimiento" type="date" autocomplete="bday"
                    aria-describedby="nacimiento-ayuda">
             <small id="nacimiento-ayuda" class="muted">Seleccioná tu fecha de nacimiento tal como figura en tu DNI.</small>
           </label>
-          <label for="domicilio">Domicilio
+           <label for="domicilio">Domicilio (obligatorio)
             <input id="domicilio" formControlName="domicilio" autocomplete="street-address"
                    placeholder="Ej. Av. Independencia 1900, San Miguel de Tucumán" maxlength="300"
                    aria-describedby="domicilio-ayuda">
@@ -78,7 +78,7 @@ type SolicitudConDatos = Solicitud & {
                 : 'Seleccioná "Sí" solo si necesitás adjuntar el Certificado Único de Discapacidad (CUD).' }}
             </small>
           </label>
-          <label for="tipo">Tipo de ingresante
+           <label for="tipo">Tipo de ingresante (obligatorio)
             <select id="tipo" formControlName="tipo_ingresante" aria-describedby="tipo-ayuda">
               <option value="nuevo">Nuevo ingreso</option>
             </select>
@@ -88,7 +88,7 @@ type SolicitudConDatos = Solicitud & {
              <span class="muted">Convocatoria activa</span>
              <p id="convocatoria-activa"><strong>{{ convocatoria?.nombre }}</strong> ({{ convocatoria?.anio }})</p>
          </div>
-            <label for="carrera">Carrera
+            <label for="carrera">Carrera (obligatorio)
             <select id="carrera" formControlName="carrera_id" aria-describedby="carrera-ayuda">
               <option [ngValue]="0">Seleccioná una carrera</option>
               @for (carrera of carreras; track carrera.id) {
@@ -125,7 +125,7 @@ type SolicitudConDatos = Solicitud & {
          </app-form-section>
         <label class="declaracion">
           <input type="checkbox" formControlName="acepta_declaracion" required aria-describedby="declaracion-ayuda">
-          <span>Declaro que he leído y acepto las reglas y requisitos de preinscripción de FACE UNT y que los documentos que presente son auténticos, válidos y obtenidos legalmente.</span>
+           <span>(obligatorio) Declaro que he leído y acepto las reglas y requisitos de preinscripción de FACE UNT y que los documentos que presente son auténticos, válidos y obtenidos legalmente.</span>
         </label>
         <small id="declaracion-ayuda" class="muted">Tenés que aceptar esta declaración antes de guardar y continuar.</small>
         @if (catalogosLoading) { <p class="muted" role="status">Cargando opciones…</p> }

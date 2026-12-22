@@ -21,7 +21,7 @@ import { ResponsiveTableComponent } from '../../shared/responsive-table.componen
       <app-page-header title="Auditoría documental"
         description="Exportaciones del legajo de un alumno y del listado de solicitudes." />
       @if (loading()) { <app-feedback-state kind="loading" message="Cargando exportaciones…" /> }
-      @if (errorCarga()) { <app-feedback-state kind="error" [message]="errorCarga()" /> }
+       @if (errorCarga()) { <app-feedback-state kind="error" [message]="errorCarga()" (retry)="cargar()" /> }
       @if (errorListado()) { <p role="alert">{{ errorListado() }}</p> }
 
       @if (!loading() && !initialError()) {
@@ -139,6 +139,14 @@ export class ExportacionesComponent implements OnInit {
   });
 
   ngOnInit() {
+    this.cargar();
+  }
+
+  cargar() {
+    this.loading.set(true);
+    this.initialError.set(false);
+    this.errorCarga.set('');
+    this.errorListado.set('');
     this.initialLoadsPending = 2;
     this.auditoria.solicitudes().subscribe({
       next: filas => { this.solicitudes.set(filas); this.initialLoadDone(); },

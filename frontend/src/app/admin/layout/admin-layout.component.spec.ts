@@ -90,6 +90,8 @@ describe('AdminLayoutComponent', () => {
     expect(getComputedStyle(sidebar).borderRadius).toBe('12px');
     expect(getComputedStyle(navLink).minHeight).toBe('44px');
     expect(getComputedStyle(logout).minHeight).toBe('44px');
+    expect(getComputedStyle(document.documentElement).getPropertyValue('--focus').trim())
+      .toBe('#005a9c');
   });
 
   it('permite plegar el menú en pantallas chicas', async () => {

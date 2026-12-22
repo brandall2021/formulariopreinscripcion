@@ -20,15 +20,15 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
      <section class="stack admin-page" aria-labelledby="blocks-title"><app-page-header title="Bloques y horarios" headingId="blocks-title"
        description="Configurá bloques, materias, horarios y cupos." />
        @if(loading()){<app-feedback-state kind="loading" message="Cargando configuración académica…" />}
-       @if(error()){<app-feedback-state kind="error" [message]="error()" />} @if(success()){<p role="status">{{success()}}</p>}
+        @if(error()){<app-feedback-state kind="error" [message]="error()" (retry)="refreshCatalogs()" />} @if(success()){<p role="status">{{success()}}</p>}
       <div class="admin-panel filters"><label>Filtrar convocatoria<select [value]="convocatoriaFilter()" (change)="setConvocatoriaFilter($any($event.target).value)"><option value="0">Todas</option>@for(c of convocatorias();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
       <label>Filtrar carrera<select [value]="carreraFilter()" (change)="setCarreraFilter($any($event.target).value)"><option value="0">Todas</option>@for(c of carreras();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label></div>
        @if(!loading() && !initialError()){<app-responsive-table><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Bloque</th><th>Convocatoria</th><th>Carrera</th><th>Cupo inicial</th><th>Estado</th><th></th></tr></thead><tbody>
        @for(b of bloquesFiltrados();track b.id){<tr><td>{{b.nombre}}</td><td>{{convocatoriaNombre(b.convocatoria_id)}}</td><td>{{carreraNombre(b.carrera_id)}}</td><td>{{b.cupo_inicial}}</td><td><app-status-badge [label]="b.activo?'Activo':'Inactivo'" [variant]="b.activo?'success':'neutral'" /></td><td><button type="button" (click)="editarBloque(b)">Editar</button></td></tr>}@empty{<tr><td colspan="6">No hay bloques.</td></tr>}</tbody></table></div></app-responsive-table>}
-      <form class="admin-panel" [formGroup]="form" (ngSubmit)="guardarBloque()"><h3>{{selectedBlock()?'Editar bloque':'Nuevo bloque'}}</h3>
-        <label>Convocatoria<select formControlName="convocatoria_id">@for(c of convocatorias();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
-        <label>Carrera<select formControlName="carrera_id">@for(c of carreras();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
-        <label>Nombre<input formControlName="nombre"></label><label>Cupo inicial<input type="number" formControlName="cupo_inicial"></label>
+       <form class="admin-panel" [formGroup]="form" (ngSubmit)="guardarBloque()"><h3>{{selectedBlock()?'Editar bloque':'Nuevo bloque'}}</h3>
+         <label>Convocatoria (obligatorio)<select formControlName="convocatoria_id">@for(c of convocatorias();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
+         <label>Carrera (obligatorio)<select formControlName="carrera_id">@for(c of carreras();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
+         <label>Nombre (obligatorio)<input formControlName="nombre"></label><label>Cupo inicial (obligatorio)<input type="number" formControlName="cupo_inicial"></label>
         <label>Activo<input type="checkbox" formControlName="activo"></label><div class="actions"><button [disabled]="form.invalid || saving()">{{saving()?'Guardando…':'Guardar bloque'}}</button><button type="button" class="button button-ghost" (click)="nuevoBloque()">Nuevo</button></div>
       </form>
       @if(selectedBlock() || form.value.nombre){<div class="admin-panel"><h3>Materias y horarios</h3>
@@ -40,7 +40,7 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
         <button type="button" (click)="addSubject()" [disabled]="!newSubjectValid() || saving()">Agregar materia</button>
       </div>}
        @if(selectedBlock();as b){<div class="admin-panel"><h3>Cupos y ocupación</h3>@if(occupancy();as o){<dl class="quota-summary"><div><dt>Inicial</dt><dd>{{o.cupo_inicial}}</dd></div><div><dt>Adiciones persistidas</dt><dd>{{o.incrementos}}</dd></div><div><dt>Capacidad efectiva</dt><dd>{{o.capacidad_efectiva}}</dd></div><div><dt>Ocupados</dt><dd>{{o.ocupados}}</dd></div><div><dt>Disponibles</dt><dd>{{o.disponibles}}</dd></div></dl>}
-        <form [formGroup]="quotaForm" (ngSubmit)="submitQuota()"><label>Cantidad positiva<input type="number" min="1" step="1" formControlName="cantidad"></label><label>Fecha<input type="date" formControlName="fecha"></label><button [disabled]="quotaForm.invalid || quotaSaving()">Agregar cupos</button></form>
+         <form [formGroup]="quotaForm" (ngSubmit)="submitQuota()"><label>Cantidad positiva (obligatorio)<input type="number" min="1" step="1" formControlName="cantidad"></label><label>Fecha (obligatorio)<input type="date" formControlName="fecha"></label><button [disabled]="quotaForm.invalid || quotaSaving()">Agregar cupos</button></form>
         <h4>Historial de incrementos enviados</h4><ul>@for(q of history();track q.id){<li>{{q.fecha}} · +{{q.cantidad}}</li>}@empty{<li>Aún no hay incrementos en esta sesión.</li>}</ul>
       </div>}
     </section>`,

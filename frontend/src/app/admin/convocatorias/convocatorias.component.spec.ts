@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { AdminConvocatoriasService, Convocatoria } from './admin-convocatorias.service';
 import { ConvocatoriasComponent } from './convocatorias.component';
 
@@ -86,5 +86,35 @@ describe('ConvocatoriasComponent', () => {
     const component = TestBed.createComponent(ConvocatoriasComponent).componentInstance;
     component.mensajeError({ status: 409, error: { detail: 'Existe una relación histórica' } });
     expect(component.error()).toContain('Existe una relación histórica');
+  });
+
+  it('retries the initial load from the error feedback', () => {
+    const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService', ['listConvocatorias']);
+    service.listConvocatorias.and.returnValues(
+      of([]),
+      of([{ id: 1, nombre: 'Ingreso', anio: 2027, fecha_apertura: null, fecha_cierre: null, activa: true }]),
+    );
+    TestBed.configureTestingModule({ imports: [ConvocatoriasComponent], providers: [
+      { provide: AdminConvocatoriasService, useValue: service },
+    ]});
+    const fixture = TestBed.createComponent(ConvocatoriasComponent);
+    fixture.detectChanges();
+    service.listConvocatorias.and.returnValue(throwError(() => new Error('fallo')));
+    fixture.componentInstance.cargar();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('app-feedback-state button') as HTMLButtonElement).click();
+    expect(service.listConvocatorias).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows required text on required form fields', () => {
+    const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService', ['listConvocatorias']);
+    service.listConvocatorias.and.returnValue(of([]));
+    TestBed.configureTestingModule({ imports: [ConvocatoriasComponent], providers: [
+      { provide: AdminConvocatoriasService, useValue: service },
+    ]});
+    const fixture = TestBed.createComponent(ConvocatoriasComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Nombre (obligatorio)');
+    expect(fixture.nativeElement.textContent).toContain('Año (obligatorio)');
   });
 });

@@ -15,9 +15,9 @@ import { StatusBadgeComponent } from '../../shared/status-badge.component';
        <app-page-header title="Convocatorias" headingId="conv-title"
          description="Gestioná fechas y activación. Solo una convocatoria puede estar activa." />
        @if (loading()) { <app-feedback-state kind="loading" message="Cargando convocatorias…" /> }
-       @if (error()) { <app-feedback-state kind="error" [message]="error()" /> } @if (success()) { <p class="ok" role="status">{{success()}}</p> }
+        @if (error()) { <app-feedback-state kind="error" [message]="error()" (retry)="cargar()" /> } @if (success()) { <p class="ok" role="status">{{success()}}</p> }
       <form class="admin-panel" [formGroup]="form" (ngSubmit)="guardar()"><h3>{{editing() ? 'Editar convocatoria' : 'Nueva convocatoria'}}</h3>
-        <label>Nombre<input formControlName="nombre"></label><label>Año<input formControlName="anio" type="number"></label>
+         <label>Nombre (obligatorio)<input formControlName="nombre"></label><label>Año (obligatorio)<input formControlName="anio" type="number"></label>
         <label>Fecha de apertura<input formControlName="fecha_apertura" type="date"></label>
         <label>Fecha de cierre<input formControlName="fecha_cierre" type="date"></label>
         <div class="actions"><button [disabled]="form.invalid || saving()">{{saving() ? 'Guardando…' : (editing() ? 'Actualizar' : 'Crear')}}</button>

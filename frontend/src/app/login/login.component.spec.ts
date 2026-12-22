@@ -35,6 +35,15 @@ describe('LoginComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Todavía no solicitaste un código');
   });
 
+  it('informa visualmente los campos obligatorios', () => {
+    expect(fixture.nativeElement.textContent).toContain('Correo electrónico (obligatorio)');
+    expect(fixture.nativeElement.textContent).not.toContain('Código (obligatorio)');
+
+    fixture.componentInstance.sent = true;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Código (obligatorio)');
+  });
+
   it('envía el correo sin alterar el payload del request OTP', () => {
     api.post.and.returnValue(of({}));
     fixture.componentInstance.emailForm.setValue({ email: 'alumna@example.com' });

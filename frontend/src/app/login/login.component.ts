@@ -31,7 +31,7 @@ import { PageHeaderComponent } from '../shared/page-header.component';
 
     <form [formGroup]="emailForm" (ngSubmit)="requestOtp()">
       <h2>Ingreso por correo</h2>
-      <label for="email">Correo electrónico
+       <label for="email">Correo electrónico (obligatorio)
         <input id="email" formControlName="email" type="email" autocomplete="email"
                aria-describedby="email-ayuda">
         <small id="email-ayuda" class="muted">Usá el correo donde querés recibir las notificaciones del trámite.</small>
@@ -42,7 +42,7 @@ import { PageHeaderComponent } from '../shared/page-header.component';
 
     @if (sent) {
       <form [formGroup]="codeForm" (ngSubmit)="verifyOtp()">
-        <label for="codigo">Código
+         <label for="codigo">Código (obligatorio)
           <input id="codigo" formControlName="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
                  aria-describedby="codigo-ayuda">
           <small id="codigo-ayuda" class="muted">Ingresá el código de 6 dígitos que recibiste por correo.</small>

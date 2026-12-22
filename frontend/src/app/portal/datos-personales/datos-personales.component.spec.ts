@@ -109,6 +109,9 @@ describe('DatosPersonalesComponent', () => {
   it('el formulario empieza inválido y se habilita con los datos obligatorios', () => {
     const component = fixture.componentInstance;
     expect(component.form.valid).toBeFalse();
+    expect(fixture.nativeElement.textContent).toContain('Apellido (obligatorio)');
+    expect(fixture.nativeElement.textContent).toContain('Celular (obligatorio)');
+    expect(fixture.nativeElement.textContent).toContain('(obligatorio) Declaro');
     component.form.setValue({
       apellido: 'Pérez', nombres: 'Ana', dni: '30123456',
       email: 'ana@example.com', celular: '+5493815555555',

@@ -53,8 +53,8 @@ interface GrupoMenu {
     nav a.is-active {
       background: rgba(255, 255, 255, .12); border-left-color: var(--gold); color: #fff;
     }
-    nav a:focus-visible, .menu-toggle:focus-visible, .skip-link:focus-visible {
-      outline: 3px solid var(--gold); outline-offset: 2px;
+     nav a:focus-visible, .menu-toggle:focus-visible, .skip-link:focus-visible {
+       outline: 3px solid var(--focus); outline-offset: 2px;
     }
     .nav-group { display: grid; gap: 4px; }
     .nav-group + .nav-group { margin-top: 10px; }

@@ -35,11 +35,11 @@ export interface AdminUser {
       <form class="admin-panel" [formGroup]="form" (ngSubmit)="crear()">
         <h3>Crear usuario</h3>
         <label>
-          Correo de Google
+           Correo de Google (obligatorio)
           <input formControlName="email" type="email" autocomplete="email">
         </label>
         <label>
-          Rol
+           Rol (obligatorio)
           <select formControlName="rol">
             <option value="auditor">Auditor</option>
             <option value="admin">Administrador</option>

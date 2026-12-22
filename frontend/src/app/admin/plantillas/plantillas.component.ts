@@ -59,7 +59,7 @@ const ETIQUETAS: Record<string, string> = {
          description="Editá el asunto y el cuerpo de cada correo automático. Las notificaciones ya enviadas conservan su copia." />
 
        @if (cargando()) { <app-feedback-state kind="loading" message="Cargando plantillas…" /> }
-       @if (errorCarga()) { <app-feedback-state kind="error" [message]="errorCarga()" /> }
+        @if (errorCarga()) { <app-feedback-state kind="error" [message]="errorCarga()" (retry)="cargar()" /> }
 
       @for (p of plantillas(); track p.evento) {
         <article class="admin-panel plantilla" [attr.aria-labelledby]="'plantilla-' + p.evento">
@@ -70,11 +70,11 @@ const ETIQUETAS: Record<string, string> = {
 
           <form [formGroup]="form(p.evento)" (ngSubmit)="guardar(p)">
             <label>
-              Asunto
+               Asunto (obligatorio)
               <input formControlName="asunto" type="text" maxlength="200"
                      (focus)="campoActivo[p.evento] = 'asunto'">
             </label>
-            <span>Cuerpo</span>
+             <span>Cuerpo (obligatorio)</span>
             <app-editor-correo #editor class="admin-editor" [html]="htmlInicial(p)"
                                (focusin)="campoActivo[p.evento] = 'cuerpo'"
                                (htmlChange)="actualizarHtml(p.evento, $event)" />
@@ -145,6 +145,12 @@ export class AdminPlantillasComponent implements OnInit {
   private readonly revision: Record<string, number> = {};
 
   ngOnInit() {
+    this.cargar();
+  }
+
+  cargar() {
+    this.cargando.set(true);
+    this.errorCarga.set('');
     this.service.listar().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ plantillas, variables }) => {
         this.variables.set(variables);

@@ -49,10 +49,10 @@ export interface ConsultaResultado {
            description="Ingresá el número de solicitud y tu DNI para ver el estado del trámite. No necesitás iniciar sesión." />
 
       <form class="card form-consulta" [formGroup]="form" (ngSubmit)="consultar()">
-        <label for="numero">Número de solicitud
+        <label for="numero">Número de solicitud (obligatorio)
           <input id="numero" formControlName="numero" autocomplete="off" placeholder="FACE-2026-00001">
         </label>
-        <label for="dni">DNI
+        <label for="dni">DNI (obligatorio)
           <input id="dni" formControlName="dni" inputmode="numeric" autocomplete="off" placeholder="30123456">
         </label>
         <button type="submit" [disabled]="form.invalid || buscando">
