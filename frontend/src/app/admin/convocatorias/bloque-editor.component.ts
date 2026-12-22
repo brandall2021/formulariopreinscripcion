@@ -168,10 +168,18 @@ export class BloqueEditorComponent implements OnInit {
   newSubjectValid() { return this.materias().some(m => m.activa && !this.subjects().some(s => s.materia_id === m.id)); }
   submitQuota() {
     if (!this.selectedBlock() || this.quotaForm.invalid || this.quotaSaving()) return;
+    const submittedBlockId = this.selectedBlock()!.id;
     this.quotaSaving.set(true); const value = this.quotaForm.getRawValue();
     this.quotaSubmissionKey ??= crypto.randomUUID();
-    this.service.addQuota(this.selectedBlock()!.id, { cantidad: value.cantidad, fecha: value.fecha, idempotency_key: this.quotaSubmissionKey }).subscribe({
-      next: quota => { this.quotaSubmissionKey = null; this.quotaSaving.set(false); this.success.set('Cupos agregados.'); this.loadBlockState(this.selectedBlock()!.id); this.quotaForm.reset({ cantidad: 0, fecha: '' }); },
+    this.service.addQuota(submittedBlockId, { cantidad: value.cantidad, fecha: value.fecha, idempotency_key: this.quotaSubmissionKey }).subscribe({
+      next: () => {
+        this.quotaSubmissionKey = null;
+        this.quotaSaving.set(false);
+        if (this.selectedBlock()?.id !== submittedBlockId) return;
+        this.success.set('Cupos agregados.');
+        this.loadBlockState(submittedBlockId);
+        this.quotaForm.reset({ cantidad: 0, fecha: '' });
+      },
       error: e => { this.quotaSaving.set(false); this.mensajeError(e); },
     });
   }

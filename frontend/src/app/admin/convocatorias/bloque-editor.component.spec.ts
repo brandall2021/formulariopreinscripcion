@@ -148,4 +148,21 @@ describe('BloqueEditorComponent', () => {
     component.submitQuota();
     expect(service.addQuota.calls.mostRecent().args[1].idempotency_key).toBe(firstKey);
   });
+
+  it('does not apply an in-flight quota result to a newly selected block', () => {
+    const component = create();
+    const response = new Subject<any>();
+    const service = TestBed.inject(AdminConvocatoriasService) as jasmine.SpyObj<AdminConvocatoriasService>;
+    service.addQuota.and.returnValue(response);
+    component.selectedBlock.set({ id: 1, convocatoria_id: 1, carrera_id: 1, nombre: 'Primero', cupo_inicial: 5, activo: true, horarios: [] });
+    component.quotaForm.setValue({ cantidad: 2, fecha: '2027-01-03' });
+    component.submitQuota();
+    component.selectedBlock.set({ id: 2, convocatoria_id: 1, carrera_id: 1, nombre: 'Segundo', cupo_inicial: 8, activo: true, horarios: [] });
+    component.quotaForm.setValue({ cantidad: 7, fecha: '2027-02-03' });
+    response.next({ id: 11, bloque_id: 1, cantidad: 2, fecha: '2027-01-03', actor_usuario_id: 1, idempotency_key: 'x', created_at: '' });
+    expect(component.quotaForm.getRawValue()).toEqual({ cantidad: 7, fecha: '2027-02-03' });
+    expect(component.success()).toBe('');
+    expect(service.listQuotaIncrements).not.toHaveBeenCalled();
+    expect(service.occupancy).not.toHaveBeenCalled();
+  });
 });
