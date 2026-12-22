@@ -11,3 +11,5 @@ var/
 infra/.env
 *.env
 *.egg-info/
+
+.worktrees/
