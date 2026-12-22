@@ -78,6 +78,7 @@ un reintento no duplica el cupo.
 ### 2) Infraestructura
 
 ```bash
+cp infra/.env.example infra/.env
 docker compose -f infra/docker-compose.yml up -d
 ```
 
