@@ -18,3 +18,12 @@
 ## Concern
 
 ChromeHeadless is unavailable in this environment, so browser test execution could not be completed.
+
+## Round 1 fixes
+
+- Added meaningful empty states for the initial login and consultation views.
+- Kept the public logout control at the standard 44px minimum by removing the small button variant.
+- Bound all public login/consultation feedback retry events to real retry actions; administrator Google initialization also has a retry action.
+- Added login request/payload coverage plus empty/retry tests for login and consultation.
+
+Round 1 verification: `npm run build` passed. Karma compiled the complete test bundle, but execution remains blocked because `/usr/bin/google-chrome` is absent.

@@ -28,5 +28,6 @@ describe('App shell', () => {
     expect(fixture.nativeElement.querySelector('footer.site-footer')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('a.admin-link')?.getAttribute('aria-label'))
       .toContain('administrativo');
+    expect(fixture.nativeElement.querySelector('button.button-small')).toBeNull();
   });
 });

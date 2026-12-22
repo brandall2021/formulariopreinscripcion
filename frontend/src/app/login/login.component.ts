@@ -49,9 +49,12 @@ import { PageHeaderComponent } from '../shared/page-header.component';
         </label>
         <button type="submit" [disabled]="codeForm.invalid || loading">Ingresar</button>
       </form>
-    }
+     }
      @if (loading) { <app-feedback-state kind="loading" message="Procesando tu solicitud…" /> }
-     @if (error) { <app-feedback-state kind="error" [message]="error" /> }
+     @if (error) { <app-feedback-state kind="error" [message]="error" (retry)="retryLogin()" /> }
+     @if (!sent && !loading && !error) {
+       <app-feedback-state kind="empty" message="Todavía no solicitaste un código de acceso." />
+     }
     <p class="muted">
       ¿Ya te preinscribiste? <a routerLink="/consulta">Consultá el estado sin ingresar</a>
       con tu número de solicitud y DNI.
@@ -97,6 +100,12 @@ export class LoginComponent {
       error: () => { this.error = 'Código inválido o vencido.'; this.loading = false; },
     });
   }
+
+  retryLogin() {
+    if (this.sent) this.verifyOtp();
+    else this.requestOtp();
+  }
+
   private abrirSolicitud() {
     this.solicitudes.mia().subscribe({
       next: sol => {

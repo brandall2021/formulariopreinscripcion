@@ -25,7 +25,7 @@ import { PageHeaderComponent } from '../shared/page-header.component';
        <div #googleButton data-google-button aria-label="Ingresar con Google"></div>
        @if (googleLoading) { <p role="status">Verificando cuenta…</p> }
      </section>
-    @if (error) { <app-feedback-state kind="error" [message]="error" /> }
+    @if (error) { <app-feedback-state kind="error" [message]="error" (retry)="initializeGoogle()" /> }
   `,
 })
 export class AdminLoginComponent implements AfterViewInit {
@@ -39,6 +39,11 @@ export class AdminLoginComponent implements AfterViewInit {
   error = '';
 
   async ngAfterViewInit() {
+    await this.initializeGoogle();
+  }
+
+  async initializeGoogle() {
+    this.error = '';
     try {
       await this.google.renderButton(
         this.googleButton.nativeElement,

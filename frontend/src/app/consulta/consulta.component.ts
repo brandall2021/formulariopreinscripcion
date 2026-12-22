@@ -61,7 +61,10 @@ export interface ConsultaResultado {
       </form>
 
        @if (buscando) { <app-feedback-state kind="loading" message="Consultando tu solicitud…" /> }
-       @if (error) { <app-feedback-state kind="error" [message]="error" /> }
+       @if (error) { <app-feedback-state kind="error" [message]="error" (retry)="consultar()" /> }
+       @if (!resultado && !buscando && !error) {
+         <app-feedback-state kind="empty" message="Ingresá tu número de solicitud y DNI para consultar el estado." />
+       }
 
       @if (resultado; as data) {
         <section class="resultado" aria-labelledby="resultado-titulo">

@@ -8,7 +8,7 @@
   @if (loggedIn) {
     <nav aria-label="Navegación principal">
       @if (role === 'alumno') { <a routerLink="/portal/datos">Mi preinscripción</a> }
-      <button class="button button-ghost button-small" type="button" (click)="logout()">Salir</button>
+      <button class="button button-ghost" type="button" (click)="logout()">Salir</button>
     </nav>
   } @else {
     <a class="admin-link" routerLink="/login/admin" aria-label="Acceso administrativo">Acceso administrativo</a>

@@ -68,6 +68,20 @@ describe('ConsultaComponent', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeTruthy();
   });
 
+  it('muestra un estado vacío y reintenta la consulta desde el feedback', () => {
+    expect(fixture.nativeElement.querySelector('.feedback-state--empty')).toBeTruthy();
+
+    completar();
+    fixture.componentInstance.consultar();
+    http.expectOne(r => r.url.endsWith('/consulta'))
+      .flush({}, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+
+    (fixture.nativeElement.querySelector('.feedback-state--error button') as HTMLButtonElement).click();
+    expect(http.expectOne(r => r.url.endsWith('/consulta')).request.body)
+      .toEqual({ numero: 'FACE-2026-91001', dni: '30123456' });
+  });
+
   it('muestra un mensaje claro cuando no encuentra la solicitud', () => {
     completar('FACE-2026-00000');
     fixture.componentInstance.consultar();
