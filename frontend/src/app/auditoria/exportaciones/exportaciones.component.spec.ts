@@ -18,7 +18,9 @@ describe('ExportacionesComponent', () => {
     httpMock = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
     httpMock.expectOne(`${base}/auditorias/solicitudes`).flush([
-      { id: 3, numero: 'FACE-3', dni: '30123456', carrera: 'Sistemas', estado: 'FINALIZADA' },
+       { id: 3, numero: 'FACE-3', dni: '30123456', carrera: 'Sistemas', estado: 'FINALIZADA',
+         bloque: 'Mañana', horarios: [{ materia: 'Álgebra', dia_semana: 1,
+           hora_inicio: '08:00:00', hora_fin: '10:00:00' }] },
       { id: 4, numero: 'FACE-4', dni: '32123456', carrera: 'Economía', estado: 'RECHAZADA' },
     ]);
     httpMock.expectOne(`${base}/catalogos/carreras`).flush([
@@ -42,6 +44,7 @@ describe('ExportacionesComponent', () => {
 
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('FACE-3');
+    expect(fixture.nativeElement.textContent).toContain('Álgebra');
     expect(fixture.nativeElement.textContent).not.toContain('FACE-4');
     expect(fixture.nativeElement.querySelector('.admin-page')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('header.admin-page-header h1.admin-page-title'))

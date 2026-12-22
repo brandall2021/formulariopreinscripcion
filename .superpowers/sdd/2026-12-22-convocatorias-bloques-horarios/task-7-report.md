@@ -30,3 +30,14 @@
 
 - Frontend browser tests could not run because ChromeHeadless is unavailable; compilation/build succeeded.
 - Existing backend deprecation warnings remain (FastAPI lifecycle, datetime UTC, test client).
+
+## Round 1 verification
+
+- `.venv/bin/pytest -q` — **252 passed**, 1280 warnings, 33.49s.
+- `npm run build` — **passed**, Angular bundle generated successfully.
+- `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless` — **blocked**: `/usr/bin/google-chrome` is unavailable (`exec: /usr/bin/google-chrome: not found`).
+- `git diff --check` — passed.
+
+Round 1 adds report quota/capacity metrics using the shared capacity formula,
+deterministic seed actor/increments, and regression coverage for seed, report,
+legajo, audit detail, export rendering, and frontend data mapping.

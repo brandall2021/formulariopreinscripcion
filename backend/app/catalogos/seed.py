@@ -45,7 +45,25 @@ def ensure_superadmin(db: Session, email: str) -> Usuario | None:
 def seed_catalogos(db: Session) -> None:
     # El guard es específico de la convocatoria semilla: si ya existe otra
     # convocatoria (p. ej. de otro año), igual debemos cargar catálogos.
-    if db.query(Convocatoria).filter_by(nombre="Convocatoria 2026").first() is not None:
+    existente = db.query(Convocatoria).filter_by(nombre="Convocatoria 2026").first()
+    if existente is not None:
+        actor = db.query(Usuario).filter_by(email="seed.catalogos@face.unt.edu.ar").first()
+        if actor is None:
+            actor = Usuario(email="seed.catalogos@face.unt.edu.ar", password_hash=None,
+                            rol="admin", activo=False)
+            db.add(actor)
+            db.flush()
+        for bloque in db.query(Bloque).filter_by(convocatoria_id=existente.id).all():
+            codigo = db.get(Carrera, bloque.carrera_id).codigo
+            clave = f"seed-2026-{codigo}"
+            if not db.query(BloqueCupoIncremento).filter_by(
+                    bloque_id=bloque.id, idempotency_key=clave).first():
+                db.add(BloqueCupoIncremento(
+                    bloque_id=bloque.id, fecha=date(2026, 1, 15), cantidad=5,
+                    actor_usuario_id=actor.id, idempotency_key=clave))
+        if db.query(Convocatoria).filter_by(nombre="Convocatoria 2025").first() is None:
+            db.add(Convocatoria(nombre="Convocatoria 2025", anio=2025, activa=False))
+        db.commit()
         return
     historica = Convocatoria(nombre="Convocatoria 2025", anio=2025, activa=False)
     conv = Convocatoria(nombre="Convocatoria 2026", anio=2026, activa=True)
@@ -60,6 +78,12 @@ def seed_catalogos(db: Session) -> None:
         convocatoria_id=conv.id, carrera_id=car.id,
         tipo_ingresante="nuevo", tipo_documento_id=td.id, obligatorio=True,
     ) for car in carreras for td in tipos)
+    actor = db.query(Usuario).filter_by(email="seed.catalogos@face.unt.edu.ar").first()
+    if actor is None:
+        actor = Usuario(email="seed.catalogos@face.unt.edu.ar", password_hash=None,
+                        rol="admin", activo=False)
+        db.add(actor)
+        db.flush()
     materias = [Materia(nombre=nombre) for nombre in (
         "Matemática", "Introducción a la Economía", "Contabilidad",
     )]
@@ -78,10 +102,8 @@ def seed_catalogos(db: Session) -> None:
         for materia, (dia, inicio, fin) in zip(materias, horarios):
             db.add(BloqueMateriaHorario(bloque_id=bloque.id, materia_id=materia.id,
                                         dia_semana=dia, hora_inicio=inicio, hora_fin=fin))
-        actor = db.query(Usuario).filter_by(email="admin@face.unt.edu.ar").first()
-        if actor is not None:
-            db.add(BloqueCupoIncremento(
-                bloque_id=bloque.id, fecha=date(2026, 1, 15), cantidad=5,
-                actor_usuario_id=actor.id, idempotency_key=f"seed-2026-{codigo}",
-            ))
+        db.add(BloqueCupoIncremento(
+            bloque_id=bloque.id, fecha=date(2026, 1, 15), cantidad=5,
+            actor_usuario_id=actor.id, idempotency_key=f"seed-2026-{codigo}",
+        ))
     db.commit()

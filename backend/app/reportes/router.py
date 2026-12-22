@@ -4,7 +4,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.auth.deps import require_roles
 from app.catalogos.models import Carrera
-from app.catalogos.academic_models import Bloque, BloqueMateriaHorario, Materia
+from app.catalogos.academic_models import Bloque, BloqueCupoIncremento, BloqueMateriaHorario, Materia
+from app.catalogos.academic_service import _OCCUPIED_STATES, effective_capacity
 from app.documentos.models import Documento
 from app.infra.db import get_db
 from app.notificaciones.models import Notificacion
@@ -49,6 +50,21 @@ def resumen(db: Session = Depends(get_db)):
             ],
             "solicitudes": db.query(func.count(Solicitud.id)).filter(
                 Solicitud.bloque_id == block.id).scalar(),
+            "cupo_inicial": block.cupo_inicial,
+            "incrementos_cupo": db.query(
+                func.coalesce(func.sum(BloqueCupoIncremento.cantidad), 0)
+            ).filter(BloqueCupoIncremento.bloque_id == block.id).scalar(),
+            "capacidad_efectiva": effective_capacity(db, block.id),
+            "ocupadas": db.query(func.count(Solicitud.id)).filter(
+                Solicitud.bloque_id == block.id,
+                Solicitud.estado.in_(_OCCUPIED_STATES),
+            ).scalar(),
+            "disponibles": effective_capacity(db, block.id) - db.query(
+                func.count(Solicitud.id)
+            ).filter(
+                Solicitud.bloque_id == block.id,
+                Solicitud.estado.in_(_OCCUPIED_STATES),
+            ).scalar(),
         })
     return {
         "total": sum(por_estado.values()),

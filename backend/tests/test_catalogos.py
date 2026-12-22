@@ -40,7 +40,6 @@ def test_seed_con_otra_convocatoria(db: Session):
 
 
 def test_seed_crea_convocatorias_bloques_horarios_y_cupo_deterministas(db: Session):
-    seed_usuarios(db)
     seed_catalogos(db)
     seed_catalogos(db)
     assert db.query(Convocatoria).count() == 2
@@ -52,4 +51,7 @@ def test_seed_crea_convocatorias_bloques_horarios_y_cupo_deterministas(db: Sessi
     assert all(b.cupo_inicial > 0 for b in bloques)
     assert all(db.query(BloqueMateriaHorario).filter_by(bloque_id=b.id).count() >= 2 for b in bloques)
     assert db.query(Materia).count() >= 3
-    assert db.query(BloqueCupoIncremento).count() >= 1
+    incrementos = db.query(BloqueCupoIncremento).all()
+    assert len(incrementos) >= 1
+    assert {item.idempotency_key for item in incrementos} == {"seed-2026-CP", "seed-2026-ECO"}
+    assert len({item.actor_usuario_id for item in incrementos}) == 1
