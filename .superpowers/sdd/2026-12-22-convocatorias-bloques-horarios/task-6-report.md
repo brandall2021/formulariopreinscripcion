@@ -23,3 +23,14 @@
 ## Concerns
 
 Browser-based frontend assertions could not run because the configured Chrome binary is unavailable in this environment. The service uses the backend contracts from Task 3; schedule deletion uses `HttpClient` because `ApiService` does not currently expose a delete helper.
+
+## Round 1 fixes
+
+- Replaced the create-only convocatoria form with typed create/edit/date workflows, activation/deactivation confirmation, refreshes, and API error messages.
+- Added filtered block listing, block editing, active state and initial quota handling.
+- Added subject add/edit/remove UI with weekday, strict `HH:MM`, duplicate and range validation.
+- Added schedule POST/PATCH/DELETE calls using the exact Task 3 routes.
+- Added positive integer quota submission with a stable idempotency key, occupancy refresh, and in-session increment history; removed the nonexistent quota-history GET call.
+- `npm run build` — passed; bundle compilation completed successfully.
+- `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless` — bundle compilation completed, then failed because `/usr/bin/google-chrome` was not found.
+- `CHROME_BIN=/tmp/opencode/chrome-headless-nosandbox npm test -- --watch=false --browsers=ChromeHeadless --include='src/app/admin/convocatorias/*.spec.ts'` — targeted bundle compilation completed, then failed for the same missing Chrome binary.
