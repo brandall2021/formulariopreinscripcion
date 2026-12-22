@@ -23,6 +23,10 @@ describe('ConfirmDialogComponent', () => {
     buttons[0].click();
     buttons[1].click();
     expect(dialog.getAttribute('aria-modal')).toBe('true');
+    const heading = fixture.nativeElement.querySelector('h2') as HTMLElement;
+    const message = fixture.nativeElement.querySelector('p') as HTMLElement;
+    expect(dialog.getAttribute('aria-labelledby')).toBe(heading.id);
+    expect(dialog.getAttribute('aria-describedby')).toBe(message.id);
     expect(dialog.textContent).toContain('¿Desea eliminarlo?');
     expect(confirmed).toHaveBeenCalled();
     expect(cancelled).toHaveBeenCalled();

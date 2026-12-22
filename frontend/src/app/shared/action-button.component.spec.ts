@@ -21,7 +21,27 @@ describe('ActionButtonComponent', () => {
     expect(button.getAttribute('aria-label')).toBe('Guardar');
     expect(button.querySelector('[aria-hidden="true"]')?.getAttribute('data-icon')).toBe('save');
     expect(button.classList).toContain('action-button--primary');
+    expect(button.classList).toContain('focus-ring');
     expect(clicked).toHaveBeenCalled();
+  });
+
+  it('renders every supported visual variant', () => {
+    const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    for (const variant of ['primary', 'secondary', 'danger', 'ghost'] as const) {
+      fixture.componentRef.setInput('variant', variant);
+      fixture.detectChanges();
+      expect(button.classList).toContain(`action-button--${variant}`);
+    }
+  });
+
+  it('uses icon-specific SVG output', () => {
+    const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    fixture.componentRef.setInput('icon', 'search');
+    fixture.detectChanges();
+    expect(button.querySelector('svg path')?.getAttribute('d')).toContain('20 20');
+    fixture.componentRef.setInput('icon', 'save');
+    fixture.detectChanges();
+    expect(button.querySelector('svg path')?.getAttribute('d')).toContain('12 12');
   });
 
   it('keeps a disabled action at the accessible 44px target', () => {

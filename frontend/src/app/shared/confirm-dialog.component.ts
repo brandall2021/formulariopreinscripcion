@@ -3,10 +3,15 @@ import { Component, input, output } from '@angular/core';
 @Component({
   selector: 'app-confirm-dialog',
   standalone: true,
+  /*
+   * This component is presentational only. The caller owns the overlay,
+   * focus trap, initial focus, and closing behavior around this dialog.
+   */
   template: `
-    <div class="confirm-dialog" role="dialog" aria-modal="true" [attr.aria-label]="title()">
-      <h2>{{ title() }}</h2>
-      <p>{{ message() }}</p>
+    <div class="confirm-dialog" role="dialog" aria-modal="true"
+      aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-message">
+      <h2 id="confirm-dialog-title">{{ title() }}</h2>
+      <p id="confirm-dialog-message">{{ message() }}</p>
       <div class="confirm-dialog__actions">
         <button type="button" class="confirm-dialog__confirm" (click)="confirm.emit()">{{ confirmLabel() }}</button>
         <button type="button" class="confirm-dialog__cancel" (click)="cancel.emit()">Cancelar</button>
@@ -20,7 +25,7 @@ import { Component, input, output } from '@angular/core';
     p { margin: 0 0 1.25rem; }
     .confirm-dialog__actions { display: flex; justify-content: end; gap: .75rem; flex-wrap: wrap; }
     button { min-height: 44px; padding: 9px 15px; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; }
-    button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+    button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
     .confirm-dialog__confirm { border: 0; color: #fff; background: var(--danger); }
     .confirm-dialog__cancel { border: 1px solid var(--line); color: var(--ink); background: var(--surface); }
   `],

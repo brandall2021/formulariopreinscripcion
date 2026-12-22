@@ -34,7 +34,7 @@ export type IconButtonVariant = 'normal' | 'primary' | 'danger';
     .icon-action--primary { color: var(--navy); }
     .icon-action--danger { color: var(--red); }
     .icon-action--danger:hover:not(:disabled) { background: #fff0ee; }
-    .icon-action:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+     .icon-action:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
     .icon-action:disabled { opacity: .5; cursor: not-allowed; }
     svg {
       width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8;

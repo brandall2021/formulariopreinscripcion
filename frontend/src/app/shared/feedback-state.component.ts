@@ -21,7 +21,7 @@ export type FeedbackKind = 'loading' | 'empty' | 'error';
     .feedback-state--error { color: var(--danger); background: #fff0ee; }
     button { min-height: 44px; width: fit-content; padding: 8px 14px; border: 1px solid currentColor;
       border-radius: 8px; color: inherit; background: transparent; font: inherit; font-weight: 700; cursor: pointer; }
-    button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+    button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
   `],
 })
 export class FeedbackStateComponent {

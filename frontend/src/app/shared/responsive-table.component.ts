@@ -7,7 +7,7 @@ import { Component } from '@angular/core';
   styles: [`
     .responsive-table { width: 100%; min-width: 0; overflow-x: auto; border: 1px solid var(--line);
       border-radius: var(--radius); background: var(--surface); }
-    .responsive-table:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+    .responsive-table:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
     .responsive-table :where(table) { width: 100%; border-collapse: collapse; }
   `],
 })

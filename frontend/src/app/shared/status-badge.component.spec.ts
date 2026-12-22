@@ -17,4 +17,13 @@ describe('StatusBadgeComponent', () => {
     expect(badge.textContent).toContain('Activo');
     expect(badge.classList).toContain('status-badge--success');
   });
+
+  it('renders every semantic variant', () => {
+    const badge = fixture.nativeElement.querySelector('[role="status"]') as HTMLElement;
+    for (const variant of ['neutral', 'info', 'success', 'warning', 'danger'] as const) {
+      fixture.componentRef.setInput('variant', variant);
+      fixture.detectChanges();
+      expect(badge.classList).toContain(`status-badge--${variant}`);
+    }
+  });
 });
