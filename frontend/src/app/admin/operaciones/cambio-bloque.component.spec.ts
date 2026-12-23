@@ -8,10 +8,16 @@ import { expectNarrowAdminPage } from './admin-page-viewport.helper.spec';
 
 describe('CambioBloqueComponent', () => {
   let fixture: ComponentFixture<CambioBloqueComponent>;
+  let operations: jasmine.SpyObj<AdminOperationsService>;
+
   beforeEach(async () => {
     const bloques = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService', ['listBloques']);
     bloques.listBloques.and.returnValue(of([]));
-    const operations = {};
+    operations = jasmine.createSpyObj<AdminOperationsService>('AdminOperationsService', ['transferir']);
+    operations.transferir.and.returnValue(of({
+      id: 1, solicitud_id: 9, bloque_anterior_id: 1, bloque_nuevo_id: 4,
+      motivo: 'Motivo teclado', actor_usuario_id: 1, created_at: '2026-12-23T10:00:00Z',
+    }));
     await TestBed.configureTestingModule({
       imports: [CambioBloqueComponent],
       providers: [
@@ -41,4 +47,17 @@ describe('CambioBloqueComponent', () => {
     expectNarrowAdminPage(fixture.nativeElement, { filters: 'form.form' });
   });
 
+  it('submits the selected block and trimmed reason through the form', () => {
+    fixture.detectChanges();
+    fixture.componentInstance.bloqueNuevoId = 4;
+    fixture.componentInstance.motivo = ' Motivo teclado ';
+    fixture.detectChanges();
+    const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
+    const submit = form.querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(submit.disabled).toBeFalse();
+    form.requestSubmit(submit);
+    expect(operations.transferir).toHaveBeenCalledOnceWith(9, 4, 'Motivo teclado');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Transferencia realizada.');
+  });
 });
