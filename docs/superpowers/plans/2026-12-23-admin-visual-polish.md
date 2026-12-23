@@ -117,7 +117,9 @@ git commit -m "fix: improve contrast for admin secondary actions"
 Add/extend specs to verify:
 
 1. each page has one clear heading and its existing action/filter controls;
-2. filters stay adjacent to results and work at actual 390px and 320px viewports;
+2. filters stay visible, reachable, and adjacent to results at actual 390px and
+   320px viewports without page-level overflow (filter business behavior is
+   preserved, not changed);
 3. long names, emails, reasons, statuses, and dates wrap/scroll inside the table;
 4. existing loading/error/empty states, role-gated actions, and pagination stay visible;
 5. Alumnos icon-action buttons retain labels and 44×44px targets; block-transfer
@@ -142,7 +144,9 @@ filters, permissions, or API behavior.
 
 Run the focused operational-page command from Step 2.
 
-Expected: all added assertions and existing behavior tests pass.
+Expected: all new assertions pass. Record any pre-existing focused failures by
+name and distinguish them from regressions; the upstream baseline already has
+known test debt documented in the SDD ledger.
 
 - [ ] **Step 5: Commit operational pages**
 
@@ -205,7 +209,9 @@ unchanged. Retain the FACE palette and Inter typography.
 
 Run the focused management-page command from Step 2.
 
-Expected: all new assertions and existing behavior tests pass.
+Expected: all new assertions pass. Record any pre-existing focused failures by
+name and distinguish them from regressions; the upstream baseline already has
+known test debt documented in the SDD ledger.
 
 - [ ] **Step 5: Commit management-page polish**
 
@@ -228,7 +234,10 @@ git commit -m "feat: polish FACE admin configuration pages"
 Run from `frontend/`:
 `npm.cmd test -- --watch=false --browsers=ChromeHeadless`
 
-Expected: all frontend tests pass.
+Expected: report the full result and compare failures against the known
+`origin/master` baseline at `50a82dd` (32 failures of 196 tests before this
+work). Do not claim a green suite if pre-existing failures remain, and
+investigate any failure that is new or attributable to this branch.
 
 - [ ] **Step 2: Run the production frontend build**
 
