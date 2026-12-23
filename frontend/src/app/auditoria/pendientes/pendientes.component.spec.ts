@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { PendientesComponent } from './pendientes.component';
+import { expectNarrowAdminPage } from '../../admin/operaciones/admin-page-viewport.helper.spec';
 
 describe('PendientesComponent', () => {
   let fixture: ComponentFixture<PendientesComponent>;
@@ -45,6 +46,14 @@ describe('PendientesComponent', () => {
     const tabla = fixture.nativeElement.querySelector('table.admin-table') as HTMLElement;
     expect(tabla.classList).toContain('admin-table--stacked');
     expect(getComputedStyle(tabla).minWidth).toBe('0px');
+  });
+
+  it('contiene la cola y los datos largos en pantallas estrechas', () => {
+    httpMock.expectOne(`${base}/auditorias/solicitudes`).flush([
+      { id: 1, numero: 'FACE-1', dni: '111', carrera: 'Carrera'.repeat(24), estado: 'EN_AUDITORIA' },
+    ]);
+    fixture.detectChanges();
+    expectNarrowAdminPage(fixture.nativeElement, { table: 'table' });
   });
 
   it('avisa cuando no hay solicitudes pendientes', () => {

@@ -17,6 +17,7 @@ const fechaArgentina = new Intl.DateTimeFormat('es-AR', {
   styles: [`
     .filtros { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; }
     .filtros .acciones { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
+    app-responsive-table { min-width: 0; }
     .tabla-aprobaciones { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; text-align: left; }
     th, td { padding: 8px; border-bottom: 1px solid var(--line); }

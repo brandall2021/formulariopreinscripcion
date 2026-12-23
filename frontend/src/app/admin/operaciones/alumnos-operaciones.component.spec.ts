@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import { AdminOperationsService, AlumnoOperacionPage } from './admin-operations.service';
 import { AlumnosOperacionesComponent } from './alumnos-operaciones.component';
+import { expectNarrowAdminPage } from './admin-page-viewport.helper.spec';
 
 const PAGE: AlumnoOperacionPage = {
   items: [{
@@ -63,27 +64,6 @@ describe('AlumnosOperacionesComponent', () => {
       ...PAGE, items: [{ ...PAGE.items[0], email: `${'verylong'.repeat(20)}@example.com` }],
     }));
     fixture.detectChanges();
-    for (const width of [320, 390]) {
-      const frame = document.createElement('iframe');
-      frame.style.cssText = `position:fixed;left:-2000px;width:${width}px;height:800px;border:0`;
-      document.body.appendChild(frame);
-      try {
-        const doc = frame.contentDocument!;
-        document.querySelectorAll('style, link[rel="stylesheet"]').forEach(style =>
-          doc.head.appendChild(style.cloneNode(true)));
-        doc.body.style.margin = '0';
-        doc.body.classList.add('admin-content');
-        doc.body.appendChild(doc.importNode(fixture.nativeElement, true));
-        expect(frame.contentWindow!.innerWidth).toBe(width);
-        const page = doc.querySelector('.admin-page') as HTMLElement;
-        const filters = doc.querySelector('.filters') as HTMLElement;
-        const pager = doc.querySelector('.pages') as HTMLElement;
-        expect(page.scrollWidth).withContext(`${width}px page`).toBeLessThanOrEqual(page.clientWidth + 1);
-        expect(filters.scrollWidth).withContext(`${width}px filters`).toBeLessThanOrEqual(filters.clientWidth + 1);
-        expect(pager.scrollWidth).withContext(`${width}px pagination`).toBeLessThanOrEqual(pager.clientWidth + 1);
-      } finally {
-        frame.remove();
-      }
-    }
+    expectNarrowAdminPage(fixture.nativeElement, { filters: '.filters', table: 'table', pager: '.pages' });
   });
 });

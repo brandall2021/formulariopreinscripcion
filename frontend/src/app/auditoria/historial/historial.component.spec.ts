@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideHttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { HistorialComponent } from './historial.component';
+import { expectNarrowAdminPage } from '../../admin/operaciones/admin-page-viewport.helper.spec';
 
 describe('HistorialComponent', () => {
   let fixture: ComponentFixture<HistorialComponent>;
@@ -43,6 +44,15 @@ describe('HistorialComponent', () => {
     expect(fixture.nativeElement.querySelector('app-status-badge')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('form.admin-panel')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('.admin-table-wrap table.admin-table')).toBeTruthy();
+  });
+
+  it('contiene filtros y motivos largos en pantallas estrechas', () => {
+    httpMock.expectOne(`${base}/auditorias/aprobaciones`).flush([{
+      ...fila, alumno: 'Apellido'.repeat(24), motivo: 'Motivo'.repeat(24),
+      auditor: `${'auditor'.repeat(20)}@example.com`,
+    }]);
+    fixture.detectChanges();
+    expectNarrowAdminPage(fixture.nativeElement, { filters: '.filtros', table: 'table' });
   });
 
   it('envía los filtros elegidos al historial y valida el rango de fechas', () => {

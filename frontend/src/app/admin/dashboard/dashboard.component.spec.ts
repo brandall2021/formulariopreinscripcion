@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, Subject } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { DashboardComponent } from './dashboard.component';
+import { expectNarrowAdminPage } from '../operaciones/admin-page-viewport.helper.spec';
 
 
 describe('DashboardComponent', () => {
@@ -61,6 +62,16 @@ describe('DashboardComponent', () => {
     const text = fixture.nativeElement.querySelector('.leyenda li span:not(.punto)') as HTMLElement;
     expect(getComputedStyle(text).overflowWrap).toBe('anywhere');
     expect(getComputedStyle(text).minWidth).toBe('0px');
+  });
+
+  it('contains long dashboard labels at 320px and 390px', () => {
+    api.get.and.returnValue(of({
+      total: 1, notificaciones_enviadas: 0, notificaciones_fallidas: 0,
+      por_estado: { ['ESTADO'.repeat(24)]: 1 },
+      por_carrera: [{ carrera: 'Carrera'.repeat(24), total: 1 }],
+    }) as never);
+    fixture.detectChanges();
+    expectNarrowAdminPage(fixture.nativeElement);
   });
 
   it('shows feedback only while the initial report is loading and after an error', () => {

@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { AlumnoFicha, AlumnoPage } from './admin-alumnos.service';
 import { AlumnoFormComponent } from './alumno-form.component';
 import { AdminAlumnosComponent } from './alumnos.component';
+import { expectNarrowAdminPage } from '../operaciones/admin-page-viewport.helper.spec';
 
 
 function token(rol: 'admin' | 'auditor' | 'superadmin'): string {
@@ -141,6 +142,17 @@ describe('AdminAlumnosComponent', () => {
       expect(button.getAttribute('aria-label')).toBeTruthy();
       expect(button.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
       expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    });
+  });
+
+  it('contiene nombres largos, filtros y paginación en pantallas estrechas', async () => {
+    await crear('superadmin');
+    esperarListado().flush(pagina([{
+      ...ficha, apellido: 'Apellido'.repeat(18), email: `${'correo'.repeat(18)}@example.com`,
+    }], 1, 2));
+    fixture.detectChanges();
+    expectNarrowAdminPage(fixture.nativeElement, {
+      filters: 'form[role="search"]', table: 'table.tabla', pager: '.paginacion',
     });
   });
 

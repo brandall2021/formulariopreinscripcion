@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { AdminOperationsService, AuditPage } from './admin-operations.service';
 import { AuditoriaAccionesComponent } from './auditoria-acciones.component';
+import { expectNarrowAdminPage } from './admin-page-viewport.helper.spec';
 
 const PAGE: AuditPage = {
   items: [{
@@ -46,6 +47,15 @@ describe('AuditoriaAccionesComponent', () => {
     expect(scroller.tabIndex).toBe(0);
     expect(scroller.getAttribute('aria-label')).toBeTruthy();
     expect(getComputedStyle(cell).overflowWrap).toBe('anywhere');
+  });
+
+  it('contains long audit values, filters and pagination in narrow viewports', () => {
+    service.auditoria.and.returnValue(of({
+      ...PAGE, pages: 2, items: [{ ...PAGE.items[0], motivo: 'motivo'.repeat(30),
+        entidad: 'entidad'.repeat(20), valor_nuevo: 'valor'.repeat(30) }],
+    }));
+    fixture.detectChanges();
+    expectNarrowAdminPage(fixture.nativeElement, { filters: '.filters', table: 'table', pager: '.pager' });
   });
 
   it('shows loading, empty, pagination and error states', () => {

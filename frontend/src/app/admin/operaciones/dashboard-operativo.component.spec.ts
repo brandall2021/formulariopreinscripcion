@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { AdminOperationsService, DashboardData } from './admin-operations.service';
 import { DashboardOperativoComponent } from './dashboard-operativo.component';
+import { expectNarrowAdminPage } from './admin-page-viewport.helper.spec';
 
 const DATA: DashboardData = {
   total_solicitudes: 1,
@@ -53,6 +54,19 @@ describe('DashboardOperativoComponent', () => {
       const cell = table.querySelector('td');
       if (cell) expect(getComputedStyle(cell).overflowWrap).toBe('anywhere');
     });
+  });
+
+  it('contains long dashboard rows and filters in narrow viewports', () => {
+    service.dashboard.and.returnValue(of({
+      ...DATA,
+      alumnos_por_carrera: [{ carrera: 'Carrera'.repeat(24), total: 1 }],
+      cambios_administrativos: [{
+        id: 7, entidad: 'solicitud', entidad_id: 1, accion: 'CAMBIO'.repeat(15),
+        actor_usuario_id: 1, motivo: 'Motivo'.repeat(24), created_at: '2026-12-23T10:00:00Z',
+      }],
+    }));
+    fixture.detectChanges();
+    expectNarrowAdminPage(fixture.nativeElement, { filters: '.filters', table: '.tables table' });
   });
 
   it('renders loading, empty and error feedback states', () => {

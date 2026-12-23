@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideHttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { ExportacionesComponent } from './exportaciones.component';
+import { expectNarrowAdminPage } from '../../admin/operaciones/admin-page-viewport.helper.spec';
 
 describe('ExportacionesComponent', () => {
   let fixture: ComponentFixture<ExportacionesComponent>;
@@ -55,6 +56,14 @@ describe('ExportacionesComponent', () => {
     expect(fixture.nativeElement.querySelector('app-responsive-table')).toBeTruthy();
     expect(fixture.nativeElement.querySelectorAll('.admin-panel').length).toBe(2);
     expect(fixture.nativeElement.querySelector('table.admin-table')).toBeTruthy();
+  });
+
+  it('contiene búsqueda, acciones y datos largos en pantallas estrechas', () => {
+    fixture.componentInstance.solicitudes.update(items => items.map(item => ({
+      ...item, carrera: 'Carrera'.repeat(24), bloque: 'Bloque'.repeat(24),
+    })));
+    fixture.detectChanges();
+    expectNarrowAdminPage(fixture.nativeElement, { filters: '.buscador', table: 'table' });
   });
 
   it('descarga el legajo con el nombre enviado por el servidor', () => {
