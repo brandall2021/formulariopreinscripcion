@@ -1,9 +1,10 @@
-from datetime import date
+from datetime import date, datetime, time
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
+from pydantic import BaseModel, ConfigDict
 from app.auth.deps import require_roles
 from app.catalogos.models import Carrera
 from app.catalogos.academic_models import Bloque, BloqueCupoIncremento, BloqueMateriaHorario, Materia
@@ -15,6 +16,7 @@ from app.solicitudes.models import Solicitud
 from app.solicitudes.service import registrar_transicion
 from app.solicitudes.state import InvalidTransition
 from app.reportes.exporters import csv_bytes, filtered_rows, pdf_bytes, xlsx_bytes
+from app.admin_ops.models import AuditoriaOperacion
 
 router = APIRouter(prefix="/reportes", tags=["reportes"], dependencies=[Depends(require_roles("admin"))])
 
@@ -154,6 +156,161 @@ def observaciones_por_documento(db: Session = Depends(get_db)):
              .filter(Documento.estado == "OBSERVADO")
              .group_by(Documento.tipo_documento_id).all())
     return [{"tipo_documento_id": tipo, "cantidad": n} for tipo, n in filas]
+
+
+class DashboardEstado(BaseModel):
+    estado: str
+    total: int
+
+
+class DashboardCarrera(BaseModel):
+    carrera: str
+    total: int
+
+
+class DashboardBloque(BaseModel):
+    id: int
+    bloque: str
+    capacidad_efectiva: int
+    ocupadas: int
+    disponibles: int
+
+
+class DashboardDocumento(BaseModel):
+    pendientes: int
+    observados: int
+
+
+class DashboardDia(BaseModel):
+    fecha: date
+    total: int
+
+
+class DashboardCambio(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    entidad: str
+    entidad_id: int
+    accion: str
+    actor_usuario_id: int
+    motivo: str | None
+    created_at: datetime
+
+
+class DashboardOut(BaseModel):
+    total_solicitudes: int
+    solicitudes_por_estado: list[DashboardEstado]
+    alumnos_por_carrera: list[DashboardCarrera]
+    ocupacion_bloques: list[DashboardBloque]
+    documentos: DashboardDocumento
+    confirmaciones_diarias: list[DashboardDia]
+    cambios_administrativos: list[DashboardCambio]
+
+
+def _dashboard_solicitudes(
+    db: Session,
+    convocatoria_id: int | None,
+    carrera_id: int | None,
+    bloque_id: int | None,
+    desde: date | None,
+    hasta: date | None,
+):
+    if desde and hasta and desde > hasta:
+        raise HTTPException(422, "La fecha desde debe ser anterior o igual a la fecha hasta.")
+    query = db.query(Solicitud)
+    if convocatoria_id is not None:
+        query = query.filter(Solicitud.convocatoria_id == convocatoria_id)
+    if carrera_id is not None:
+        query = query.filter(Solicitud.carrera_id == carrera_id)
+    if bloque_id is not None:
+        query = query.filter(Solicitud.bloque_id == bloque_id)
+    if desde:
+        query = query.filter(Solicitud.created_at >= datetime.combine(desde, time.min))
+    if hasta:
+        query = query.filter(Solicitud.created_at <= datetime.combine(hasta, time.max))
+    return query
+
+
+@router.get("/dashboard", response_model=DashboardOut)
+def dashboard_operativo(
+    convocatoria_id: int | None = None,
+    carrera_id: int | None = None,
+    bloque_id: int | None = None,
+    desde: date | None = None,
+    hasta: date | None = None,
+    db: Session = Depends(get_db),
+):
+    solicitudes = _dashboard_solicitudes(
+        db, convocatoria_id, carrera_id, bloque_id, desde, hasta
+    )
+    solicitud_ids = solicitudes.with_entities(Solicitud.id).statement
+    total = solicitudes.count()
+    por_estado = [
+        {"estado": estado, "total": cantidad}
+        for estado, cantidad in (
+            solicitudes.with_entities(Solicitud.estado, func.count(Solicitud.id))
+            .group_by(Solicitud.estado).order_by(Solicitud.estado).all()
+        )
+    ]
+    por_carrera = [
+        {"carrera": nombre, "total": cantidad}
+        for nombre, cantidad in (
+            db.query(Carrera.nombre, func.count(Solicitud.id))
+            .join(Solicitud, Solicitud.carrera_id == Carrera.id)
+            .filter(Solicitud.id.in_(solicitud_ids))
+            .group_by(Carrera.nombre).order_by(Carrera.nombre).all()
+        )
+    ]
+    bloques_query = db.query(Bloque)
+    if convocatoria_id is not None:
+        bloques_query = bloques_query.filter(Bloque.convocatoria_id == convocatoria_id)
+    if carrera_id is not None:
+        bloques_query = bloques_query.filter(Bloque.carrera_id == carrera_id)
+    if bloque_id is not None:
+        bloques_query = bloques_query.filter(Bloque.id == bloque_id)
+    ocupacion = []
+    for bloque in bloques_query.order_by(Bloque.nombre, Bloque.id).all():
+        occupied = solicitudes.filter(
+            Solicitud.bloque_id == bloque.id,
+            Solicitud.estado.in_(_OCCUPIED_STATES),
+        ).count()
+        capacity = effective_capacity(db, bloque.id)
+        ocupacion.append({
+            "id": bloque.id, "bloque": bloque.nombre,
+            "capacidad_efectiva": capacity, "ocupadas": occupied,
+            "disponibles": capacity - occupied,
+        })
+    document_query = db.query(Documento).filter(Documento.solicitud_id.in_(solicitud_ids))
+    documentos = {
+        "pendientes": document_query.filter(Documento.estado == "PENDIENTE").count(),
+        "observados": document_query.filter(Documento.estado == "OBSERVADO").count(),
+    }
+    confirmaciones = [
+        {"fecha": fecha, "total": cantidad}
+        for fecha, cantidad in (
+            solicitudes.filter(Solicitud.declaracion_aceptada_en.is_not(None))
+            .with_entities(func.date(Solicitud.declaracion_aceptada_en),
+                           func.count(Solicitud.id))
+            .group_by(func.date(Solicitud.declaracion_aceptada_en))
+            .order_by(func.date(Solicitud.declaracion_aceptada_en)).all()
+        )
+    ]
+    cambios_query = db.query(AuditoriaOperacion).filter(
+        AuditoriaOperacion.entidad_id.in_(solicitud_ids)
+    )
+    cambios = cambios_query.order_by(
+        AuditoriaOperacion.created_at.desc(), AuditoriaOperacion.id.desc()
+    ).limit(20).all()
+    return {
+        "total_solicitudes": total,
+        "solicitudes_por_estado": por_estado,
+        "alumnos_por_carrera": por_carrera,
+        "ocupacion_bloques": ocupacion,
+        "documentos": documentos,
+        "confirmaciones_diarias": confirmaciones,
+        "cambios_administrativos": cambios,
+    }
+
 
 admin_router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_roles("admin"))])
 

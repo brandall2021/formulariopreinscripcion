@@ -40,7 +40,10 @@ export const routes: Routes = [
       { path: 'alumnos', canActivate: [roleGuard('admin', 'auditor')], loadComponent: () =>
           import('./admin/alumnos/alumnos.component').then(m => m.AdminAlumnosComponent) },
       { path: 'tablero', canActivate: [roleGuard('admin')], loadComponent: () =>
-          import('./admin/dashboard/dashboard.component').then(m => m.DashboardComponent) },
+           import('./admin/dashboard/dashboard.component').then(m => m.DashboardComponent) },
+      { path: 'operaciones/dashboard', canActivate: [roleGuard('admin')], loadComponent: () =>
+           import('./admin/operaciones/dashboard-operativo.component')
+             .then(m => m.DashboardOperativoComponent) },
       { path: 'plantillas', canActivate: [roleGuard('admin')], loadComponent: () =>
           import('./admin/plantillas/plantillas.component').then(m => m.AdminPlantillasComponent) },
       { path: 'usuarios', canActivate: [roleGuard('admin')], loadComponent: () =>

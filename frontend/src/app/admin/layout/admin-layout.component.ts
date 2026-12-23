@@ -132,6 +132,7 @@ export class AdminLayoutComponent {
   private readonly grupos: GrupoMenu[] = [
     { label: 'Inicio', items: [
       { path: '/admin/tablero', label: 'Tablero', roles: ['admin'], icon: '⌂' },
+      { path: '/admin/operaciones/dashboard', label: 'Operaciones', roles: ['admin'], icon: '▥' },
     ]},
     { label: 'Gestión académica', items: [
       {

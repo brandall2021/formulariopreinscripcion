@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 import jwt
 from app.alumnos.models import Alumno
 from app.auth.models import Usuario
-from app.catalogos.models import Carrera, Convocatoria
+from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
 from app.catalogos.academic_models import Bloque, BloqueCupoIncremento, BloqueMateriaHorario, Materia
 from app.infra.config import get_settings
 from app.infra.db import get_db
@@ -14,6 +14,9 @@ from zipfile import ZipFile
 from io import BytesIO
 from xml.etree import ElementTree
 from sqlalchemy import event
+from datetime import datetime
+from app.admin_ops.models import AuditoriaOperacion
+from app.documentos.models import Documento
 
 
 def _admin_headers():
@@ -210,3 +213,84 @@ def test_rechazo_valida_motivo_y_estado_terminal(db: Session):
     # Un segundo rechazo sobre el estado terminal debe ser 409, no 500.
     segundo = client.post(url, json={"actor": "admin", "motivo": "reintento"}, headers=_admin_headers())
     assert segundo.status_code == 409
+
+
+def test_dashboard_operativo_expone_metricas_y_aplica_todos_los_filtros(db: Session):
+    """The operational dashboard is one filtered, stable administrative projection."""
+    _agregar_admin(db)
+    conv = Convocatoria(nombre="2026-dashboard", anio=2026, activa=True)
+    otra_conv = Convocatoria(nombre="2025-dashboard", anio=2025, activa=False)
+    carrera = Carrera(nombre="Economía", codigo="ECODASH", activa=True)
+    otra_carrera = Carrera(nombre="Derecho", codigo="DERDASH", activa=True)
+    alumno = Alumno(apellido="Pérez", nombres="Ana", dni="30123459",
+                    email="ana-dashboard@example.com")
+    db.add_all([conv, otra_conv, carrera, otra_carrera, alumno])
+    db.flush()
+    db.add_all([
+        TipoDocumento(codigo="DASH-DNI", nombre="DNI"),
+        TipoDocumento(codigo="DASH-TITULO", nombre="Título"),
+    ])
+    db.flush()
+    bloque = Bloque(convocatoria_id=conv.id, carrera_id=carrera.id, nombre="Mañana",
+                    cupo_inicial=2, activo=True)
+    otro_bloque = Bloque(convocatoria_id=otra_conv.id, carrera_id=otra_carrera.id,
+                         nombre="Excluir", cupo_inicial=10, activo=True)
+    db.add_all([bloque, otro_bloque])
+    db.flush()
+    sol = Solicitud(numero="FACE-2026-90010", alumno_id=alumno.id,
+                    convocatoria_id=conv.id, carrera_id=carrera.id, bloque_id=bloque.id,
+                    tipo_ingresante="nuevo", dni=alumno.dni, estado="RECIBIDA",
+                    created_at=datetime(2026, 2, 3, 10))
+    excluded = Solicitud(numero="FACE-2025-90010", alumno_id=alumno.id,
+                         convocatoria_id=otra_conv.id, carrera_id=otra_carrera.id,
+                         bloque_id=otro_bloque.id, tipo_ingresante="nuevo",
+                         dni="30123460", estado="RECHAZADA",
+                         created_at=datetime(2025, 2, 3, 10))
+    db.add_all([sol, excluded])
+    db.flush()
+    db.add_all([
+        Documento(solicitud_id=sol.id, tipo_documento_id=1, estado="PENDIENTE"),
+        Documento(solicitud_id=sol.id, tipo_documento_id=2, estado="OBSERVADO"),
+        AuditoriaOperacion(entidad="solicitud", entidad_id=sol.id, accion="TRANSFERENCIA",
+                           actor_usuario_id=db.query(Usuario).filter_by(
+                               email="admin@face.unt.edu.ar").one().id,
+                           motivo="ajuste"),
+    ])
+    sol.declaracion_aceptada_en = datetime(2026, 2, 3, 12)
+    db.commit()
+
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_db] = lambda: db
+    client = TestClient(app)
+    response = client.get(
+        "/reportes/dashboard",
+        params={"convocatoria_id": conv.id, "carrera_id": carrera.id,
+                "bloque_id": bloque.id, "desde": "2026-02-01", "hasta": "2026-02-04"},
+        headers=_admin_headers(),
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total_solicitudes"] == 1
+    assert data["solicitudes_por_estado"] == [{"estado": "RECIBIDA", "total": 1}]
+    assert data["alumnos_por_carrera"] == [{"carrera": "Economía", "total": 1}]
+    assert data["ocupacion_bloques"][0]["bloque"] == "Mañana"
+    assert data["ocupacion_bloques"][0]["ocupadas"] == 1
+    assert data["documentos"]["pendientes"] == 1
+    assert data["documentos"]["observados"] == 1
+    assert data["confirmaciones_diarias"] == [{"fecha": "2026-02-03", "total": 1}]
+    assert data["cambios_administrativos"][0]["accion"] == "TRANSFERENCIA"
+
+
+def test_dashboard_operativo_deniega_auditor_y_preserva_resumen(db: Session):
+    _agregar_admin(db)
+    db.commit()
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_db] = lambda: db
+    client = TestClient(app)
+    auditor = jwt.encode({"sub": "auditor@face.unt.edu.ar", "rol": "auditor"},
+                         get_settings().secret_key, algorithm="HS256")
+    assert client.get("/reportes/dashboard",
+                      headers={"Authorization": f"Bearer {auditor}"}).status_code == 403
+    assert client.get("/reportes/resumen", headers=_admin_headers()).status_code == 200
