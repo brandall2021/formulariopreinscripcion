@@ -15,7 +15,9 @@ import { StatusBadgeComponent } from '../../shared/status-badge.component';
        <app-page-header title="Convocatorias" headingId="conv-title"
          description="Gestioná fechas y activación. Solo una convocatoria puede estar activa." />
        @if (loading()) { <app-feedback-state kind="loading" message="Cargando convocatorias…" /> }
-        @if (error()) { <app-feedback-state kind="error" [message]="error()" (retry)="cargar()" /> } @if (success()) { <p class="ok" role="status">{{success()}}</p> }
+         @if (initialError()) { <app-feedback-state kind="error" [message]="error()" (retry)="cargar()" /> }
+         @else if (error()) { <p class="error" role="alert">{{error()}}</p> }
+         @if (success()) { <p class="ok" role="status">{{success()}}</p> }
       <form class="admin-panel" [formGroup]="form" (ngSubmit)="guardar()"><h3>{{editing() ? 'Editar convocatoria' : 'Nueva convocatoria'}}</h3>
          <label>Nombre (obligatorio)<input formControlName="nombre"></label><label>Año (obligatorio)<input formControlName="anio" type="number"></label>
         <label>Fecha de apertura<input formControlName="fecha_apertura" type="date"></label>
@@ -48,6 +50,7 @@ export class ConvocatoriasComponent implements OnInit {
   cargar() {
     this.loading.set(true);
     this.initialError.set(false);
+    this.error.set('');
     this.service.listConvocatorias().subscribe({
       next: v => { this.convocatorias.set(v); this.loading.set(false); },
       error: e => { this.loading.set(false); this.initialError.set(true); this.mensajeError(e); },

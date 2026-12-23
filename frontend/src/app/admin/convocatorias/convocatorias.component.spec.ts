@@ -88,10 +88,10 @@ describe('ConvocatoriasComponent', () => {
     expect(component.error()).toContain('Existe una relación histórica');
   });
 
-  it('retries the initial load from the error feedback', () => {
+  it('retries the failed initial load from the error feedback', () => {
     const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService', ['listConvocatorias']);
     service.listConvocatorias.and.returnValues(
-      of([]),
+      throwError(() => new Error('fallo inicial')),
       of([{ id: 1, nombre: 'Ingreso', anio: 2027, fecha_apertura: null, fecha_cierre: null, activa: true }]),
     );
     TestBed.configureTestingModule({ imports: [ConvocatoriasComponent], providers: [
@@ -99,11 +99,29 @@ describe('ConvocatoriasComponent', () => {
     ]});
     const fixture = TestBed.createComponent(ConvocatoriasComponent);
     fixture.detectChanges();
-    service.listConvocatorias.and.returnValue(throwError(() => new Error('fallo')));
-    fixture.componentInstance.cargar();
-    fixture.detectChanges();
     (fixture.nativeElement.querySelector('app-feedback-state button') as HTMLButtonElement).click();
-    expect(service.listConvocatorias).toHaveBeenCalledTimes(3);
+    expect(service.listConvocatorias).toHaveBeenCalledTimes(2);
+    expect(fixture.componentInstance.convocatorias()).toHaveSize(1);
+  });
+
+  it('does not expose initial-load retry for mutation errors', () => {
+    const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService',
+      ['listConvocatorias', 'activateConvocatoria']);
+    service.listConvocatorias.and.returnValue(of([
+      { id: 1, nombre: 'Ingreso', anio: 2027, fecha_apertura: null, fecha_cierre: null, activa: false },
+    ]));
+    service.activateConvocatoria.and.returnValue(throwError(() => new Error('fallo al activar')));
+    TestBed.configureTestingModule({ imports: [ConvocatoriasComponent], providers: [
+      { provide: AdminConvocatoriasService, useValue: service },
+    ]});
+    const fixture = TestBed.createComponent(ConvocatoriasComponent);
+    fixture.detectChanges();
+    spyOn(window, 'confirm').and.returnValue(true);
+    fixture.componentInstance.activar(fixture.componentInstance.convocatorias()[0]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-feedback-state')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeTruthy();
+    expect(service.listConvocatorias).toHaveBeenCalledTimes(1);
   });
 
   it('shows required text on required form fields', () => {

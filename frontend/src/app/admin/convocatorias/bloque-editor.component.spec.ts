@@ -178,4 +178,36 @@ describe('BloqueEditorComponent', () => {
     expect(service.listQuotaIncrements).not.toHaveBeenCalled();
     expect(service.occupancy).not.toHaveBeenCalled();
   });
+
+  it('does not expose catalog retry for secondary-load errors', () => {
+    const component = create();
+    const service = TestBed.inject(AdminConvocatoriasService) as jasmine.SpyObj<AdminConvocatoriasService>;
+    service.occupancy.and.returnValue(throwError(() => new Error('fallo secundario')));
+    component.editarBloque({ id: 1, convocatoria_id: 1, carrera_id: 1, nombre: 'Mañana', cupo_inicial: 5, activo: true, horarios: [] });
+    const fixture = TestBed.createComponent(BloqueEditorComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-feedback-state')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeTruthy();
+    expect(service.listConvocatorias).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries all catalog operations only after an initial catalog failure', () => {
+    create();
+    const service = TestBed.inject(AdminConvocatoriasService) as jasmine.SpyObj<AdminConvocatoriasService>;
+    service.listConvocatorias.calls.reset();
+    service.listMaterias.calls.reset();
+    service.listCarreras.calls.reset();
+    service.listBloques.calls.reset();
+    service.listConvocatorias.and.returnValues(
+      throwError(() => new Error('fallo inicial')),
+      of([]),
+    );
+    const fixture = TestBed.createComponent(BloqueEditorComponent);
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('app-feedback-state button') as HTMLButtonElement).click();
+    expect(service.listConvocatorias).toHaveBeenCalledTimes(2);
+    expect(service.listMaterias).toHaveBeenCalledTimes(2);
+    expect(service.listCarreras).toHaveBeenCalledTimes(2);
+    expect(service.listBloques).toHaveBeenCalledTimes(2);
+  });
 });

@@ -20,7 +20,9 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
      <section class="stack admin-page" aria-labelledby="blocks-title"><app-page-header title="Bloques y horarios" headingId="blocks-title"
        description="Configurá bloques, materias, horarios y cupos." />
        @if(loading()){<app-feedback-state kind="loading" message="Cargando configuración académica…" />}
-        @if(error()){<app-feedback-state kind="error" [message]="error()" (retry)="refreshCatalogs()" />} @if(success()){<p role="status">{{success()}}</p>}
+         @if(initialError()){<app-feedback-state kind="error" [message]="error()" (retry)="refreshCatalogs()" />}
+         @else if(error()){<p class="error" role="alert">{{error()}}</p>}
+         @if(success()){<p role="status">{{success()}}</p>}
       <div class="admin-panel filters"><label>Filtrar convocatoria<select [value]="convocatoriaFilter()" (change)="setConvocatoriaFilter($any($event.target).value)"><option value="0">Todas</option>@for(c of convocatorias();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
       <label>Filtrar carrera<select [value]="carreraFilter()" (change)="setCarreraFilter($any($event.target).value)"><option value="0">Todas</option>@for(c of carreras();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label></div>
        @if(!loading() && !initialError()){<app-responsive-table><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Bloque</th><th>Convocatoria</th><th>Carrera</th><th>Cupo inicial</th><th>Estado</th><th></th></tr></thead><tbody>
@@ -71,6 +73,7 @@ export class BloqueEditorComponent implements OnInit {
   refreshCatalogs() {
     this.loading.set(true);
     this.initialError.set(false);
+    this.error.set('');
     this.initialLoadsPending = 4;
     const loaded = () => {
       this.initialLoadsPending -= 1;

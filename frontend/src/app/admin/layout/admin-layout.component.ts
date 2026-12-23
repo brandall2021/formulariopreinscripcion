@@ -26,7 +26,7 @@ interface GrupoMenu {
     }
     .skip-link:focus { left: 16px; top: 12px; }
     .admin-shell {
-      --admin-gap: 24px; --admin-radius: 12px; --admin-panel: #ffffff;
+       --admin-gap: 24px; --admin-radius: 12px; --admin-focus: #fff; --admin-panel: #ffffff;
       --admin-panel-muted: #f3f6fa; --admin-border: #e5e7eb;
       --admin-shadow: 0 2px 8px rgba(31, 55, 99, .07);
       display: grid; grid-template-columns: 244px minmax(0, 1fr); gap: var(--admin-gap);
@@ -54,7 +54,7 @@ interface GrupoMenu {
       background: rgba(255, 255, 255, .12); border-left-color: var(--gold); color: #fff;
     }
      nav a:focus-visible, .menu-toggle:focus-visible, .skip-link:focus-visible {
-       outline: 3px solid var(--focus); outline-offset: 2px;
+       outline: 3px solid var(--admin-focus); outline-offset: 2px;
     }
     .nav-group { display: grid; gap: 4px; }
     .nav-group + .nav-group { margin-top: 10px; }
