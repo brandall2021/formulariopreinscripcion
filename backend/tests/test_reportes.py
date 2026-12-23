@@ -226,10 +226,11 @@ def test_dashboard_operativo_expone_metricas_y_aplica_todos_los_filtros(db: Sess
                     email="ana-dashboard@example.com")
     db.add_all([conv, otra_conv, carrera, otra_carrera, alumno])
     db.flush()
-    db.add_all([
+    tipo_dni, tipo_titulo = [
         TipoDocumento(codigo="DASH-DNI", nombre="DNI"),
         TipoDocumento(codigo="DASH-TITULO", nombre="Título"),
-    ])
+    ]
+    db.add_all([tipo_dni, tipo_titulo])
     db.flush()
     bloque = Bloque(convocatoria_id=conv.id, carrera_id=carrera.id, nombre="Mañana",
                     cupo_inicial=2, activo=True)
@@ -249,12 +250,15 @@ def test_dashboard_operativo_expone_metricas_y_aplica_todos_los_filtros(db: Sess
     db.add_all([sol, excluded])
     db.flush()
     db.add_all([
-        Documento(solicitud_id=sol.id, tipo_documento_id=1, estado="PENDIENTE"),
-        Documento(solicitud_id=sol.id, tipo_documento_id=2, estado="OBSERVADO"),
+        Documento(solicitud_id=sol.id, tipo_documento_id=tipo_dni.id, estado="PENDIENTE"),
+        Documento(solicitud_id=sol.id, tipo_documento_id=tipo_titulo.id, estado="OBSERVADO"),
         AuditoriaOperacion(entidad="solicitud", entidad_id=sol.id, accion="TRANSFERENCIA",
                            actor_usuario_id=db.query(Usuario).filter_by(
                                email="admin@face.unt.edu.ar").one().id,
                            motivo="ajuste"),
+        AuditoriaOperacion(entidad="alumno", entidad_id=sol.id, accion="NO_INCLUIR",
+                           actor_usuario_id=db.query(Usuario).filter_by(
+                               email="admin@face.unt.edu.ar").one().id),
     ])
     sol.declaracion_aceptada_en = datetime(2026, 2, 3, 12)
     db.commit()
@@ -280,6 +284,7 @@ def test_dashboard_operativo_expone_metricas_y_aplica_todos_los_filtros(db: Sess
     assert data["documentos"]["observados"] == 1
     assert data["confirmaciones_diarias"] == [{"fecha": "2026-02-03", "total": 1}]
     assert data["cambios_administrativos"][0]["accion"] == "TRANSFERENCIA"
+    assert len(data["cambios_administrativos"]) == 1
 
 
 def test_dashboard_operativo_deniega_auditor_y_preserva_resumen(db: Session):
@@ -293,4 +298,71 @@ def test_dashboard_operativo_deniega_auditor_y_preserva_resumen(db: Session):
                          get_settings().secret_key, algorithm="HS256")
     assert client.get("/reportes/dashboard",
                       headers={"Authorization": f"Bearer {auditor}"}).status_code == 403
-    assert client.get("/reportes/resumen", headers=_admin_headers()).status_code == 200
+    resumen = client.get("/reportes/resumen", headers=_admin_headers())
+    assert resumen.status_code == 200
+    assert {
+        "total", "por_estado", "por_carrera", "por_bloque", "bloques",
+        "notificaciones_enviadas", "notificaciones_fallidas",
+    } <= resumen.json().keys()
+
+
+def test_dashboard_cuenta_alumnos_distintos_y_filtra_cada_dimension_independientemente(
+        db: Session):
+    _agregar_admin(db)
+    conv = Convocatoria(nombre="2026-dashboard-filtros", anio=2026, activa=True)
+    otra_conv = Convocatoria(nombre="2025-dashboard-filtros", anio=2025, activa=False)
+    carrera = Carrera(nombre="Economía", codigo="ECOFILTER", activa=True)
+    otra_carrera = Carrera(nombre="Derecho", codigo="DERFILTER", activa=True)
+    ana = Alumno(apellido="Pérez", nombres="Ana", dni="30123461",
+                 email="ana-dashboard-filtros@example.com")
+    luis = Alumno(apellido="López", nombres="Luis", dni="30123462",
+                  email="luis-dashboard-filtros@example.com")
+    db.add_all([conv, otra_conv, carrera, otra_carrera, ana, luis])
+    db.flush()
+    bloque = Bloque(convocatoria_id=conv.id, carrera_id=carrera.id, nombre="Mañana",
+                    cupo_inicial=2, activo=True)
+    otro_bloque = Bloque(convocatoria_id=otra_conv.id, carrera_id=otra_carrera.id,
+                         nombre="Tarde", cupo_inicial=4, activo=True)
+    db.add_all([bloque, otro_bloque])
+    db.flush()
+    db.add_all([
+        Solicitud(numero="FACE-2026-90011", alumno_id=ana.id,
+                  convocatoria_id=conv.id, carrera_id=carrera.id, bloque_id=bloque.id,
+                  tipo_ingresante="nuevo", dni=ana.dni, estado="RECIBIDA",
+                  created_at=datetime(2026, 2, 3, 10)),
+        # Same student, different request: career metric must remain one student.
+        Solicitud(numero="FACE-2026-90012", alumno_id=ana.id,
+                  convocatoria_id=conv.id, carrera_id=carrera.id, bloque_id=bloque.id,
+                  tipo_ingresante="nuevo", dni="30123463", estado="BORRADOR",
+                  created_at=datetime(2026, 2, 4, 10)),
+        Solicitud(numero="FACE-2025-90011", alumno_id=luis.id,
+                  convocatoria_id=otra_conv.id, carrera_id=otra_carrera.id,
+                  bloque_id=otro_bloque.id, tipo_ingresante="nuevo", dni=luis.dni,
+                  estado="RECIBIDA", created_at=datetime(2025, 3, 3, 10)),
+    ])
+    db.commit()
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_db] = lambda: db
+    client = TestClient(app)
+
+    def dashboard(**params):
+        response = client.get("/reportes/dashboard", params=params,
+                              headers=_admin_headers())
+        assert response.status_code == 200
+        return response.json()
+
+    by_convocatoria = dashboard(convocatoria_id=conv.id)
+    by_carrera = dashboard(carrera_id=carrera.id)
+    by_bloque = dashboard(bloque_id=bloque.id)
+    by_dates = dashboard(desde="2026-02-01", hasta="2026-02-05")
+
+    assert by_convocatoria["total_solicitudes"] == 2
+    assert by_carrera["total_solicitudes"] == 2
+    assert by_bloque["total_solicitudes"] == 2
+    assert by_dates["total_solicitudes"] == 2
+    assert by_convocatoria["alumnos_por_carrera"] == [{"carrera": "Economía", "total": 1}]
+    occupancy = by_bloque["ocupacion_bloques"][0]
+    assert occupancy["capacidad_efectiva"] == 2
+    assert occupancy["ocupadas"] == 1
+    assert occupancy["disponibles"] == 1

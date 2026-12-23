@@ -255,7 +255,7 @@ def dashboard_operativo(
     por_carrera = [
         {"carrera": nombre, "total": cantidad}
         for nombre, cantidad in (
-            db.query(Carrera.nombre, func.count(Solicitud.id))
+            db.query(Carrera.nombre, func.count(func.distinct(Solicitud.alumno_id)))
             .join(Solicitud, Solicitud.carrera_id == Carrera.id)
             .filter(Solicitud.id.in_(solicitud_ids))
             .group_by(Carrera.nombre).order_by(Carrera.nombre).all()
@@ -296,6 +296,7 @@ def dashboard_operativo(
         )
     ]
     cambios_query = db.query(AuditoriaOperacion).filter(
+        AuditoriaOperacion.entidad == "solicitud",
         AuditoriaOperacion.entidad_id.in_(solicitud_ids)
     )
     cambios = cambios_query.order_by(
