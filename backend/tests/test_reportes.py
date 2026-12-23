@@ -10,6 +10,8 @@ from app.infra.config import get_settings
 from app.infra.db import get_db
 from app.reportes.router import admin_router, router
 from app.solicitudes.models import Solicitud
+from zipfile import ZipFile
+from io import BytesIO
 
 
 def _admin_headers():
@@ -48,6 +50,56 @@ def test_resumen(db: Session):
     assert data["por_estado"]["EN_AUDITORIA"] == 1
     assert data["total"] >= 1
     assert data["por_carrera"] == [{"carrera": "Economía", "total": 1}]
+
+
+def test_exportaciones_filtradas_comparten_columnas_bloque_horarios_cupos_y_fechas(
+        db: Session):
+    _agregar_admin(db)
+    db.flush()
+    conv = Convocatoria(nombre="2026-export", anio=2026, activa=True)
+    car = Carrera(nombre="Economía", codigo="ECOEXP", activa=True)
+    alumno = Alumno(apellido="Pérez", nombres="Ana", dni="30123458",
+                    email="ana-export@example.com")
+    materia = Materia(nombre="Economía")
+    db.add_all([conv, car, alumno, materia])
+    db.flush()
+    bloque = Bloque(convocatoria_id=conv.id, carrera_id=car.id, nombre="Mañana",
+                    cupo_inicial=10, activo=True)
+    db.add(bloque)
+    db.flush()
+    db.add(BloqueMateriaHorario(bloque_id=bloque.id, materia_id=materia.id,
+                                dia_semana=1, hora_inicio="08:00", hora_fin="10:00"))
+    db.add(Solicitud(numero="FACE-2026-90009", alumno_id=alumno.id,
+                     convocatoria_id=conv.id, carrera_id=car.id, bloque_id=bloque.id,
+                     tipo_ingresante="nuevo", dni=alumno.dni, estado="RECIBIDA"))
+    db.commit()
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_db] = lambda: db
+    client = TestClient(app)
+    params = {"convocatoria_id": conv.id, "carrera_id": car.id,
+              "bloque_id": bloque.id, "estado": "RECIBIDA"}
+
+    csv_response = client.get("/reportes/export.csv", params=params,
+                              headers=_admin_headers())
+    assert csv_response.status_code == 200
+    assert "Alumno" in csv_response.text
+    assert "Cupo inicial" in csv_response.text
+    assert "Materia" in csv_response.text
+    assert "Pérez" in csv_response.text and "Mañana" in csv_response.text
+    assert "08:00" in csv_response.text
+
+    xlsx_response = client.get("/reportes/export.xlsx", params=params,
+                               headers=_admin_headers())
+    assert xlsx_response.status_code == 200
+    with ZipFile(BytesIO(xlsx_response.content)) as archive:
+        assert "xl/worksheets/sheet1.xml" in archive.namelist()
+        assert "Alumno" in archive.read("xl/worksheets/sheet1.xml").decode()
+
+    pdf_response = client.get("/reportes/export.pdf", params=params,
+                              headers=_admin_headers())
+    assert pdf_response.status_code == 200
+    assert pdf_response.content.startswith(b"%PDF")
 
 
 def test_resumen_conserva_agregados_y_expone_cupo_y_horarios(db: Session):

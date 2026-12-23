@@ -25,6 +25,7 @@ from app.infra.storage import ObjectStore
 from app.notificaciones.events import publicar_evento
 from app.solicitudes.models import Solicitud
 from worker.tasks import enviar_notificacion
+from app.reportes.exporters import csv_bytes, filtered_rows, pdf_bytes, xlsx_bytes
 
 router = APIRouter(prefix="/auditorias", tags=["auditorias"], dependencies=[Depends(require_roles("auditor", "admin"))])
 
@@ -122,7 +123,8 @@ def celda_csv(valor):
 @router.get("/listado.csv")
 def listado(resultado: str | None = None, desde: date | None = None,
             hasta: date | None = None, carrera_id: int | None = None,
-            q: str | None = None,
+            convocatoria_id: int | None = None, bloque_id: int | None = None,
+            estado: str | None = None, q: str | None = None,
             db: Session = Depends(get_db),
             claims: dict = Depends(require_roles("auditor", "admin"))):
     usuario = db.query(Usuario).filter_by(email=claims.get("sub"), activo=True).first()
@@ -137,6 +139,30 @@ def listado(resultado: str | None = None, desde: date | None = None,
         raise HTTPException(422, "Resultado inválido.")
     if desde and hasta and desde > hasta:
         raise HTTPException(422, "La fecha desde debe ser anterior o igual a la fecha hasta.")
+
+    rows = filtered_rows(
+        db, convocatoria_id=convocatoria_id, carrera_id=carrera_id,
+        bloque_id=bloque_id, estado=estado, desde=desde, hasta=hasta, q=q,
+    )
+    if resultado:
+        rows = [row for row in rows if row["Estado"] in estados[resultado]]
+    salida = io.StringIO(newline="")
+    escritor = csv.writer(salida, delimiter=";")
+    headers = [
+        "Alumno", "DNI", "Correo", "Solicitud", "Estado", "Convocatoria",
+        "Carrera", "Bloque", "Materia", "Día", "Hora inicio", "Hora fin",
+        "Estado documento", "Cupo inicial", "Capacidad efectiva",
+        "Cupo ocupado", "Cupo disponible", "Fecha de creación",
+        "Fecha de actualización",
+    ]
+    escritor.writerow(headers)
+    for row in rows:
+        escritor.writerow(celda_csv(row.get(header)) for header in headers)
+    logging.getLogger(__name__).info("exportacion_listado_auditoria usuario_id=%s", usuario.id)
+    return Response(salida.getvalue().encode("utf-8-sig"), media_type="text/csv", headers={
+        "Cache-Control": "private, no-store",
+        "Content-Disposition": 'attachment; filename="listado-auditoria.csv"',
+    })
 
     ultimo_resultado = (db.query(HistorialEstado.id)
                         .filter(HistorialEstado.solicitud_id == Solicitud.id,
@@ -202,6 +228,55 @@ def listado(resultado: str | None = None, desde: date | None = None,
         "Cache-Control": "private, no-store",
         "Content-Disposition": 'attachment; filename="listado-auditoria.csv"',
     })
+
+
+def _filas_exportacion_auditoria(
+    db, resultado, desde, hasta, carrera_id, convocatoria_id, bloque_id, estado, q
+):
+    estados = {
+        "APROBADA": ("DOCUMENTACION_APROBADA", "FINALIZADA"),
+        "RECHAZADA": ("RECHAZADA",),
+        "OBSERVADA": ("OBSERVADA", "PENDIENTE_ALUMNO"),
+    }
+    if resultado and resultado not in estados:
+        raise HTTPException(422, "Resultado inválido.")
+    if desde and hasta and desde > hasta:
+        raise HTTPException(422, "La fecha desde debe ser anterior o igual a la fecha hasta.")
+    rows = filtered_rows(
+        db, convocatoria_id=convocatoria_id, carrera_id=carrera_id,
+        bloque_id=bloque_id, estado=estado, desde=desde, hasta=hasta, q=q,
+    )
+    return ([row for row in rows if row["Estado"] in estados[resultado]]
+            if resultado else rows)
+
+
+@router.get("/listado.xlsx")
+def listado_xlsx(resultado: str | None = None, desde: date | None = None,
+                 hasta: date | None = None, carrera_id: int | None = None,
+                 convocatoria_id: int | None = None, bloque_id: int | None = None,
+                 estado: str | None = None, q: str | None = None,
+                 db: Session = Depends(get_db),
+                 claims: dict = Depends(require_roles("auditor", "admin"))):
+    rows = _filas_exportacion_auditoria(
+        db, resultado, desde, hasta, carrera_id, convocatoria_id, bloque_id, estado, q
+    )
+    return Response(xlsx_bytes(rows),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="listado-auditoria.xlsx"'})
+
+
+@router.get("/listado.pdf")
+def listado_pdf(resultado: str | None = None, desde: date | None = None,
+                hasta: date | None = None, carrera_id: int | None = None,
+                convocatoria_id: int | None = None, bloque_id: int | None = None,
+                estado: str | None = None, q: str | None = None,
+                db: Session = Depends(get_db),
+                claims: dict = Depends(require_roles("auditor", "admin"))):
+    rows = _filas_exportacion_auditoria(
+        db, resultado, desde, hasta, carrera_id, convocatoria_id, bloque_id, estado, q
+    )
+    return Response(pdf_bytes(rows), media_type="application/pdf",
+                    headers={"Content-Disposition": 'attachment; filename="listado-auditoria.pdf"'})
 
 
 @router.get("/solicitudes")

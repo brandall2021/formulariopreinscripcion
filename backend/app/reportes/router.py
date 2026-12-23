@@ -1,4 +1,6 @@
+from datetime import date
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -12,8 +14,73 @@ from app.notificaciones.models import Notificacion
 from app.solicitudes.models import Solicitud
 from app.solicitudes.service import registrar_transicion
 from app.solicitudes.state import InvalidTransition
+from app.reportes.exporters import csv_bytes, filtered_rows, pdf_bytes, xlsx_bytes
 
 router = APIRouter(prefix="/reportes", tags=["reportes"], dependencies=[Depends(require_roles("admin"))])
+
+
+def _export_rows(
+    db: Session,
+    convocatoria_id: int | None = None,
+    carrera_id: int | None = None,
+    bloque_id: int | None = None,
+    estado: str | None = None,
+    desde: date | None = None,
+    hasta: date | None = None,
+):
+    if desde and hasta and desde > hasta:
+        raise HTTPException(422, "La fecha desde debe ser anterior o igual a la fecha hasta.")
+    return filtered_rows(
+        db, convocatoria_id=convocatoria_id, carrera_id=carrera_id,
+        bloque_id=bloque_id, estado=estado, desde=desde, hasta=hasta,
+    )
+
+
+@router.get("/export.csv")
+def exportar_csv(
+    convocatoria_id: int | None = None, carrera_id: int | None = None,
+    bloque_id: int | None = None, estado: str | None = None,
+    desde: date | None = None, hasta: date | None = None,
+    db: Session = Depends(get_db),
+):
+    return Response(csv_bytes(_export_rows(
+        db, convocatoria_id, carrera_id, bloque_id, estado, desde, hasta,
+    )), media_type="text/csv", headers={
+        "Cache-Control": "private, no-store",
+        "Content-Disposition": 'attachment; filename="exportacion-administrativa.csv"',
+    })
+
+
+@router.get("/export.xlsx")
+def exportar_xlsx(
+    convocatoria_id: int | None = None, carrera_id: int | None = None,
+    bloque_id: int | None = None, estado: str | None = None,
+    desde: date | None = None, hasta: date | None = None,
+    db: Session = Depends(get_db),
+):
+    return Response(xlsx_bytes(_export_rows(
+        db, convocatoria_id, carrera_id, bloque_id, estado, desde, hasta,
+    )), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="exportacion-administrativa.xlsx"'})
+
+
+@router.get("/export.pdf")
+def exportar_pdf(
+    convocatoria_id: int | None = None, carrera_id: int | None = None,
+    bloque_id: int | None = None, estado: str | None = None,
+    desde: date | None = None, hasta: date | None = None,
+    db: Session = Depends(get_db),
+):
+    return Response(pdf_bytes(_export_rows(
+        db, convocatoria_id, carrera_id, bloque_id, estado, desde, hasta,
+    )), media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="exportacion-administrativa.pdf"'})
+
+
+# Short aliases retained for clients that use the format as an endpoint suffix.
+exportar_csv_alias = router.get("/solicitudes.csv")(exportar_csv)
+exportar_xlsx_alias = router.get("/solicitudes.xlsx")(exportar_xlsx)
+exportar_pdf_alias = router.get("/solicitudes.pdf")(exportar_pdf)
 
 @router.get("/resumen")
 def resumen(db: Session = Depends(get_db)):
