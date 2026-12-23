@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { AdminUser, AdminUsersComponent } from './admin-users.component';
+import { expectNarrowAdminPage } from '../operaciones/admin-page-viewport.helper.spec';
 
 
 const USERS: AdminUser[] = [
@@ -92,6 +93,23 @@ describe('AdminUsersComponent', () => {
     expect(fixture.nativeElement.scrollWidth).toBeLessThanOrEqual(
       fixture.nativeElement.clientWidth,
     );
+  });
+
+  it('contiene la tabla de usuarios con correo largo en el diseño administrativo angosto', () => {
+    api.get.and.returnValue(of([{
+      id: 4, email: `${'cuenta'.repeat(16)}@ejemplo.com`, rol: 'auditor', activo: true,
+    }]));
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    expectNarrowAdminPage(host, { table: 'table', onViewport: width => {
+      const scroller = host.querySelector('.admin-table-wrap') as HTMLElement;
+      const table = host.querySelector('table') as HTMLTableElement;
+      expect(table.getBoundingClientRect().width).withContext(`${width}px table width`).toBeGreaterThanOrEqual(680);
+      expect(scroller.scrollWidth).withContext(`${width}px internal overflow`).toBeGreaterThan(scroller.clientWidth);
+      expect(scroller.ownerDocument.defaultView!.getComputedStyle(scroller).overflowX).toBe('auto');
+      scroller.scrollLeft = scroller.scrollWidth;
+      expect(scroller.scrollLeft).withContext(`${width}px internal scroll`).toBeGreaterThan(0);
+    }});
   });
 
   it('exige un correo válido y un rol administrativo', () => {

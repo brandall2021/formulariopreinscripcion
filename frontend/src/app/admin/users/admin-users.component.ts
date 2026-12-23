@@ -21,6 +21,7 @@ export interface AdminUser {
    imports: [ReactiveFormsModule, FeedbackStateComponent, PageHeaderComponent,
      ResponsiveTableComponent, StatusBadgeComponent],
   styles: [`
+    app-responsive-table { min-width: 0; }
     .users-table { width: 100%; border-collapse: collapse; }
     .users-table th, .users-table td {
       padding: 12px 8px; border-bottom: 1px solid var(--line); text-align: left;
