@@ -1,5 +1,5 @@
 import time
-from datetime import date
+from datetime import date, datetime
 
 import jwt
 import pytest
@@ -8,6 +8,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.alumnos.models import Alumno
 from app.auditorias.models import Auditoria
+from app.admin_ops.models import AuditoriaOperacion
 from app.auth.deps import require_roles
 from app.auth.models import Usuario
 from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
@@ -225,6 +226,93 @@ async def test_operations_all_filters_totals_and_pagination_boundaries(
     assert empty_page.json()["items"] == []
     assert empty_page.json()["total"] == 1
     assert empty_page.json()["pages"] == 1
+
+
+@pytest.mark.asyncio
+async def test_transfer_endpoint_denies_unauthenticated_student_and_auditor_but_allows_admin(
+    client, db, escenario
+):
+    sol, _doc, _version, auditor, _otro = escenario
+    admin = Usuario(email="transfer-access-admin@example.com", password_hash="x",
+                    rol="admin", activo=True)
+    block = Bloque(
+        convocatoria_id=sol.convocatoria_id, carrera_id=sol.carrera_id,
+        nombre="Transfer access", cupo_inicial=2, activo=True,
+    )
+    db.add_all([admin, block])
+    db.flush()
+    sol.bloque_id = None
+    db.commit()
+    payload = {"bloque_nuevo_id": block.id, "motivo": "Asignación administrativa"}
+
+    assert (await client.post(
+        f"/admin/operaciones/solicitudes/{sol.id}/bloque", json=payload
+    )).status_code == 401
+    assert (await client.post(
+        f"/admin/operaciones/solicitudes/{sol.id}/bloque", json=payload,
+        headers={"Authorization": f"Bearer {_token('student@example.com', None)}"},
+    )).status_code == 403
+    assert (await client.post(
+        f"/admin/operaciones/solicitudes/{sol.id}/bloque", json=payload,
+        headers={"Authorization": f"Bearer {_token(auditor.email)}"},
+    )).status_code == 403
+
+    allowed = await client.post(
+        f"/admin/operaciones/solicitudes/{sol.id}/bloque", json=payload,
+        headers={"Authorization": f"Bearer {_token(admin.email, 'admin')}"},
+    )
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["bloque_nuevo_id"] == block.id
+
+
+@pytest.mark.asyncio
+async def test_operations_audit_filters_totals_pagination_and_stable_order(
+    client, db, escenario
+):
+    _sol, _doc, _version, auditor, otro = escenario
+    first = AuditoriaOperacion(
+        entidad="solicitud", entidad_id=1, accion="TRANSFERENCIA_BLOQUE",
+        actor_usuario_id=auditor.id, motivo="uno", created_at=datetime(2026, 1, 2),
+    )
+    second = AuditoriaOperacion(
+        entidad="solicitud", entidad_id=2, accion="TRANSFERENCIA_BLOQUE",
+        actor_usuario_id=auditor.id, motivo="dos", created_at=datetime(2026, 1, 3),
+    )
+    third = AuditoriaOperacion(
+        entidad="alumno", entidad_id=3, accion="ACTUALIZAR",
+        actor_usuario_id=otro.id, motivo="tres", created_at=datetime(2026, 1, 4),
+    )
+    db.add_all([first, second, third])
+    db.commit()
+    headers = {"Authorization": f"Bearer {_token(auditor.email)}"}
+
+    base = await client.get("/admin/operaciones/auditoria", headers=headers)
+    assert base.status_code == 200, base.text
+    assert base.json()["total"] == 3
+    assert base.json()["pages"] == 1
+    assert [item["id"] for item in base.json()["items"]] == [third.id, second.id, first.id]
+
+    paged = await client.get(
+        "/admin/operaciones/auditoria",
+        params={"page": 2, "page_size": 1},
+        headers=headers,
+    )
+    assert paged.status_code == 200
+    assert paged.json()["total"] == 3
+    assert paged.json()["pages"] == 3
+    assert [item["id"] for item in paged.json()["items"]] == [second.id]
+
+    for params, expected in (
+        ({"accion": "ACTUALIZAR"}, [third.id]),
+        ({"actor_usuario_id": auditor.id}, [second.id, first.id]),
+        ({"desde": "2026-01-03", "hasta": "2026-01-03"}, [second.id]),
+    ):
+        response = await client.get(
+            "/admin/operaciones/auditoria", params=params, headers=headers
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["total"] == len(expected)
+        assert [item["id"] for item in response.json()["items"]] == expected
 
 
 @pytest.mark.asyncio
