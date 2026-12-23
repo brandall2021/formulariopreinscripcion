@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
-from app.catalogos.models import Carrera, Convocatoria
+from app.catalogos.models import Carrera, Convocatoria, RequisitoDocumental
 from app.catalogos.academic_models import Bloque, BloqueCupoIncremento, BloqueMateriaHorario, Materia
 from app.catalogos.router import router
 from app.catalogos.seed import seed_catalogos, seed_usuarios
@@ -55,3 +55,20 @@ def test_seed_crea_convocatorias_bloques_horarios_y_cupo_deterministas(db: Sessi
     assert len(incrementos) >= 1
     assert {item.idempotency_key for item in incrementos} == {"seed-2026-CP", "seed-2026-ECO"}
     assert len({item.actor_usuario_id for item in incrementos}) == 1
+
+
+def test_seed_completa_requisitos_para_cualquier_convocatoria(db: Session):
+    seed_catalogos(db)
+    nueva = Convocatoria(nombre="Ingreso 2030", anio=2030, activa=True)
+    db.add(nueva)
+    db.commit()
+
+    seed_catalogos(db)
+
+    carrera = db.query(Carrera).filter_by(codigo="CP").one()
+    requisitos = db.query(RequisitoDocumental).filter_by(
+        convocatoria_id=nueva.id,
+        carrera_id=carrera.id,
+        tipo_ingresante="nuevo",
+    ).all()
+    assert len(requisitos) == 6

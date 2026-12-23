@@ -14,6 +14,31 @@ TIPOS = [
 ]
 CARRERAS = [("Contador Público", "CP"), ("Economía", "ECO"), ("Administración", "ADM")]
 
+
+def ensure_requisitos_documentales(db: Session) -> None:
+    """Ensure every career/convocatoria has the standard upload requirements."""
+    tipos = db.query(TipoDocumento).all()
+    carreras = db.query(Carrera).filter_by(activa=True).all()
+    convocatorias = db.query(Convocatoria).all()
+    for convocatoria in convocatorias:
+        for carrera in carreras:
+            for tipo in tipos:
+                exists = db.query(RequisitoDocumental).filter_by(
+                    convocatoria_id=convocatoria.id,
+                    carrera_id=carrera.id,
+                    tipo_ingresante="nuevo",
+                    tipo_documento_id=tipo.id,
+                ).first()
+                if exists is None:
+                    db.add(RequisitoDocumental(
+                        convocatoria_id=convocatoria.id,
+                        carrera_id=carrera.id,
+                        tipo_ingresante="nuevo",
+                        tipo_documento_id=tipo.id,
+                        obligatorio=True,
+                    ))
+    db.commit()
+
 def seed_usuarios(db: Session) -> None:
     for email, rol in (
         ("auditor@face.unt.edu.ar", "auditor"),
@@ -64,6 +89,7 @@ def seed_catalogos(db: Session) -> None:
         if db.query(Convocatoria).filter_by(nombre="Convocatoria 2025").first() is None:
             db.add(Convocatoria(nombre="Convocatoria 2025", anio=2025, activa=False))
         db.commit()
+        ensure_requisitos_documentales(db)
         return
     historica = Convocatoria(nombre="Convocatoria 2025", anio=2025, activa=False)
     conv = Convocatoria(nombre="Convocatoria 2026", anio=2026, activa=True)
@@ -107,3 +133,4 @@ def seed_catalogos(db: Session) -> None:
             actor_usuario_id=actor.id, idempotency_key=f"seed-2026-{codigo}",
         ))
     db.commit()
+    ensure_requisitos_documentales(db)

@@ -16,7 +16,7 @@ from app.auth.router import router as auth_router
 from app.auth.users_router import router as users_router
 from app.catalogos.router import router as catalogos_router
 from app.catalogos.admin_router import router as catalogos_admin_router
-from app.catalogos.seed import ensure_superadmin, seed_catalogos, seed_usuarios
+from app.catalogos.seed import ensure_requisitos_documentales, ensure_superadmin, seed_catalogos, seed_usuarios
 from app.consulta.router import router as consulta_router
 from app.documentos.router import router as documentos_router
 from app.infra.config import get_settings
@@ -104,6 +104,8 @@ def startup_seed():
         if settings.seed_demo:
             seed_usuarios(db)
             seed_catalogos(db)
+        else:
+            ensure_requisitos_documentales(db)
 
 
 @app.get("/health")
