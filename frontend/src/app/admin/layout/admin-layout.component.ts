@@ -130,10 +130,11 @@ export class AdminLayoutComponent {
   protected readonly menuAbierto = signal(false);
 
   private readonly grupos: GrupoMenu[] = [
-    { label: 'Inicio', items: [
-      { path: '/admin/tablero', label: 'Tablero', roles: ['admin'], icon: '⌂' },
-      { path: '/admin/operaciones/dashboard', label: 'Operaciones', roles: ['admin'], icon: '▥' },
-    ]},
+      { label: 'Inicio', items: [
+        { path: '/admin/tablero', label: 'Tablero', roles: ['admin'], icon: '⌂' },
+        { path: '/admin/operaciones/dashboard', label: 'Operaciones', roles: ['admin'], icon: '▥' },
+        { path: '/admin/operaciones/auditoria', label: 'Auditoría de acciones', roles: ['admin', 'auditor'], icon: '✓' },
+      ]},
     { label: 'Gestión académica', items: [
       {
         path: '/admin/convocatorias', label: 'Convocatorias y bloques', roles: ['admin'], icon: '▦',

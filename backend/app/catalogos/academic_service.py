@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.catalogos.academic_models import Bloque, BloqueCupoIncremento
+from app.admin_ops.audit import registrar_auditoria
 from app.catalogos.models import Convocatoria
 from app.solicitudes.models import Solicitud
 from app.solicitudes.state import ALLOWED_TRANSITIONS
@@ -116,6 +117,10 @@ def add_quota(
         idempotency_key=idempotency_key,
     )
     db.add(item)
+    registrar_auditoria(
+        db, "bloque", bloque_id, "AUMENTAR_CUPO", actor_usuario_id,
+        f"Incremento de {cantidad} cupos", None, str(cantidad),
+    )
     try:
         db.commit()
     except IntegrityError:

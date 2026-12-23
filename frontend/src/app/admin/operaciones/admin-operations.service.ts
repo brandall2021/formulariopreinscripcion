@@ -24,6 +24,36 @@ export interface DashboardData {
   }>;
 }
 
+export interface AuditFilters {
+  entidad?: string;
+  accion?: string;
+  actor_usuario_id?: number;
+  desde?: string;
+  hasta?: string;
+  page?: number;
+  page_size?: number;
+}
+
+export interface AuditEvent {
+  id: number;
+  entidad: string;
+  entidad_id: number;
+  accion: string;
+  actor_usuario_id: number;
+  motivo: string | null;
+  valor_anterior: string | null;
+  valor_nuevo: string | null;
+  created_at: string;
+}
+
+export interface AuditPage {
+  items: AuditEvent[];
+  page: number;
+  page_size: number;
+  total: number;
+  pages: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AdminOperationsService {
   private api = inject(ApiService);
@@ -34,5 +64,13 @@ export class AdminOperationsService {
       if (value !== undefined && value !== '') params[key] = value;
     });
     return this.api.get<DashboardData>('/reportes/dashboard', params);
+  }
+
+  auditoria(filters: AuditFilters = {}) {
+    const params: Record<string, string | number> = {};
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value !== undefined && value !== '') params[key] = value;
+    });
+    return this.api.get<AuditPage>('/admin/operaciones/auditoria', params);
   }
 }

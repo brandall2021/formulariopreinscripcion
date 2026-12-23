@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.alumnos.models import Alumno
 from app.auth.deps import require_roles
+from app.auth.models import Usuario
+from app.admin_ops.audit import registrar_auditoria
 from app.catalogos.models import Carrera, Convocatoria
 from app.infra.db import get_db
 from app.notificaciones.models import Notificacion
@@ -244,6 +246,15 @@ def crear(data: AlumnoIn, db: Session = Depends(get_db),
     db.add(alumno)
     db.commit()
     db.refresh(alumno)
+    actor = db.query(Usuario).filter_by(
+        email=str(claims.get("sub", "")).strip().lower(), activo=True
+    ).first()
+    if actor is not None:
+        registrar_auditoria(
+            db, "alumno", alumno.id, "CREAR_ALUMNO", actor.id,
+            "Alta administrativa", None, str(alumno.id),
+        )
+        db.commit()
     logger.info("alumno crear actor=%s objetivo_id=%s",
                 claims.get("sub"), alumno.id)
     return _ficha(db, alumno)
@@ -268,6 +279,14 @@ def actualizar(alumno_id: int, data: AlumnoPatchIn, db: Session = Depends(get_db
             valor = str(valor)
         setattr(alumno, campo, valor)
 
+    actor = db.query(Usuario).filter_by(
+        email=str(claims.get("sub", "")).strip().lower(), activo=True
+    ).first()
+    if actor is not None:
+        registrar_auditoria(
+            db, "alumno", alumno.id, "ACTUALIZAR_ALUMNO", actor.id,
+            "Actualización administrativa", None, ",".join(sorted(data.model_fields_set)),
+        )
     db.commit()
     logger.info("alumno actualizar actor=%s objetivo_id=%s",
                 claims.get("sub"), alumno.id)
@@ -279,6 +298,15 @@ def _cambiar_estado(alumno_id: int, activo: bool, db: Session, claims: dict):
     if alumno is None:
         raise HTTPException(404, "alumno no encontrado")
     alumno.activo = activo
+    actor = db.query(Usuario).filter_by(
+        email=str(claims.get("sub", "")).strip().lower(), activo=True
+    ).first()
+    if actor is not None:
+        registrar_auditoria(
+            db, "alumno", alumno.id,
+            "ACTIVAR_ALUMNO" if activo else "DESACTIVAR_ALUMNO",
+            actor.id, "Cambio de estado", str(not activo), str(activo),
+        )
     db.commit()
     accion = "activar" if activo else "desactivar"
     logger.info("alumno %s actor=%s objetivo_id=%s",

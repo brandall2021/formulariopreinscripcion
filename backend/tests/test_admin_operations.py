@@ -7,7 +7,7 @@ import pytest
 import app.main  # noqa: F401
 from app.alumnos.models import Alumno
 from app.admin_ops.models import AuditoriaOperacion, TransferenciaBloque
-from app.admin_ops.service import transferir_bloque
+from app.admin_ops.service import registrar_auditoria, transferir_bloque
 from app.auth.models import Usuario
 from app.catalogos.academic_models import Bloque
 from app.catalogos.models import Carrera, Convocatoria
@@ -69,6 +69,22 @@ def test_transferir_bloque_actualiza_y_audita_borrador(db):
             audit.valor_anterior, audit.valor_nuevo) == (
             "solicitud", "TRANSFERENCIA_BLOQUE", actor.id,
                 str(origen.id), str(destino.id)
+            )
+
+
+def test_registrar_auditoria_conserva_actor_motivo_y_valores(db):
+    solicitud, _, _, actor = _fixture(db)
+
+    registrar_auditoria(
+        db, "solicitud", solicitud.id, "ACTUALIZAR_ESTUDIANTE",
+        actor.id, "Corrección administrativa", "antes", "después",
+    )
+    db.commit()
+
+    audit = db.query(AuditoriaOperacion).one()
+    assert (audit.actor_usuario_id, audit.motivo, audit.valor_anterior,
+            audit.valor_nuevo) == (
+                actor.id, "Corrección administrativa", "antes", "después"
             )
 
 

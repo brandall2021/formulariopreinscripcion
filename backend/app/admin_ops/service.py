@@ -2,6 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.admin_ops.models import AuditoriaOperacion, TransferenciaBloque
+from app.admin_ops.audit import registrar_auditoria
 from app.catalogos.academic_models import Bloque
 from app.catalogos.academic_service import OCCUPIED_STATES, available_capacity
 from app.solicitudes.models import Solicitud
@@ -53,14 +54,9 @@ def transferir_bloque(
         motivo=motivo.strip(),
         actor_usuario_id=actor_usuario_id,
     )
-    auditoria = AuditoriaOperacion(
-        entidad="solicitud",
-        entidad_id=solicitud.id,
-        accion="TRANSFERENCIA_BLOQUE",
-        actor_usuario_id=actor_usuario_id,
-        motivo=motivo.strip(),
-        valor_anterior=str(anterior) if anterior is not None else None,
-        valor_nuevo=str(bloque.id),
+    auditoria = registrar_auditoria(
+        db, "solicitud", solicitud.id, "TRANSFERENCIA_BLOQUE", actor_usuario_id,
+        motivo, str(anterior) if anterior is not None else None, str(bloque.id),
     )
     db.add_all([transferencia, auditoria])
     db.commit()

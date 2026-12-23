@@ -44,6 +44,9 @@ export const routes: Routes = [
       { path: 'operaciones/dashboard', canActivate: [roleGuard('admin')], loadComponent: () =>
            import('./admin/operaciones/dashboard-operativo.component')
              .then(m => m.DashboardOperativoComponent) },
+      { path: 'operaciones/auditoria', canActivate: [roleGuard('admin', 'auditor')], loadComponent: () =>
+           import('./admin/operaciones/auditoria-acciones.component')
+             .then(m => m.AuditoriaAccionesComponent) },
       { path: 'plantillas', canActivate: [roleGuard('admin')], loadComponent: () =>
           import('./admin/plantillas/plantillas.component').then(m => m.AdminPlantillasComponent) },
       { path: 'usuarios', canActivate: [roleGuard('admin')], loadComponent: () =>

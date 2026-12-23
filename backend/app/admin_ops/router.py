@@ -203,6 +203,7 @@ def listar_auditoria(
     entidad: str | None = None,
     accion: str | None = None,
     actor_usuario_id: int | None = None,
+    actor: int | None = Query(None, alias="actor"),
     desde: date | None = None,
     hasta: date | None = None,
     page: int = Query(1, ge=1),
@@ -214,8 +215,9 @@ def listar_auditoria(
         consulta = consulta.filter(AuditoriaOperacion.entidad == entidad)
     if accion:
         consulta = consulta.filter(AuditoriaOperacion.accion == accion)
-    if actor_usuario_id is not None:
-        consulta = consulta.filter(AuditoriaOperacion.actor_usuario_id == actor_usuario_id)
+    actor_id = actor_usuario_id if actor_usuario_id is not None else actor
+    if actor_id is not None:
+        consulta = consulta.filter(AuditoriaOperacion.actor_usuario_id == actor_id)
     if desde:
         consulta = consulta.filter(AuditoriaOperacion.created_at >= _fecha_desde(desde))
     if hasta:

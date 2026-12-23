@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.deps import require_roles
 from app.auth.models import Usuario
+from app.admin_ops.audit import registrar_auditoria
 from app.alumnos.models import Alumno
 from app.catalogos.academic_models import (
     Bloque,
@@ -212,7 +213,8 @@ def list_convocatorias(db: Session = Depends(get_db)):
 
 @router.post("/convocatorias", response_model=AdminConvocatoriaOut,
              dependencies=[admin])
-def create_convocatoria(payload: ConvocatoriaCreate, db: Session = Depends(get_db)):
+def create_convocatoria(payload: ConvocatoriaCreate, db: Session = Depends(get_db),
+                        claims: dict = Depends(require_roles("admin"))):
     values = payload.model_dump(exclude={"activa"})
     for key in ("fecha_apertura", "fecha_cierre"):
         if isinstance(values.get(key), date):
@@ -225,13 +227,18 @@ def create_convocatoria(payload: ConvocatoriaCreate, db: Session = Depends(get_d
     else:
         db.commit()
         db.refresh(item)
+    actor = _actor(db, claims)
+    registrar_auditoria(db, "convocatoria", item.id, "CREAR_CONVOCATORIA",
+                        actor.id, "Alta administrativa", None, item.nombre)
+    db.commit()
     return item
 
 
 @router.patch("/convocatorias/{item_id}", response_model=AdminConvocatoriaOut,
               dependencies=[admin])
 def update_convocatoria(item_id: int, payload: ConvocatoriaUpdate,
-                        db: Session = Depends(get_db)):
+                        db: Session = Depends(get_db),
+                        claims: dict = Depends(require_roles("admin"))):
     item = _conv(db, item_id)
     values = payload.model_dump(exclude_unset=True)
     apertura = values.get("fecha_apertura", item.fecha_apertura)
@@ -246,6 +253,10 @@ def update_convocatoria(item_id: int, payload: ConvocatoriaUpdate,
         # Convocatoria dates intentionally remain VARCHAR(10) for compatibility
         # with the original schema and legacy rows.
         setattr(item, key, value.isoformat() if isinstance(value, date) else value)
+    actor = _actor(db, claims)
+    registrar_auditoria(db, "convocatoria", item.id, "ACTUALIZAR_CONVOCATORIA",
+                        actor.id, "Actualización administrativa",
+                        None, ",".join(sorted(values)))
     db.commit()
     db.refresh(item)
     return item
@@ -303,7 +314,8 @@ def list_bloques(db: Session = Depends(get_db)):
 
 
 @router.post("/bloques", response_model=AdminBloqueOut, dependencies=[admin])
-def create_bloque(payload: BloqueCreate, db: Session = Depends(get_db)):
+def create_bloque(payload: BloqueCreate, db: Session = Depends(get_db),
+                  claims: dict = Depends(require_roles("admin"))):
     if db.get(Convocatoria, payload.convocatoria_id) is None:
         _not_found("convocatoria no encontrada")
     carrera = db.get(Carrera, payload.carrera_id)
@@ -325,13 +337,18 @@ def create_bloque(payload: BloqueCreate, db: Session = Depends(get_db)):
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "relación duplicada") from exc
     db.refresh(item)
+    actor = _actor(db, claims)
+    registrar_auditoria(db, "bloque", item.id, "CREAR_BLOQUE",
+                        actor.id, "Alta administrativa", None, item.nombre)
+    db.commit()
     return item
 
 
 @router.patch("/bloques/{item_id}", response_model=AdminBloqueOut,
               dependencies=[admin])
 def update_bloque(item_id: int, payload: BloqueUpdate,
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db),
+                  claims: dict = Depends(require_roles("admin"))):
     item = db.execute(select(Bloque).where(Bloque.id == item_id).with_for_update()).scalar_one_or_none()
     if item is None:
         _not_found("bloque no encontrado")
@@ -351,6 +368,10 @@ def update_bloque(item_id: int, payload: BloqueUpdate,
             )
     for key, value in values.items():
         setattr(item, key, value)
+    actor = _actor(db, claims)
+    registrar_auditoria(db, "bloque", item.id, "ACTUALIZAR_BLOQUE",
+                        actor.id, "Actualización administrativa",
+                        None, ",".join(sorted(values)))
     db.commit()
     db.refresh(item)
     return item
