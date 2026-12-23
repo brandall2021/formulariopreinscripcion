@@ -1,0 +1,20 @@
+# Task 2 report — admin operations API and filters
+
+## Implemented
+
+- Added protected, typed administrative operation routes for filtered/paginated
+  student requests, block assignments, block transfer, and audit pagination.
+- Enforced admin-only transfer mutation and admin/auditor read access.
+- Resolved the transfer actor from the authenticated admin identity; client
+  payloads cannot choose the audit actor.
+- Added stable ordering, date and state/academic filters, response totals, and
+  focused API coverage.
+
+## Verification
+
+- Focused backend suite: `43 passed` (`test_api_authz.py`,
+  `test_alumnos_admin.py`, `test_admin_operations.py`).
+- Full backend suite: `183 passed, 91 errors`; the errors occur during
+  `pytest_asyncio` fixture setup in pre-existing unrelated test modules
+  (assertion in `pytest_asyncio/plugin.py:565`), after the focused suites pass.
+- `git diff --check`: passed.
