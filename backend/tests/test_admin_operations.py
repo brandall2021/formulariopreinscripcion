@@ -10,7 +10,7 @@ from app.admin_ops.models import AuditoriaOperacion, TransferenciaBloque
 from app.admin_ops.audit import registrar_auditoria, snapshot
 from app.admin_ops.service import transferir_bloque
 from app.auth.models import Usuario
-from app.catalogos.academic_models import Bloque
+from app.catalogos.academic_models import Bloque, BloqueCupoIncremento
 from app.catalogos.models import Carrera, Convocatoria
 from app.catalogos.academic_service import add_quota
 from app.solicitudes.models import Solicitud
@@ -135,6 +135,26 @@ def test_transferencia_revierte_si_auditoria_falla(db, monkeypatch):
     db.refresh(solicitud)
     assert solicitud.bloque_id == origen.id
     assert db.query(AuditoriaOperacion).count() == 0
+
+
+def test_cupos_idempotentes_concurrentes_no_fallan(db):
+    _, _, destino, actor = _fixture(db)
+    SessionFactory = sessionmaker(bind=db.bind, expire_on_commit=False)
+
+    def add():
+        with SessionFactory() as worker_db:
+            return add_quota(
+                worker_db, destino.id, 3, date.today(), actor.id, "same-key"
+            ).id
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(lambda _: add(), range(2)))
+
+    assert len(set(results)) == 1
+    db.expire_all()
+    assert db.query(BloqueCupoIncremento).filter_by(
+        bloque_id=destino.id, idempotency_key="same-key"
+    ).count() == 1
 
 
 def test_transferir_bloque_permite_estado_confirmado_y_libera_origen(db):

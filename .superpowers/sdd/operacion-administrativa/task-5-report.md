@@ -39,3 +39,12 @@
   pytest-asyncio environment.
 - Frontend build passes; Karma remains unavailable because ChromeHeadless has
   no installed browser binary.
+
+## Round 2 review fixes
+
+- Moved quota `flush()` and audit creation inside the `IntegrityError`
+  recovery block.
+- Concurrent duplicate idempotency keys now rollback, retrieve the committed
+  quota row, and return it instead of leaking a 500; audit creation remains in
+  the same transaction as the first insert.
+- Regression verification: administrative/quota tests `17 passed`.

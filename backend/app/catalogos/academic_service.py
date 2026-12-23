@@ -121,15 +121,15 @@ def add_quota(
         actor_usuario_id=actor_usuario_id,
         idempotency_key=idempotency_key,
     )
-    db.add(item)
-    db.flush()
-    registrar_auditoria(
-        db, "bloque", bloque_id, "AUMENTAR_CUPO", actor_usuario_id,
-        f"Incremento de {cantidad} cupos", None,
-        snapshot(item, ("id", "bloque_id", "fecha", "cantidad",
-                        "actor_usuario_id", "created_at")),
-    )
     try:
+        db.add(item)
+        db.flush()
+        registrar_auditoria(
+            db, "bloque", bloque_id, "AUMENTAR_CUPO", actor_usuario_id,
+            f"Incremento de {cantidad} cupos", None,
+            snapshot(item, ("id", "bloque_id", "fecha", "cantidad",
+                            "actor_usuario_id", "created_at")),
+        )
         if commit:
             db.commit()
     except IntegrityError:
