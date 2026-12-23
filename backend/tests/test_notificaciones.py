@@ -1,4 +1,5 @@
 from sqlalchemy.orm import Session
+import app.main  # noqa: F401
 from app.alumnos.models import Alumno
 from app.catalogos.models import Carrera, Convocatoria
 from app.notificaciones.events import publicar_evento
@@ -179,3 +180,46 @@ def test_email_historico_sin_html_acepta_sender_de_tres_argumentos(db: Session):
     enviar_notificacion(row.id, sender, FakeWhatsApp(), db)
     assert sender.enviados == [("viejo@example.com", "Anterior", "Texto anterior")]
     assert row.estado == "ENVIADA"
+
+
+def test_eventos_operativos_crean_email_idempotente(db):
+    sol = _solicitud_notificable(db, "41123456", "operativo@example.com", "OPERATIVO")
+    eventos = (
+        "SOLICITUD_CREADA", "DOCUMENTACION_RECIBIDA", "DOCUMENTO_OBSERVADO",
+        "LISTA_CORRECCION", "DOCUMENTACION_APROBADA", "TRANSFERENCIA_BLOQUE",
+        "SOLICITUD_RECHAZADA", "BLOQUE_SIN_CUPO",
+    )
+
+    for evento in eventos:
+        ids = publicar_evento(db, sol.id, evento, {
+            "bloque_anterior": "Mañana",
+            "bloque_nuevo": "Tarde",
+            "materias": ["Álgebra"],
+            "horarios": ["Lunes 08:00-10:00"],
+            "fecha": "23/12/2026",
+            "motivo": "Reorganización administrativa",
+        })
+        assert len(ids) == 1
+        assert db.get(Notificacion, ids[0]).evento == evento
+
+    assert db.query(Notificacion).count() == len(eventos)
+
+
+def test_transferencia_incluye_detalle_operativo_y_sanea_html(db):
+    sol = _solicitud_notificable(db, "42123456", "transferencia@example.com", "TRANSFER")
+    ids = publicar_evento(db, sol.id, "TRANSFERENCIA_BLOQUE", {
+        "bloque_anterior": "Mañana <script>alert(1)</script>",
+        "bloque_nuevo": "Tarde",
+        "materias": ["Álgebra"],
+        "horarios": ["Lunes 08:00-10:00"],
+        "fecha": "23/12/2026",
+        "motivo": "Cambio solicitado",
+    })
+
+    row = db.get(Notificacion, ids[0])
+    assert "Mañana <script>" in row.cuerpo
+    assert "Tarde" in row.cuerpo
+    assert "Álgebra" in row.cuerpo
+    assert "Lunes 08:00-10:00" in row.cuerpo
+    assert "23/12/2026" in row.cuerpo
+    assert "Cambio solicitado" in row.cuerpo

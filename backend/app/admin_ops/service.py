@@ -68,4 +68,50 @@ def transferir_bloque(
     db.flush()
     db.commit()
     db.refresh(solicitud)
+    # The transfer is already durable at this point.  Notification publication
+    # is deliberately best-effort so an SMTP/queue outage cannot undo it.
+    try:
+        from datetime import datetime
+
+        from app.catalogos.academic_models import BloqueMateriaHorario, Materia
+        from app.notificaciones.events import publicar_evento
+        from worker.tasks import enviar_notificacion
+
+        def detalle(bloque_id: int) -> tuple[list[str], list[str]]:
+            filas = (
+                db.query(Materia.nombre, BloqueMateriaHorario.dia_semana,
+                         BloqueMateriaHorario.hora_inicio,
+                         BloqueMateriaHorario.hora_fin)
+                .join(BloqueMateriaHorario,
+                      BloqueMateriaHorario.materia_id == Materia.id)
+                .filter(BloqueMateriaHorario.bloque_id == bloque_id)
+                .order_by(BloqueMateriaHorario.dia_semana,
+                          BloqueMateriaHorario.hora_inicio)
+                .all()
+            )
+            materias = [fila[0] for fila in filas]
+            horarios = [
+                f"{fila[1]} {fila[2].strftime('%H:%M')}-{fila[3].strftime('%H:%M')}"
+                for fila in filas
+            ]
+            return materias, horarios
+
+        materias, horarios = detalle(bloque.id)
+        publicar_evento(
+            db, solicitud.id, "TRANSFERENCIA_BLOQUE",
+            {
+                "bloque_anterior": db.get(Bloque, anterior).nombre
+                if anterior is not None else "Sin bloque",
+                "bloque_nuevo": bloque.nombre,
+                "materias": materias,
+                "horarios": horarios,
+                "fecha": datetime.utcnow().strftime("%d/%m/%Y"),
+                "motivo": motivo.strip(),
+            },
+            on_enqueue=enviar_notificacion.delay,
+        )
+    except Exception:
+        # The pending notification row (when publication reached the database)
+        # remains retryable by the existing worker/retry mechanism.
+        pass
     return solicitud

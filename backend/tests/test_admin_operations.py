@@ -265,3 +265,22 @@ def test_transferir_bloque_concurrente_gana_a_lo_sumo_uno_el_ultimo_cupo(db):
     db.expire_all()
     assert db.query(Solicitud).filter_by(bloque_id=destino.id).count() == 1
     assert db.query(TransferenciaBloque).count() == 1
+
+
+def test_transferencia_publica_notificacion_sin_revertir_si_falla(db, monkeypatch):
+    solicitud, origen, destino, actor = _fixture(db, estado="RECIBIDA")
+    llamados = []
+
+    def falla(*args, **kwargs):
+        llamados.append((args, kwargs))
+        raise RuntimeError("worker no disponible")
+
+    monkeypatch.setattr("app.notificaciones.events.publicar_evento", falla)
+
+    result = transferir_bloque(db, solicitud.id, destino.id, "Reorganización", actor.id)
+
+    assert result.bloque_id == destino.id
+    db.refresh(solicitud)
+    assert solicitud.bloque_id == destino.id
+    assert llamados
+    assert llamados[0][0][2] == "TRANSFERENCIA_BLOQUE"
