@@ -13,7 +13,7 @@ import { PageHeaderComponent } from '../../shared/page-header.component';
   template: `
     <div class="admin-page">
       <app-page-header title="Cambio de bloque" description="La transferencia valida cupo, convocatoria, carrera y motivo antes de confirmar." />
-      <a routerLink="/admin/operaciones/alumnos">← Volver a operaciones</a>
+      <a class="button button-ghost volver" routerLink="/admin/operaciones/alumnos">← Volver a operaciones</a>
       @if (loading()) { <app-feedback-state kind="loading" message="Cargando bloques…" /> }
       @if (error()) { <app-feedback-state kind="error" [message]="error()" (retry)="cargar()" /> }
       @if (!loading() && !error()) {
@@ -43,8 +43,9 @@ import { PageHeaderComponent } from '../../shared/page-header.component';
     </div>
   `,
   styles: [`
-    .form { max-width:620px; display:grid; gap:16px; margin-top:18px } label { display:grid; gap:5px; font-weight:700 }
-    select,textarea { font:inherit; padding:9px; border:1px solid var(--admin-border); border-radius:6px }
+    .volver { justify-self:start; }
+    .form { width:100%; max-width:620px; display:grid; gap:16px; margin:0 } label { display:grid; gap:5px; min-width:0; margin:0; font-weight:700 }
+    select,textarea { min-width:0; max-width:100%; font:inherit; padding:9px; border:1px solid var(--admin-border); border-radius:6px }
     .alerta { color:#8a0f19; font-weight:650 }
   `],
 })

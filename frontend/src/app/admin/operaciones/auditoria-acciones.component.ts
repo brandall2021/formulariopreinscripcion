@@ -11,14 +11,15 @@ import { PageHeaderComponent } from '../../shared/page-header.component';
   imports: [DatePipe, FormsModule, FeedbackStateComponent, PageHeaderComponent],
   styles: [`
     .filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) auto; gap: 12px; align-items: end; }
-    .filter-field { display: grid; gap: 4px; }
-    label { font-weight: 700; }
-    input { min-height: 42px; border: 1px solid var(--admin-border); border-radius: 7px; padding: 6px 9px; font: inherit; }
-    .table-wrap { overflow-x: auto; }
+    .filter-field { display: grid; gap: 4px; min-width: 0; }
+    label { margin: 0; font-weight: 700; }
+    input { min-width: 0; min-height: 44px; border: 1px solid var(--admin-border); border-radius: 7px; padding: 6px 9px; font: inherit; }
+    .table-wrap { min-width: 0; overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; min-width: 850px; }
     th, td { padding: 9px 7px; border-bottom: 1px solid var(--admin-border); text-align: left; vertical-align: top; }
+    td { overflow-wrap: anywhere; }
     th { color: var(--muted); font-size: .82rem; }
-    .pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; }
+    .pager { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; }
     @media (max-width: 850px) { .filters { grid-template-columns: 1fr 1fr; } }
     @media (max-width: 520px) { .filters { grid-template-columns: 1fr; } }
   `],
@@ -40,8 +41,9 @@ import { PageHeaderComponent } from '../../shared/page-header.component';
         @if (events().length === 0) {
           <app-feedback-state kind="empty" message="No hay acciones para los filtros seleccionados." />
         } @else {
-          <section class="admin-panel table-wrap" aria-label="Acciones administrativas">
-            <table>
+          <section class="admin-panel" aria-label="Acciones administrativas">
+            <div class="table-wrap" role="region" tabindex="0" aria-label="Tabla de acciones administrativas">
+            <table class="admin-table">
               <caption>Acciones administrativas registradas</caption>
               <thead><tr><th scope="col">Entidad</th><th scope="col">Acción</th><th scope="col">Actor</th><th scope="col">Fecha</th><th scope="col">Motivo</th><th scope="col">Anterior</th><th scope="col">Nuevo</th></tr></thead>
               <tbody>@for (event of events(); track event.id) {
@@ -50,6 +52,7 @@ import { PageHeaderComponent } from '../../shared/page-header.component';
                   <td>{{ event.motivo || '—' }}</td><td>{{ event.valor_anterior || '—' }}</td><td>{{ event.valor_nuevo || '—' }}</td></tr>
               }</tbody>
             </table>
+            </div>
             <div class="pager"><span>{{ total() }} acciones · Página {{ filtros.page || 1 }}</span>
               <span><button type="button" class="button button-ghost" [disabled]="(filtros.page || 1) <= 1" (click)="pagina(-1)">Anterior</button>
               <button type="button" class="button button-ghost" [disabled]="(filtros.page || 1) >= pages()" (click)="pagina(1)">Siguiente</button></span>

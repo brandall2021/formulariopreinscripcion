@@ -61,6 +61,7 @@ const CIRCUNFERENCIA = 2 * Math.PI * 40;
     .torta svg { width: 180px; height: 180px; flex: none; }
     .leyenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
     .leyenda li { display: flex; align-items: center; gap: 8px; }
+    .leyenda li span:not(.punto) { min-width: 0; overflow-wrap: anywhere; }
     .punto { width: 12px; height: 12px; border-radius: 50%; flex: none; }
     .admin-kpi-strip {
       display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));

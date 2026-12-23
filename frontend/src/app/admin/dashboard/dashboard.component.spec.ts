@@ -52,6 +52,17 @@ describe('DashboardComponent', () => {
     expect(pagina.querySelector('app-feedback-state')).toBeFalsy();
   });
 
+  it('allows long status names in the legend to wrap', () => {
+    api.get.and.returnValue(of({
+      total: 1, notificaciones_enviadas: 0, notificaciones_fallidas: 0,
+      por_estado: { ['ESTADO'.repeat(30)]: 1 }, por_carrera: [],
+    }) as never);
+    fixture.detectChanges();
+    const text = fixture.nativeElement.querySelector('.leyenda li span:not(.punto)') as HTMLElement;
+    expect(getComputedStyle(text).overflowWrap).toBe('anywhere');
+    expect(getComputedStyle(text).minWidth).toBe('0px');
+  });
+
   it('shows feedback only while the initial report is loading and after an error', () => {
     const response = new Subject<unknown>();
     api.get.and.returnValue(response as never);

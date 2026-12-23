@@ -38,6 +38,23 @@ describe('DashboardOperativoComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('RECIBIDA');
   });
 
+  it('keeps long dashboard values within independently scrollable tables', () => {
+    service.dashboard.and.returnValue(of({
+      ...DATA,
+      alumnos_por_carrera: [{ carrera: 'Carrera'.repeat(40), total: 1 }],
+    }));
+    fixture.detectChanges();
+    const tables = fixture.nativeElement.querySelectorAll('.tables table') as NodeListOf<HTMLTableElement>;
+    expect(tables.length).toBe(5);
+    tables.forEach(table => {
+      expect(getComputedStyle(table.parentElement!).overflowX).toBe('auto');
+      expect(table.parentElement!.tabIndex).toBe(0);
+      expect(table.parentElement!.getAttribute('aria-label')).toBeTruthy();
+      const cell = table.querySelector('td');
+      if (cell) expect(getComputedStyle(cell).overflowWrap).toBe('anywhere');
+    });
+  });
+
   it('renders loading, empty and error feedback states', () => {
     const response = new Subject<DashboardData>();
     service.dashboard.and.returnValue(response);

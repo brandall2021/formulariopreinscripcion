@@ -26,8 +26,8 @@ import { PageHeaderComponent } from '../../shared/page-header.component';
         @if (!datos.items.length) {
           <app-feedback-state kind="empty" message="No hay solicitudes para los filtros seleccionados." />
         } @else {
-          <div class="admin-panel table-wrap">
-            <table><thead><tr><th>Alumno</th><th>DNI</th><th>Solicitud</th><th>Estado</th><th>Acción</th></tr></thead>
+          <div class="admin-panel table-wrap" role="region" tabindex="0" aria-label="Solicitudes de alumnos">
+            <table class="admin-table"><thead><tr><th>Alumno</th><th>DNI</th><th>Solicitud</th><th>Estado</th><th>Acción</th></tr></thead>
               <tbody>@for (item of datos.items; track item.solicitud.id) {
                 <tr><td>{{ item.apellido }}, {{ item.nombres }}<small>{{ item.email }}</small></td>
                   <td>{{ item.dni }}</td><td>{{ item.solicitud.numero || item.solicitud.id }}</td>
@@ -48,10 +48,13 @@ import { PageHeaderComponent } from '../../shared/page-header.component';
   `,
   styles: [`
     .filters { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; align-items:end }
-    label { display:grid; gap:4px; font-weight:700 } input { min-height:40px; padding:6px 8px; font:inherit }
+    label { display:grid; gap:4px; min-width:0; margin:0; font-weight:700 } input { min-width:0; min-height:44px; padding:6px 8px; font:inherit }
+    .table-wrap { min-width:0; overflow-x:auto; }
     table { width:100%; border-collapse:collapse } th,td { padding:10px 8px; border-bottom:1px solid var(--admin-border); text-align:left }
-    small { display:block; color:var(--muted) } .pages { display:flex; justify-content:center; gap:12px; margin:18px }
-    @media (max-width:800px) { .filters { grid-template-columns:1fr 1fr } .table-wrap { overflow:auto } }
+    td { overflow-wrap:anywhere; }
+    small { display:block; color:var(--muted) } .pages { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px; margin:0 }
+    @media (max-width:800px) { .filters { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+    @media (max-width:520px) { .filters { grid-template-columns:minmax(0,1fr) } }
   `],
 })
 export class AlumnosOperacionesComponent implements OnInit {

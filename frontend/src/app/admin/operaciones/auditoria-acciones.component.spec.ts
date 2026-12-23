@@ -37,6 +37,17 @@ describe('AuditoriaAccionesComponent', () => {
     expect(fixture.nativeElement.querySelector('#audit-entity')).toBeTruthy();
   });
 
+  it('keeps pagination outside the horizontal table scroller and wraps long values', () => {
+    fixture.detectChanges();
+    const scroller = fixture.nativeElement.querySelector('.table-wrap') as HTMLElement;
+    const pager = fixture.nativeElement.querySelector('.pager') as HTMLElement;
+    const cell = scroller.querySelector('td')!;
+    expect(scroller.contains(pager)).toBeFalse();
+    expect(scroller.tabIndex).toBe(0);
+    expect(scroller.getAttribute('aria-label')).toBeTruthy();
+    expect(getComputedStyle(cell).overflowWrap).toBe('anywhere');
+  });
+
   it('shows loading, empty, pagination and error states', () => {
     const response = new Subject<AuditPage>();
     service.auditoria.and.returnValue(response);

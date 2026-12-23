@@ -131,6 +131,19 @@ describe('AdminAlumnosComponent', () => {
     expect(fixture.nativeElement.querySelector('button[aria-label^="Desactivar "]')).toBeTruthy();
   });
 
+  it('mantiene nombres accesibles y áreas táctiles de al menos 44px', async () => {
+    await crear('superadmin');
+    esperarListado().flush(pagina([ficha]));
+    fixture.detectChanges();
+    const buttons = fixture.nativeElement.querySelectorAll('app-icon-action-button button') as NodeListOf<HTMLButtonElement>;
+    expect(buttons.length).toBeGreaterThan(0);
+    buttons.forEach(button => {
+      expect(button.getAttribute('aria-label')).toBeTruthy();
+      expect(button.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
+      expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    });
+  });
+
   it('búsqueda y filtro reinician la primera página', async () => {
     await crear();
     esperarListado().flush(pagina([ficha], 1, 3));
