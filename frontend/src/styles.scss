@@ -52,6 +52,9 @@ button, a, input, select, textarea { min-height: 44px; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 
 /* Shared administration patterns stay scoped out of the student/public portal. */
+.admin-content .button-ghost {
+  background: var(--surface); color: var(--navy); border: 1px solid var(--navy);
+}
 .admin-content .admin-page {
   display: grid; gap: var(--admin-gap); min-width: 0; align-content: start;
   padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;

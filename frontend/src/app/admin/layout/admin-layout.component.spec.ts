@@ -46,7 +46,9 @@ describe('AdminLayoutComponent', () => {
     const labels = (grupo: HTMLElement) =>
       Array.from(grupo.querySelectorAll<HTMLAnchorElement>('a span:last-child'))
         .map(label => label.textContent?.trim());
-    expect(labels(grupos[0])).toEqual(['Tablero']);
+    expect(labels(grupos[0])).toEqual([
+      'Tablero', 'Operaciones', 'Alumnos y transferencias', 'Auditoría de acciones',
+    ]);
     expect(labels(grupos[1])).toEqual(['Convocatorias y bloques', 'Bloques y materias', 'Alumnos']);
     expect(nav.querySelector('a[href="/admin/bloques"]')?.textContent).toContain('Bloques');
     expect(labels(grupos[2])).toEqual(['Pendientes', 'Historial', 'Exportaciones']);
@@ -92,8 +94,19 @@ describe('AdminLayoutComponent', () => {
     expect(getComputedStyle(logout).minHeight).toBe('44px');
     expect(getComputedStyle(document.documentElement).getPropertyValue('--focus').trim())
       .toBe('#005a9c');
-    expect(getComputedStyle(shell).getPropertyValue('--admin-focus').trim()).toBe('var(--focus)');
+    expect(getComputedStyle(shell).getPropertyValue('--admin-focus').trim()).toBe('#005a9c');
     expect(getComputedStyle(navLink).color).toBe('rgb(23, 32, 51)');
+  });
+
+  it('conserva texto claro sobre el botón azul de salir fuera del contenido', async () => {
+    await crear('admin');
+    const logout = fixture.nativeElement.querySelector('.sidebar-foot button') as HTMLButtonElement;
+    expect(logout.textContent).toContain('Salir');
+    expect(logout.closest('.admin-content')).toBeNull();
+    const style = getComputedStyle(logout);
+    expect(style.color).toBe('rgb(255, 255, 255)');
+    expect(style.backgroundColor).toBe('rgb(31, 55, 99)');
+    expect(style.borderTopWidth).toBe('0px');
   });
 
   it('permite plegar el menú en pantallas chicas', async () => {

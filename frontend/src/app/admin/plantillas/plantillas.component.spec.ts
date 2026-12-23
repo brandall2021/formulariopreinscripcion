@@ -39,6 +39,34 @@ describe('AdminPlantillasComponent', () => {
     fixture.detectChanges();
   }
 
+  it('mantiene contraste en el botón de vista previa al mostrarla y ocultarla', () => {
+    fixture.nativeElement.classList.add('admin-content');
+    cargar();
+    const card: HTMLElement = fixture.nativeElement.querySelector('article');
+    const button = card.querySelector('.acciones button[type="button"]') as HTMLButtonElement;
+    const expectContrast = () => {
+      const style = getComputedStyle(button);
+      expect(style.backgroundColor).toBe('rgb(255, 255, 255)');
+      expect(style.color).toBe('rgb(31, 55, 99)');
+      expect(style.borderTopWidth).toBe('1px');
+      expect(style.borderTopStyle).toBe('solid');
+      expect(style.borderTopColor).toBe('rgb(31, 55, 99)');
+    };
+
+    expect(button.textContent).toContain('Ver vista previa');
+    expectContrast();
+    button.click();
+    http.expectOne(r => r.url.endsWith('/OBSERVADA/preview')).flush({
+      asunto: 'Observaciones', cuerpo: 'Hola Ana Pérez', cuerpo_html: null,
+    });
+    fixture.detectChanges();
+    expect(button.textContent).toContain('Ocultar vista previa');
+    expectContrast();
+    button.click();
+    fixture.detectChanges();
+    expect(button.textContent).toContain('Ver vista previa');
+  });
+
   it('lista las tres plantillas con sus variables', () => {
     fixture.nativeElement.classList.add('admin-content');
     cargar();

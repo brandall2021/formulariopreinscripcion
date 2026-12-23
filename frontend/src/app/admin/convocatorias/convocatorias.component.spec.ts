@@ -1,9 +1,14 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import { AdminConvocatoriasService, Convocatoria } from './admin-convocatorias.service';
 import { ConvocatoriasComponent } from './convocatorias.component';
 
 describe('ConvocatoriasComponent', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+  });
+
   it('loads convocatorias and confirms before activation', () => {
     const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService',
       ['listConvocatorias', 'activateConvocatoria', 'deactivateConvocatoria']);
@@ -148,5 +153,25 @@ describe('ConvocatoriasComponent', () => {
     const link = fixture.nativeElement.querySelector('a[href="/admin/bloques"]') as HTMLAnchorElement;
     expect(link).toBeTruthy();
     expect(link.textContent).toContain('Administrar bloques y materias');
+  });
+
+  it('muestra la acción de bloques con contraste sobre el contenido administrativo', () => {
+    const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService', ['listConvocatorias']);
+    service.listConvocatorias.and.returnValue(of([]));
+    TestBed.configureTestingModule({ imports: [ConvocatoriasComponent], providers: [
+      { provide: AdminConvocatoriasService, useValue: service },
+    ]});
+    const fixture = TestBed.createComponent(ConvocatoriasComponent);
+    fixture.nativeElement.classList.add('admin-content');
+    fixture.detectChanges();
+
+    const link = fixture.nativeElement.querySelector('a[href="/admin/bloques"]') as HTMLAnchorElement;
+    expect(link.textContent).toContain('Administrar bloques y materias');
+    const style = getComputedStyle(link);
+    expect(style.backgroundColor).toBe('rgb(255, 255, 255)');
+    expect(style.color).toBe('rgb(31, 55, 99)');
+    expect(style.borderTopWidth).toBe('1px');
+    expect(style.borderTopStyle).toBe('solid');
+    expect(style.borderTopColor).toBe('rgb(31, 55, 99)');
   });
 });
