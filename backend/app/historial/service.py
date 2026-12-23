@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.admin_ops.models import AuditoriaOperacion, TransferenciaBloque
@@ -9,6 +10,20 @@ from app.historial.models import HistorialEstado
 from app.notificaciones.models import Notificacion
 from app.solicitudes.models import Solicitud
 from app.catalogos.models import TipoDocumento
+
+
+class HistorialEventoPublico(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    tipo: str
+    estado_anterior: str | None = None
+    estado_nuevo: str
+    etiqueta: str
+    descripcion: str | None = None
+    fecha: datetime
+    motivo: str | None = None
+    actor: str
 
 ETIQUETAS = {
     "BORRADOR": "Borrador",
@@ -164,6 +179,7 @@ def eventos(db: Session, solicitud_id: int, publico: bool = False) -> list[dict]
     cambios_alumno = (db.query(AuditoriaOperacion)
                       .filter(AuditoriaOperacion.entidad == "alumno",
                               AuditoriaOperacion.entidad_id == solicitud.alumno_id)
+                      .filter(AuditoriaOperacion.accion == "ACTUALIZAR_ALUMNO")
                       .all())
     for auditoria in cambios_alumno:
         filas.append((
@@ -197,15 +213,19 @@ def eventos(db: Session, solicitud_id: int, publico: bool = False) -> list[dict]
 
 
 def _serializar(fila: HistorialEstado, publico: bool) -> dict:
+    cambio_datos = fila.estado_anterior == fila.estado_nuevo
+    tipo = "CAMBIO_DATOS" if cambio_datos else "DECISION"
     return {
         "id": fila.id,
-        "tipo": "DECISION",
+        "tipo": tipo,
         "estado_anterior": fila.estado_anterior,
         "estado_nuevo": fila.estado_nuevo,
-        "etiqueta": ETIQUETAS.get(fila.estado_nuevo, fila.estado_nuevo),
-        "descripcion": DESCRIPCIONES.get(fila.estado_nuevo),
+        "etiqueta": TIPO_ETIQUETAS["CAMBIO_DATOS"] if cambio_datos
+        else ETIQUETAS.get(fila.estado_nuevo, fila.estado_nuevo),
+        "descripcion": "Se actualizaron datos personales." if cambio_datos
+        else DESCRIPCIONES.get(fila.estado_nuevo),
         "fecha": fila.fecha,
-        "motivo": fila.motivo if publico else fila.motivo,
+        "motivo": fila.motivo,
         "actor": _actor_publico(fila.actor) if publico else fila.actor,
     }
 

@@ -8,7 +8,7 @@ from app.auditorias.models import Observacion
 from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
 from app.catalogos.academic_models import Bloque, BloqueMateriaHorario, Materia
 from app.documentos.models import Documento
-from app.historial.service import ETIQUETAS
+from app.historial.service import ETIQUETAS, HistorialEventoPublico
 from app.historial.service import eventos as eventos_historial
 from app.infra.db import get_db
 from app.solicitudes.models import Solicitud
@@ -19,18 +19,6 @@ router = APIRouter(prefix="/consulta", tags=["consulta"])
 class ConsultaIn(BaseModel):
     numero: str = Field(min_length=1, max_length=30)
     dni: str = Field(min_length=1, max_length=20)
-
-
-class HistorialPublicoOut(BaseModel):
-    id: int
-    tipo: str
-    estado_anterior: str | None = None
-    estado_nuevo: str
-    etiqueta: str
-    descripcion: str | None = None
-    fecha: datetime
-    motivo: str | None = None
-    actor: str
 
 
 def _solo_digitos(valor: str) -> str:
@@ -67,7 +55,7 @@ def consultar(data: ConsultaIn, db: Session = Depends(get_db)):
                              Observacion.resuelta_en.is_(None))
                      .order_by(TipoDocumento.nombre.asc()).all())
     historial_publico = [
-        HistorialPublicoOut.model_validate(evento).model_dump(mode="json")
+        HistorialEventoPublico.model_validate(evento).model_dump(mode="json")
         for evento in eventos_historial(db, solicitud.id, publico=True)
     ]
     return {
