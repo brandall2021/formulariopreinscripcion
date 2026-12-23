@@ -146,7 +146,6 @@ def listar_alumnos(
 @router.post(
     "/operaciones/solicitudes/{solicitud_id}/bloque",
     response_model=TransferenciaBloqueOut,
-    dependencies=[Depends(require_roles("admin"))],
 )
 def cambiar_bloque(
     solicitud_id: int,

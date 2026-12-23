@@ -137,6 +137,167 @@ async def test_assigned_students_endpoint_is_protected_and_typed(client, db, esc
 
 
 @pytest.mark.asyncio
+async def test_admin_and_auditor_read_every_operations_endpoint_student_denied(
+    client, db, escenario
+):
+    sol, _doc, _version, auditor, _otro = escenario
+    admin = Usuario(email="operations-admin@example.com", password_hash="x",
+                    rol="admin", activo=True)
+    block = Bloque(
+        convocatoria_id=sol.convocatoria_id, carrera_id=sol.carrera_id,
+        nombre="Operaciones", cupo_inicial=2, activo=True,
+    )
+    db.add_all([admin, block])
+    db.flush()
+    sol.bloque_id = block.id
+    db.commit()
+
+    endpoints = [
+        "/admin/operaciones/alumnos",
+        f"/admin/bloques/{block.id}/alumnos",
+        "/admin/operaciones/auditoria",
+    ]
+    student_headers = {
+        "Authorization": f"Bearer {_token('student@example.com', None)}"
+    }
+    auditor_headers = {"Authorization": f"Bearer {_token(auditor.email)}"}
+    admin_headers = {"Authorization": f"Bearer {_token(admin.email, 'admin')}"}
+    for endpoint in endpoints:
+        assert (await client.get(endpoint)).status_code == 401
+        assert (await client.get(endpoint, headers=student_headers)).status_code == 403
+        assert (await client.get(endpoint, headers=auditor_headers)).status_code == 200
+        assert (await client.get(endpoint, headers=admin_headers)).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_operations_all_filters_totals_and_pagination_boundaries(
+    client, db, escenario
+):
+    sol, _doc, _version, auditor, _otro = escenario
+    block = Bloque(
+        convocatoria_id=sol.convocatoria_id, carrera_id=sol.carrera_id,
+        nombre="Filtro", cupo_inicial=2, activo=True,
+    )
+    db.add(block)
+    db.flush()
+    sol.bloque_id = block.id
+    sol.estado = "RECIBIDA"
+    sol.numero = "FILTER-001"
+    db.commit()
+    headers = {"Authorization": f"Bearer {_token(auditor.email)}"}
+    params = {
+        "q": "FILTER-001",
+        "convocatoria_id": sol.convocatoria_id,
+        "carrera_id": sol.carrera_id,
+        "bloque_id": block.id,
+        "estado": "RECIBIDA",
+        "desde": sol.created_at.date().isoformat(),
+        "hasta": sol.created_at.date().isoformat(),
+        "page": 1,
+        "page_size": 1,
+    }
+    response = await client.get("/admin/operaciones/alumnos", params=params,
+                                headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["total"] == 1
+    assert response.json()["pages"] == 1
+    assert len(response.json()["items"]) == 1
+
+    outside = await client.get(
+        "/admin/operaciones/alumnos",
+        params={**params, "q": "does-not-exist"},
+        headers=headers,
+    )
+    assert outside.status_code == 200
+    assert outside.json() == {
+        "items": [], "page": 1, "page_size": 1, "total": 0, "pages": 0
+    }
+    for invalid in ("page=0", "page_size=0", "page_size=101"):
+        assert (await client.get(
+            f"/admin/operaciones/alumnos?{invalid}", headers=headers
+        )).status_code == 422
+    empty_page = await client.get(
+        "/admin/operaciones/alumnos",
+        params={**params, "page": 2},
+        headers=headers,
+    )
+    assert empty_page.status_code == 200
+    assert empty_page.json()["items"] == []
+    assert empty_page.json()["total"] == 1
+    assert empty_page.json()["pages"] == 1
+
+
+@pytest.mark.asyncio
+async def test_transfer_endpoint_returns_validation_errors_and_never_uses_client_actor(
+    client, db, escenario
+):
+    sol, _doc, _version, _auditor, _otro = escenario
+    admin = Usuario(email="transfer-admin@example.com", password_hash="x",
+                    rol="admin", activo=True)
+    other_career = Carrera(nombre="Otra carrera", codigo="OTHER", activa=True)
+    other_conv = Convocatoria(nombre="Otra convocatoria", anio=2030, activa=False)
+    origin = Bloque(
+        convocatoria_id=sol.convocatoria_id, carrera_id=sol.carrera_id,
+        nombre="Origen API", cupo_inicial=3, activo=True,
+    )
+    target = Bloque(
+        convocatoria_id=sol.convocatoria_id, carrera_id=sol.carrera_id,
+        nombre="Destino API", cupo_inicial=1, activo=True,
+    )
+    db.add_all([admin, other_career, other_conv, origin, target])
+    db.flush()
+    sol.bloque_id = origin.id
+    sol.estado = "RECIBIDA"
+    db.commit()
+    headers = {"Authorization": f"Bearer {_token(admin.email, 'admin')}"}
+
+    missing_motive = await client.post(
+        f"/admin/operaciones/solicitudes/{sol.id}/bloque",
+        json={"bloque_nuevo_id": target.id, "motivo": ""},
+        headers=headers,
+    )
+    assert missing_motive.status_code == 422
+
+    target.carrera_id = other_career.id
+    db.commit()
+    wrong_career = await client.post(
+        f"/admin/operaciones/solicitudes/{sol.id}/bloque",
+        json={"bloque_nuevo_id": target.id, "motivo": "Cambio"},
+        headers=headers,
+    )
+    assert wrong_career.status_code == 409
+
+    target.carrera_id = sol.carrera_id
+    target.convocatoria_id = other_conv.id
+    db.commit()
+    wrong_convocation = await client.post(
+        f"/admin/operaciones/solicitudes/{sol.id}/bloque",
+        json={"bloque_nuevo_id": target.id, "motivo": "Cambio"},
+        headers=headers,
+    )
+    assert wrong_convocation.status_code == 409
+
+    target.convocatoria_id = sol.convocatoria_id
+    target.cupo_inicial = 0
+    db.commit()
+    full = await client.post(
+        f"/admin/operaciones/solicitudes/{sol.id}/bloque",
+        json={"bloque_nuevo_id": target.id, "motivo": "Cambio"},
+        headers=headers,
+    )
+    assert full.status_code == 409
+
+    sol.estado = "RECHAZADA"
+    db.commit()
+    rejected = await client.post(
+        f"/admin/operaciones/solicitudes/{sol.id}/bloque",
+        json={"bloque_nuevo_id": target.id, "motivo": "Cambio"},
+        headers=headers,
+    )
+    assert rejected.status_code == 409
+
+
+@pytest.mark.asyncio
 async def test_auditoria_con_rol_alumno_rechazada(client, escenario):
     sol, doc, _version, _autenticado, _otro = escenario
     token = jwt.encode(
