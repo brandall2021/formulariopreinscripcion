@@ -39,6 +39,17 @@ describe('SeguimientoComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Solicitud recibida');
   });
 
+  it('muestra un estado vacío cuando todavía no hay eventos', () => {
+    fixture.componentInstance.cargar();
+    http.expectOne(r => r.url.endsWith('/solicitudes/7')).flush(solicitud);
+    http.expectOne(r => r.url.endsWith('/solicitudes/7/documentos-observados')).flush([]);
+    http.expectOne(r => r.url.endsWith('/solicitudes/7/historial')).flush([]);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Recorrido de tu solicitud');
+    expect(fixture.nativeElement.textContent).toContain('Todavía no hay eventos registrados');
+  });
+
   it('descarga el comprobante cuando la solicitud fue presentada', () => {
     const boton: HTMLButtonElement = [...fixture.nativeElement.querySelectorAll('button')]
       .find((b: HTMLButtonElement) => b.textContent!.includes('comprobante'))!;

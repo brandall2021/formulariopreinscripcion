@@ -3,8 +3,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-import { BlockSubjectSchedule, Solicitud, SolicitudService } from '../solicitud.service';
-import { EventoTimeline, TimelineComponent } from '../../shared/timeline/timeline.component';
+import { BlockSubjectSchedule, EventoHistorialPublico, Solicitud, SolicitudService } from '../solicitud.service';
+import { TimelineComponent } from '../../shared/timeline/timeline.component';
 import { FeedbackStateComponent } from '../../shared/feedback-state.component';
 import { PageHeaderComponent } from '../../shared/page-header.component';
 import { ProgressStepperComponent, ProgressStep } from '../../shared/progress-stepper.component';
@@ -110,12 +110,14 @@ const estados: Record<string, [string, string, string]> = {
             </ul>
           </section>
         }
-        @if (historial.length) {
-          <section aria-labelledby="recorrido-titulo" class="card">
-            <h2 id="recorrido-titulo">Recorrido de tu solicitud</h2>
+        <section aria-labelledby="recorrido-titulo" class="card">
+          <h2 id="recorrido-titulo">Recorrido de tu solicitud</h2>
+          @if (errorHistorial) {
+            <app-feedback-state kind="error" [message]="errorHistorial" (retry)="cargar()" />
+          } @else {
             <app-timeline [eventos]="historial" />
-          </section>
-        }
+          }
+        </section>
         @if (observados.length) {
           <section aria-labelledby="observaciones-titulo">
             <h2 id="observaciones-titulo">Observaciones de documentos</h2>
@@ -185,9 +187,10 @@ export class SeguimientoComponent implements OnInit {
   solicitud: Solicitud | null = null;
   observados: { documento_id: number; motivo: string }[] = [];
   detalle: DetalleAlumno | null = null;
-  historial: EventoTimeline[] = [];
+   historial: EventoHistorialPublico[] = [];
   cargando = false;
   error = '';
+  errorHistorial = '';
   descargandoConstancia = false;
   descargandoComprobante = false;
   descargandoDocId: number | null = null;
@@ -247,11 +250,17 @@ export class SeguimientoComponent implements OnInit {
     }
     this.cargando = true;
     this.error = '';
+    this.errorHistorial = '';
     this.errorConstancia = '';
     forkJoin({
       solicitud: this.service.obtener(this.id),
       observados: this.service.observados(this.id),
-      historial: this.service.historial(this.id).pipe(catchError(() => of([]))),
+      historial: this.service.historial(this.id).pipe(
+        catchError(() => {
+          this.errorHistorial = 'No pudimos cargar el recorrido de tu solicitud.';
+          return of([]);
+        }),
+      ),
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ solicitud, observados, historial }) => {
         this.solicitud = solicitud;

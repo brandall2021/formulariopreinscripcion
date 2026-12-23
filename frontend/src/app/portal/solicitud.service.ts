@@ -45,6 +45,16 @@ export interface ArchivoCargado {
   version: number; estado: string; nombre: string; mime: string;
 }
 
+export type TipoEventoHistorial =
+  | 'CREACION_SOLICITUD' | 'CAMBIO_DATOS' | 'CAMBIO_BLOQUE'
+  | 'DOCUMENTO_SUBIDO' | 'OBSERVACION' | 'CORRECCION'
+  | 'DECISION' | 'NOTIFICACION';
+
+export interface EventoHistorialPublico extends EventoTimeline {
+  id: number;
+  tipo: TipoEventoHistorial;
+}
+
 @Injectable({ providedIn: 'root' })
 export class SolicitudService {
   private api = inject(ApiService);
@@ -127,7 +137,7 @@ export class SolicitudService {
   }
 
   historial(id: number) {
-    return this.api.get<EventoTimeline[]>(`/solicitudes/${id}/historial`);
+    return this.api.get<EventoHistorialPublico[]>(`/solicitudes/${id}/historial`);
   }
 
   downloadUrlDocumento(documentoId: number) {

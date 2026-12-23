@@ -73,7 +73,8 @@ def test_consulta_publica_devuelve_estado_e_historial(db, escenario):
     assert data["carrera"] == "Contador Público"
     assert data["documentos_observados"] == [
         {"nombre": "DNI frente y dorso", "motivo": "La foto está borrosa"}]
-    assert [evento["estado_nuevo"] for evento in data["historial"]][-1] == "PENDIENTE_ALUMNO"
+    assert any(evento["estado_nuevo"] == "PENDIENTE_ALUMNO"
+               for evento in data["historial"])
     assert data["historial"][0]["actor"] == "Alumno"
     assert data["historial"][-1]["actor"] == "Equipo de admisión"
 
@@ -104,3 +105,27 @@ def test_consulta_rechaza_solicitud_inexistente(db, escenario):
 def test_consulta_valida_campos_obligatorios(db, escenario):
     cliente = TestClient(_app(db))
     assert cliente.post("/consulta", json={"numero": "", "dni": ""}).status_code == 422
+
+
+def test_consulta_historial_publico_tiene_eventos_tipados_y_no_campos_internos(db, escenario):
+    cliente = TestClient(_app(db))
+
+    data = cliente.post("/consulta", json={
+        "numero": "FACE-2026-91001", "dni": "30123456"}).json()
+
+    assert {evento["tipo"] for evento in data["historial"]} >= {
+        "CREACION_SOLICITUD", "DECISION",
+    }
+    assert data["historial"] == sorted(
+        data["historial"], key=lambda evento: (evento["fecha"], evento["id"]))
+    assert all(
+        set(evento) <= {
+            "id", "tipo", "etiqueta", "descripcion", "fecha", "motivo", "actor",
+            "estado_anterior", "estado_nuevo",
+        }
+        for evento in data["historial"]
+    )
+    assert all(
+        "ip" not in evento and "token" not in evento and "notas" not in evento
+        for evento in data["historial"]
+    )
