@@ -24,3 +24,21 @@
   `bloques_cupos_incrementos.actor_usuario_id` references `usuarios` before
   that model is registered (`NoReferencedTableError`). This is test metadata
   setup outside the notification changes.
+
+## Round 1 fixes
+
+- Wired event publication into request creation, confirmation/document receipt,
+  document uploads, audit observations/correction readiness/approval/rejection,
+  and no-capacity paths.
+- Added durable pending/failure draining every five minutes and made enqueue
+  failures non-blocking after commit.
+- Added unique-key race recovery around notification insertion and expanded
+  coverage for pending drains, HTML escaping, and template-name uniqueness.
+- Registered auth/admin models in the test metadata and preserved existing
+  auditor-router task compatibility.
+
+## Round 1 verification
+
+- Focused notification/template/audit tests: **56 passed**.
+- Full backend suite from `backend/` (configured pytest root): **299 passed**.
+- `git diff --check`: passed.

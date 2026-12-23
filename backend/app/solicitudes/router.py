@@ -18,6 +18,7 @@ from app.infra.config import get_settings
 from app.infra.db import get_db
 from app.infra.storage import ObjectStore
 from app.notificaciones.models import Notificacion
+from app.notificaciones.events import encolar_notificacion
 from app.solicitudes import service
 from app.solicitudes.models import Solicitud
 from app.solicitudes.pdf import generar_comprobante_pdf, generar_constancia_pdf
@@ -261,8 +262,7 @@ def reenviar(solicitud_id: int, payload: ReenviarIn, db: Session = Depends(get_d
         idempotency_key=f"reenviada|{solicitud_id}|{sol.version}"))
     db.commit()
     validar_documentos_solicitud.delay(solicitud_id)
-    from worker.tasks import enviar_notificacion
-    enviar_notificacion.delay(db.query(Notificacion).filter_by(
+    encolar_notificacion(db.query(Notificacion).filter_by(
         idempotency_key=f"reenviada|{solicitud_id}|{sol.version}").one().id)
     return {"estado": sol.estado}
 

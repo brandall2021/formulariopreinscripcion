@@ -1,6 +1,25 @@
 from sqlalchemy.orm import Session
 from app.notificaciones.models import Notificacion
 
+
+def drenar_notificaciones_pendientes(
+    db: Session, enqueue, limite: int = 100
+) -> int:
+    """Requeue durable notifications without changing their idempotency keys."""
+    filas = (db.query(Notificacion)
+             .filter(Notificacion.estado.in_(("PENDIENTE", "FALLIDA")))
+             .order_by(Notificacion.created_at.asc(), Notificacion.id.asc())
+             .limit(limite).all())
+    encoladas = 0
+    for fila in filas:
+        try:
+            enqueue(fila.id)
+            encoladas += 1
+        except Exception:
+            # Leave it in its current retryable state for the next drain.
+            continue
+    return encoladas
+
 def enviar_notificacion(notificacion_id: int, sender, whatsapp, db: Session) -> Notificacion:
     row = db.get(Notificacion, notificacion_id)
     if row.estado == "ENVIADA":

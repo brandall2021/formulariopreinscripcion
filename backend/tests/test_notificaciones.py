@@ -6,6 +6,8 @@ from app.notificaciones.events import publicar_evento
 from app.consentimientos.models import Consentimiento
 from app.notificaciones.models import Notificacion, PlantillaEmail
 from app.notificaciones.service import enviar_notificacion
+from app.notificaciones.service import drenar_notificaciones_pendientes
+from app.notificaciones.plantillas import EVENTOS
 from app.solicitudes.models import Solicitud
 from app.solicitudes.service import registrar_transicion
 
@@ -223,3 +225,38 @@ def test_transferencia_incluye_detalle_operativo_y_sanea_html(db):
     assert "Lunes 08:00-10:00" in row.cuerpo
     assert "23/12/2026" in row.cuerpo
     assert "Cambio solicitado" in row.cuerpo
+
+
+def test_enqueue_fallido_no_propaga_y_drain_reencola(db):
+    sol = _solicitud_notificable(db, "43123456", "drain@example.com", "DRAIN")
+    publicar_evento(db, sol.id, "SOLICITUD_CREADA", {}, on_enqueue=lambda _: (
+        (_ for _ in ()).throw(RuntimeError("broker caído"))
+    ))
+    row = db.query(Notificacion).one()
+    assert row.estado == "PENDIENTE"
+
+    enqueued = []
+    assert drenar_notificaciones_pendientes(db, enqueued.append) == 1
+    assert enqueued == [row.id]
+
+
+def test_eventos_no_declara_nombres_duplicados():
+    assert len(EVENTOS) == len(set(EVENTOS))
+
+
+def test_transferencia_html_escapa_variables_operativas(db):
+    sol = _solicitud_notificable(db, "44123456", "html-transfer@example.com", "HTML")
+    db.add(PlantillaEmail(
+        evento="TRANSFERENCIA_BLOQUE",
+        asunto="Cambio {{bloque_nuevo}}",
+        cuerpo="Cambio {{bloque_nuevo}}",
+        cuerpo_html="<p>{{bloque_nuevo}}</p><script>alert(1)</script>",
+        updated_by="admin@example.com",
+    ))
+    db.commit()
+
+    row = db.get(Notificacion, publicar_evento(
+        db, sol.id, "TRANSFERENCIA_BLOQUE",
+        {"bloque_nuevo": "<Tarde>", "bloque_anterior": "Mañana"},
+    )[0])
+    assert row.cuerpo_html == "<p>&lt;Tarde&gt;</p>"

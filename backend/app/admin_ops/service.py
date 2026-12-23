@@ -43,6 +43,15 @@ def transferir_bloque(
     ):
         raise ValueError("el bloque debe pertenecer a la misma convocatoria y carrera")
     if available_capacity(db, bloque.id) <= 0:
+        try:
+            from app.notificaciones.events import encolar_notificacion, publicar_evento
+            publicar_evento(
+                db, solicitud.id, "BLOQUE_SIN_CUPO",
+                {"bloque_nuevo": bloque.nombre, "motivo": "Sin cupo"},
+                on_enqueue=encolar_notificacion,
+            )
+        except Exception:
+            pass
         raise ValueError("el bloque no tiene cupo disponible")
 
     anterior = solicitud.bloque_id
@@ -74,8 +83,7 @@ def transferir_bloque(
         from datetime import datetime
 
         from app.catalogos.academic_models import BloqueMateriaHorario, Materia
-        from app.notificaciones.events import publicar_evento
-        from worker.tasks import enviar_notificacion
+        from app.notificaciones.events import encolar_notificacion, publicar_evento
 
         def detalle(bloque_id: int) -> tuple[list[str], list[str]]:
             filas = (
@@ -108,7 +116,7 @@ def transferir_bloque(
                 "fecha": datetime.utcnow().strftime("%d/%m/%Y"),
                 "motivo": motivo.strip(),
             },
-            on_enqueue=enviar_notificacion.delay,
+            on_enqueue=encolar_notificacion,
         )
     except Exception:
         # The pending notification row (when publication reached the database)

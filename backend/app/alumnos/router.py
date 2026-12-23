@@ -15,6 +15,7 @@ from app.admin_ops.audit import registrar_auditoria, snapshot
 from app.catalogos.models import Carrera, Convocatoria
 from app.infra.db import get_db
 from app.notificaciones.models import Notificacion
+from app.notificaciones.events import encolar_notificacion
 from app.solicitudes.models import Solicitud
 
 router = APIRouter(prefix="/alumnos", tags=["alumnos"],
@@ -370,7 +371,6 @@ def reenviar_notificacion(solicitud_id: int, data: ReenviarNotificacionIn,
     db.add(fila)
     db.commit()
 
-    from worker.tasks import enviar_notificacion
-    enviar_notificacion.delay(fila.id)
+    encolar_notificacion(fila.id)
     return {"id": fila.id, "solicitud_id": solicitud_id, "evento": fila.evento,
             "destinatario": fila.destinatario, "estado": fila.estado}

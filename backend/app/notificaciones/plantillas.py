@@ -7,6 +7,14 @@ from app.notificaciones.models import PlantillaEmail
 from app.notificaciones.templates import URL_PORTAL
 
 EVENTOS = (
+    # Kept as the administrator's legacy template catalog for API
+    # compatibility; operational defaults below are also valid events.
+    "OBSERVADA",
+    "APROBADA",
+    "RECHAZADA",
+)
+
+EVENTOS_OPERATIVOS = (
     "SOLICITUD_CREADA",
     "DOCUMENTACION_RECIBIDA",
     "DOCUMENTO_OBSERVADO",
@@ -15,17 +23,6 @@ EVENTOS = (
     "TRANSFERENCIA_BLOQUE",
     "SOLICITUD_RECHAZADA",
     "BLOQUE_SIN_CUPO",
-    # Existing names remain valid for configured templates and old callers.
-    "OBSERVADA",
-    "APROBADA",
-    "RECHAZADA",
-    "CREADA",
-    "RECIBIDA",
-    "LISTA_PARA_CORRECCION",
-    "APROBADA",
-    "CAMBIO_BLOQUE",
-    "RECHAZADA",
-    "SIN_CUPO",
 )
 
 _EVENTO_CANONICO = {

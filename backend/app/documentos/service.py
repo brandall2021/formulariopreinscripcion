@@ -7,6 +7,7 @@ from app.documentos.models import Documento, DocumentoVersion
 from app.infra.db import SessionLocal
 from app.solicitudes.models import Solicitud
 from app.solicitudes.service import registrar_transicion
+from app.notificaciones.events import encolar_notificacion, publicar_evento
 
 EXTENSIONES = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png"}
 MAX_ARCHIVOS_POR_REQUISITO = 3
@@ -72,6 +73,11 @@ def registrar_documento(db: Session, solicitud_id: int, tipo_documento_id: int,
     doc.version = numero
     doc.version_vigente_id = None
     db.commit()
+    publicar_evento(
+        db, solicitud_id, "DOCUMENTACION_RECIBIDA",
+        {"documento_id": doc.id, "documento": td.nombre, "version": numero},
+        on_enqueue=encolar_notificacion,
+    )
     return doc
 
 

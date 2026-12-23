@@ -1,11 +1,29 @@
 import hashlib
 import json
+import logging
+from threading import Thread
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.alumnos.models import Alumno
 from app.consentimientos.models import Consentimiento
 from app.notificaciones.models import Notificacion
 from app.notificaciones.plantillas import construir_mensaje_completo
 from app.solicitudes.models import Solicitud
+
+logger = logging.getLogger(__name__)
+
+
+def encolar_notificacion(notificacion_id: int) -> None:
+    def enviar() -> None:
+        try:
+            from worker.tasks import enviar_notificacion
+            enviar_notificacion.delay(notificacion_id)
+        except Exception:
+            logger.exception("no se pudo encolar la notificación %s", notificacion_id)
+
+    # Broker availability must never hold up (or fail) the committed request.
+    Thread(target=enviar, daemon=True,
+           name=f"enqueue-notification-{notificacion_id}").start()
 
 def publicar_evento(db: Session, solicitud_id: int, evento: str,
                     datos: dict, on_enqueue=None) -> list[int]:
@@ -26,7 +44,8 @@ def publicar_evento(db: Session, solicitud_id: int, evento: str,
         # Los mensajes planos conservan su clave histórica, también en WhatsApp.
         if cuerpo_html is not None:
             datos_clave["cuerpo_html"] = cuerpo_html
-        payload = json.dumps(datos_clave, sort_keys=True)
+        payload = json.dumps({"mensaje": datos_clave, "datos": datos},
+                             sort_keys=True, default=str)
         # Solicitud y versión distinguen dos auditorías con el mismo motivo:
         # cada transición incrementa `version`, así que una observación nueva
         # no se suprime por una anterior idéntica.
@@ -45,8 +64,19 @@ def publicar_evento(db: Session, solicitud_id: int, evento: str,
                                asunto=asunto, cuerpo=cuerpo, cuerpo_html=cuerpo_html,
                                idempotency_key=key)
             db.add(row)
-            db.commit()
+            try:
+                db.commit()
+            except IntegrityError:
+                # Two workers can both observe the missing key.  The unique
+                # constraint is the final arbiter; reuse the winner.
+                db.rollback()
+                row = db.query(Notificacion).filter_by(
+                    idempotency_key=key).one()
             if on_enqueue is not None:
-                on_enqueue(row.id)
+                try:
+                    on_enqueue(row.id)
+                except Exception:
+                    # The durable PENDIENTE row is drained by the worker.
+                    logger.exception("no se pudo encolar la notificación %s", row.id)
         ids.append(row.id)
     return ids

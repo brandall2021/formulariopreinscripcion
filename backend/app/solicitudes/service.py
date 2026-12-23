@@ -10,6 +10,7 @@ from app.documentos.models import Documento
 from app.historial.models import HistorialEstado
 from app.solicitudes.models import Solicitud
 from app.solicitudes.state import transition
+from app.notificaciones.events import encolar_notificacion, publicar_evento
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,8 @@ def crear_borrador(db: Session, email: str, data: dict) -> Solicitud:
                     declaracion_aceptada_en=data.get("declaracion_aceptada_en"))
     db.add(sol)
     db.commit()
+    publicar_evento(db, sol.id, "SOLICITUD_CREADA", {},
+                    on_enqueue=encolar_notificacion)
     return sol
 
 
@@ -106,7 +109,12 @@ def seleccionar_bloque(db: Session, solicitud_id: int, bloque_id: int) -> Solici
         raise ValueError("solicitud no encontrada")
     if sol.estado != "BORRADOR":
         raise ValueError("La solicitud confirmada no puede cambiar de bloque.")
-    _validar_bloque(db, sol, bloque_id)
+    block = _validar_bloque(db, sol, bloque_id)
+    if available_capacity(db, block.id) <= 0:
+        publicar_evento(db, sol.id, "BLOQUE_SIN_CUPO",
+                        {"bloque_nuevo": block.nombre, "motivo": "Sin cupo"},
+                        on_enqueue=encolar_notificacion)
+        raise ValueError("El bloque no tiene cupos disponibles.")
     sol.bloque_id = bloque_id
     sol.version += 1
     db.commit()
@@ -151,10 +159,18 @@ def confirmar(db: Session, solicitud_id: int, version: int,
     if block is None or not block.activo or block.convocatoria_id != conv.id or block.carrera_id != sol.carrera_id:
         raise ValueError("El bloque no está disponible para la carrera y convocatoria.")
     if available_capacity(db, block.id) <= 0:
+        publicar_evento(db, sol.id, "BLOQUE_SIN_CUPO",
+                        {"bloque_nuevo": block.nombre, "motivo": "Sin cupo"},
+                        on_enqueue=encolar_notificacion)
         raise ValueError("El bloque no tiene cupos disponibles.")
     sol.numero = _siguiente_numero(db, conv.anio, conv.id)
     sol = registrar_transicion(db, sol, "RECIBIDA", "alumno", commit=False)
     db.commit()
+    publicar_evento(
+        db, sol.id, "DOCUMENTACION_RECIBIDA",
+        {"bloque_nuevo": block.nombre if block else ""},
+        on_enqueue=encolar_notificacion,
+    )
     if on_confirm is not None:
         try:
             on_confirm(sol.id)
