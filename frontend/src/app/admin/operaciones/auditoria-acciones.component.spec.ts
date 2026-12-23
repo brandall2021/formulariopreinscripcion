@@ -49,13 +49,25 @@ describe('AuditoriaAccionesComponent', () => {
     expect(getComputedStyle(cell).overflowWrap).toBe('anywhere');
   });
 
-  it('contains long audit values, filters and pagination in narrow viewports', () => {
+  it('contains long audit values and applies filters in narrow viewports', async () => {
     service.auditoria.and.returnValue(of({
       ...PAGE, pages: 2, items: [{ ...PAGE.items[0], motivo: 'motivo'.repeat(30),
         entidad: 'entidad'.repeat(20), valor_nuevo: 'valor'.repeat(30) }],
     }));
     fixture.detectChanges();
-    expectNarrowAdminPage(fixture.nativeElement, { filters: '.filters', table: 'table', pager: '.pager' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expectNarrowAdminPage(fixture.nativeElement, {
+      filters: '.filters', table: 'table', pager: '.pager',
+      onViewport: width => {
+        const input = fixture.nativeElement.querySelector('#audit-entity') as HTMLInputElement;
+        input.value = `entidad${width}`;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.nativeElement.querySelector('form button[type="submit"]').click();
+        expect(service.auditoria).toHaveBeenCalledWith(jasmine.objectContaining({ entidad: `entidad${width}` }));
+        fixture.detectChanges();
+      },
+    });
   });
 
   it('shows loading, empty, pagination and error states', () => {

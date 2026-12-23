@@ -56,7 +56,7 @@ describe('DashboardOperativoComponent', () => {
     });
   });
 
-  it('contains long dashboard rows and filters in narrow viewports', () => {
+  it('contains long dashboard rows and applies filters in narrow viewports', async () => {
     service.dashboard.and.returnValue(of({
       ...DATA,
       alumnos_por_carrera: [{ carrera: 'Carrera'.repeat(24), total: 1 }],
@@ -66,7 +66,19 @@ describe('DashboardOperativoComponent', () => {
       }],
     }));
     fixture.detectChanges();
-    expectNarrowAdminPage(fixture.nativeElement, { filters: '.filters', table: '.tables table' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expectNarrowAdminPage(fixture.nativeElement, {
+      filters: '.filters', table: '.tables table',
+      onViewport: width => {
+        const input = fixture.nativeElement.querySelector('input[name="convocatoria_id"]') as HTMLInputElement;
+        input.value = String(width);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.nativeElement.querySelector('form button[type="submit"]').click();
+        expect(service.dashboard).toHaveBeenCalledWith(jasmine.objectContaining({ convocatoria_id: width }));
+        fixture.detectChanges();
+      },
+    });
   });
 
   it('renders loading, empty and error feedback states', () => {

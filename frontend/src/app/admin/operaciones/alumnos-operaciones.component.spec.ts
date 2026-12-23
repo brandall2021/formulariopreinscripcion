@@ -59,11 +59,23 @@ describe('AlumnosOperacionesComponent', () => {
     expect(fixture.nativeElement.querySelector('.feedback-state--error')).toBeTruthy();
   });
 
-  it('keeps filters and pagination within real 320px and 390px viewports', () => {
+  it('keeps filters and pagination usable in real 320px and 390px viewports', async () => {
     service.alumnos.and.returnValue(of({
       ...PAGE, items: [{ ...PAGE.items[0], email: `${'verylong'.repeat(20)}@example.com` }],
     }));
     fixture.detectChanges();
-    expectNarrowAdminPage(fixture.nativeElement, { filters: '.filters', table: 'table', pager: '.pages' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expectNarrowAdminPage(fixture.nativeElement, {
+      filters: '.filters', table: 'table', pager: '.pages',
+      onViewport: width => {
+        const input = fixture.nativeElement.querySelector('input[name="q"]') as HTMLInputElement;
+        input.value = `alumno${width}`;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.nativeElement.querySelector('form button[type="submit"]').click();
+        expect(service.alumnos).toHaveBeenCalledWith(jasmine.objectContaining({ q: `alumno${width}` }));
+        fixture.detectChanges();
+      },
+    });
   });
 });
