@@ -92,7 +92,8 @@ describe('AdminLayoutComponent', () => {
     expect(getComputedStyle(logout).minHeight).toBe('44px');
     expect(getComputedStyle(document.documentElement).getPropertyValue('--focus').trim())
       .toBe('#005a9c');
-    expect(getComputedStyle(shell).getPropertyValue('--admin-focus').trim()).toBe('#fff');
+    expect(getComputedStyle(shell).getPropertyValue('--admin-focus').trim()).toBe('var(--focus)');
+    expect(getComputedStyle(navLink).color).toBe('rgb(23, 32, 51)');
   });
 
   it('permite plegar el menú en pantallas chicas', async () => {

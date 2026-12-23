@@ -26,7 +26,7 @@ interface GrupoMenu {
     }
     .skip-link:focus { left: 16px; top: 12px; }
     .admin-shell {
-       --admin-gap: 24px; --admin-radius: 12px; --admin-focus: #fff; --admin-panel: #ffffff;
+       --admin-gap: 24px; --admin-radius: 12px; --admin-focus: var(--focus); --admin-panel: #ffffff;
       --admin-panel-muted: #f3f6fa; --admin-border: #e5e7eb;
       --admin-shadow: 0 2px 8px rgba(31, 55, 99, .07);
       display: grid; grid-template-columns: 244px minmax(0, 1fr); gap: var(--admin-gap);
@@ -34,7 +34,7 @@ interface GrupoMenu {
     }
     .admin-sidebar {
       position: sticky; top: 16px; display: grid; gap: 18px;
-      background: var(--navy); border-top: 6px solid var(--red);
+       background: #fff; border: 1px solid var(--admin-border); border-top: 6px solid var(--red);
       border-radius: var(--admin-radius); padding: 18px 14px;
       box-shadow: var(--admin-shadow);
     }
@@ -47,11 +47,11 @@ interface GrupoMenu {
     nav a {
       display: flex; align-items: center; min-height: 44px;
       padding: 8px 12px; border-left: 3px solid transparent; border-radius: 6px;
-      color: #e5f3fb; text-decoration: none; font-weight: 600;
+       color: var(--ink); text-decoration: none; font-weight: 600;
     }
-    nav a:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+     nav a:hover { background: #eef3f8; color: var(--navy); }
     nav a.is-active {
-      background: rgba(255, 255, 255, .12); border-left-color: var(--gold); color: #fff;
+       background: #e7eef7; border-left-color: var(--navy); color: var(--navy);
     }
      nav a:focus-visible, .menu-toggle:focus-visible, .skip-link:focus-visible {
        outline: 3px solid var(--admin-focus); outline-offset: 2px;
@@ -59,18 +59,18 @@ interface GrupoMenu {
     .nav-group { display: grid; gap: 4px; }
     .nav-group + .nav-group { margin-top: 10px; }
     .nav-group-title {
-      margin: 0; padding: 0 12px; color: #c9d6e6; font-size: .7rem;
+       margin: 0; padding: 0 12px; color: var(--muted); font-size: .7rem;
       font-weight: 750; letter-spacing: .08em; text-transform: uppercase;
     }
     .nav-icon {
-      width: 1.25rem; margin-right: 8px; color: var(--gold);
+       width: 1.25rem; margin-right: 8px; color: var(--navy);
       font-size: 1rem; line-height: 1; text-align: center;
     }
     .sidebar-foot {
       display: grid; gap: 8px; padding-top: 14px;
-      border-top: 1px solid rgba(255, 255, 255, .18);
+       border-top: 1px solid var(--admin-border);
     }
-    .sidebar-foot .muted { margin: 0; color: #c9d6e6; font-size: .82rem; overflow-wrap: anywhere; }
+     .sidebar-foot .muted { margin: 0; color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
     .admin-content {
       min-width: 0; display: grid; gap: var(--admin-gap); align-content: start;
     }
@@ -80,8 +80,8 @@ interface GrupoMenu {
       .sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
       .menu-toggle {
         display: inline-flex; min-height: 44px; align-items: center;
-        background: transparent; border: 1px solid rgba(255, 255, 255, .45);
-        color: #fff; font-weight: 700;
+         background: #fff; border: 1px solid var(--admin-border);
+         color: var(--ink); font-weight: 700;
       }
       nav { display: none; width: 100%; }
       nav.is-open { display: grid; }

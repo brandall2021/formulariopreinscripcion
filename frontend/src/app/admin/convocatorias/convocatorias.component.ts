@@ -1,4 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AdminConvocatoriasService, Convocatoria, ConvocatoriaRequest } from './admin-convocatorias.service';
 import { FeedbackStateComponent } from '../../shared/feedback-state.component';
@@ -7,13 +8,17 @@ import { ResponsiveTableComponent } from '../../shared/responsive-table.componen
 import { StatusBadgeComponent } from '../../shared/status-badge.component';
 
 @Component({
-   selector: 'app-convocatorias', standalone: true, imports: [ReactiveFormsModule, FeedbackStateComponent,
+   selector: 'app-convocatorias', standalone: true, imports: [ReactiveFormsModule, RouterLink, FeedbackStateComponent,
      PageHeaderComponent, ResponsiveTableComponent, StatusBadgeComponent],
   styles: [`.actions{display:flex;gap:8px;flex-wrap:wrap}.error{color:#8a0f19;font-weight:650}.ok{color:#14532d;font-weight:650}`],
   template: `
     <section class="stack admin-page" aria-labelledby="conv-title">
-       <app-page-header title="Convocatorias" headingId="conv-title"
-         description="Gestioná fechas y activación. Solo una convocatoria puede estar activa." />
+        <app-page-header title="Convocatorias" headingId="conv-title"
+          description="Gestioná fechas y activación. Solo una convocatoria puede estar activa.">
+          <a page-header-actions class="button button-ghost" routerLink="/admin/bloques">
+            Administrar bloques y materias
+          </a>
+        </app-page-header>
        @if (loading()) { <app-feedback-state kind="loading" message="Cargando convocatorias…" /> }
          @if (initialError()) { <app-feedback-state kind="error" [message]="error()" (retry)="cargar()" /> }
          @else if (error()) { <p class="error" role="alert">{{error()}}</p> }

@@ -135,4 +135,18 @@ describe('ConvocatoriasComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Nombre (obligatorio)');
     expect(fixture.nativeElement.textContent).toContain('Año (obligatorio)');
   });
+
+  it('ofrece acceso visible para administrar bloques y materias', () => {
+    const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService', ['listConvocatorias']);
+    service.listConvocatorias.and.returnValue(of([]));
+    TestBed.configureTestingModule({ imports: [ConvocatoriasComponent], providers: [
+      { provide: AdminConvocatoriasService, useValue: service },
+    ]});
+    const fixture = TestBed.createComponent(ConvocatoriasComponent);
+    fixture.detectChanges();
+
+    const link = fixture.nativeElement.querySelector('a[href="/admin/bloques"]') as HTMLAnchorElement;
+    expect(link).toBeTruthy();
+    expect(link.textContent).toContain('Administrar bloques y materias');
+  });
 });
