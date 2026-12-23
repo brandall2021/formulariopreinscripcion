@@ -59,7 +59,7 @@ def test_seed_crea_convocatorias_bloques_horarios_y_cupo_deterministas(db: Sessi
 
 def test_seed_completa_requisitos_para_cualquier_convocatoria(db: Session):
     seed_catalogos(db)
-    nueva = Convocatoria(nombre="Ingreso 2030", anio=2030, activa=True)
+    nueva = Convocatoria(nombre="Ingreso 2030", anio=2030, activa=False)
     db.add(nueva)
     db.commit()
 

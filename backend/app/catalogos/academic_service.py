@@ -10,11 +10,12 @@ from app.solicitudes.models import Solicitud
 from app.solicitudes.state import ALLOWED_TRANSITIONS
 
 
-_OCCUPIED_STATES = frozenset({
+OCCUPIED_STATES = frozenset({
     "RECIBIDA", "EN_VALIDACION", "EN_AUDITORIA", "OBSERVADA",
     "PENDIENTE_ALUMNO", "REENVIADA", "EN_REAUDITORIA",
     "DOCUMENTACION_APROBADA", "FINALIZADA",
 })
+_OCCUPIED_STATES = OCCUPIED_STATES
 
 
 def convocatoria_abierta(convocatoria: Convocatoria, hoy: date | None = None) -> bool:

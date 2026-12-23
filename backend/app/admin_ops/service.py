@@ -1,31 +1,10 @@
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.admin_ops.models import AuditoriaOperacion, TransferenciaBloque
-from app.catalogos.academic_models import Bloque, BloqueCupoIncremento
+from app.catalogos.academic_models import Bloque
+from app.catalogos.academic_service import OCCUPIED_STATES, available_capacity
 from app.solicitudes.models import Solicitud
-from app.solicitudes.state import ALLOWED_TRANSITIONS
-
-
-OCCUPIED_STATES = frozenset(
-    state for state in ALLOWED_TRANSITIONS
-    if state not in {"BORRADOR", "RECHAZADA"}
-)
-
-
-def _available_capacity(db: Session, block: Bloque) -> int:
-    additions = db.scalar(
-        select(func.coalesce(func.sum(BloqueCupoIncremento.cantidad), 0)).where(
-            BloqueCupoIncremento.bloque_id == block.id
-        )
-    )
-    occupied = db.scalar(
-        select(func.count(Solicitud.id)).where(
-            Solicitud.bloque_id == block.id,
-            Solicitud.estado.in_(OCCUPIED_STATES),
-        )
-    )
-    return block.cupo_inicial + int(additions or 0) - int(occupied or 0)
 
 
 def transferir_bloque(
@@ -62,7 +41,7 @@ def transferir_bloque(
         or bloque.carrera_id != solicitud.carrera_id
     ):
         raise ValueError("el bloque debe pertenecer a la misma convocatoria y carrera")
-    if _available_capacity(db, bloque) <= 0:
+    if available_capacity(db, bloque.id) <= 0:
         raise ValueError("el bloque no tiene cupo disponible")
 
     anterior = solicitud.bloque_id

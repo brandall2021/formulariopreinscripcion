@@ -1,4 +1,6 @@
 from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
+from sqlalchemy.orm import Session, sessionmaker
 
 import pytest
 
@@ -114,3 +116,67 @@ def test_transferir_bloque_rechaza_cupo_lleno(db):
     solicitud, _, destino, actor = _fixture(db, capacity=0)
     with pytest.raises(ValueError, match="cupo"):
         transferir_bloque(db, solicitud.id, destino.id, "Cambio", actor.id)
+
+
+def test_transferir_bloque_rechaza_carrera_distinta_y_no_cambia_solicitud(db):
+    solicitud, origen, destino, actor = _fixture(db)
+    otra_carrera = Carrera(nombre="Otra", codigo="OTRA", activa=True)
+    db.add(otra_carrera)
+    db.flush()
+    destino.carrera_id = otra_carrera.id
+    db.commit()
+
+    with pytest.raises(ValueError, match="misma convocatoria y carrera"):
+        transferir_bloque(db, solicitud.id, destino.id, "Cambio", actor.id)
+
+    db.refresh(solicitud)
+    assert solicitud.bloque_id == origen.id
+    assert db.query(TransferenciaBloque).count() == 0
+
+
+def test_transferir_bloque_rechaza_convocatoria_distinta_y_no_cambia_solicitud(db):
+    solicitud, origen, destino, actor = _fixture(db)
+    otra_convocatoria = Convocatoria(nombre="Otra", anio=2027, activa=False)
+    db.add(otra_convocatoria)
+    db.flush()
+    destino.convocatoria_id = otra_convocatoria.id
+    db.commit()
+
+    with pytest.raises(ValueError, match="misma convocatoria y carrera"):
+        transferir_bloque(db, solicitud.id, destino.id, "Cambio", actor.id)
+
+    db.refresh(solicitud)
+    assert solicitud.bloque_id == origen.id
+    assert db.query(TransferenciaBloque).count() == 0
+
+
+def test_transferir_bloque_concurrente_gana_a_lo_sumo_uno_el_ultimo_cupo(db):
+    solicitud, origen, destino, actor = _fixture(db, estado="RECIBIDA", capacity=1)
+    alumno = Alumno(apellido="C", nombres="D", dni="other", email="other@test")
+    db.add(alumno)
+    db.flush()
+    segunda = Solicitud(
+        alumno_id=alumno.id, convocatoria_id=solicitud.convocatoria_id,
+        carrera_id=solicitud.carrera_id, bloque_id=origen.id,
+        tipo_ingresante="nuevo", dni="other", estado="RECIBIDA",
+    )
+    db.add(segunda)
+    db.commit()
+    SessionFactory = sessionmaker(bind=db.bind, expire_on_commit=False)
+
+    def transfer(solicitud_id):
+        with SessionFactory() as worker_db:
+            try:
+                transferir_bloque(worker_db, solicitud_id, destino.id, "Cambio", actor.id)
+                return "ok"
+            except ValueError:
+                return "full"
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(transfer, (solicitud.id, segunda.id)))
+
+    assert results.count("ok") == 1
+    assert results.count("full") == 1
+    db.expire_all()
+    assert db.query(Solicitud).filter_by(bloque_id=destino.id).count() == 1
+    assert db.query(TransferenciaBloque).count() == 1
