@@ -1,4 +1,5 @@
 import time
+from datetime import date
 
 import jwt
 import pytest
@@ -10,6 +11,8 @@ from app.auditorias.models import Auditoria
 from app.auth.deps import require_roles
 from app.auth.models import Usuario
 from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
+from app.catalogos.academic_service import convocatoria_abierta
+from app.catalogos.academic_models import Bloque
 from app.documentos.models import Documento, DocumentoVersion
 from app.documentos.router import get_store
 from app.infra.config import get_settings
@@ -110,6 +113,30 @@ async def test_auditoria_sin_token_rechazada(client, escenario):
 
 
 @pytest.mark.asyncio
+async def test_assigned_students_endpoint_is_protected_and_typed(client, db, escenario):
+    sol, _doc, _version, _auditor, _otro = escenario
+    block = Bloque(
+        convocatoria_id=sol.convocatoria_id, carrera_id=sol.carrera_id,
+        nombre="Bloque", cupo_inicial=2, activo=True,
+    )
+    db.add(block)
+    db.flush()
+    sol.bloque_id = block.id
+    sol.estado = "RECIBIDA"
+    db.commit()
+
+    denied = await client.get(f"/admin/bloques/{block.id}/alumnos")
+    assert denied.status_code == 401
+    response = await client.get(
+        f"/admin/bloques/{block.id}/alumnos",
+        headers={"Authorization": f"Bearer {_token('auditor-authz@example.com')}"},
+    )
+    assert response.status_code == 200
+    assert response.json()[0]["solicitud_id"] == sol.id
+    assert response.json()[0]["estado"] == "RECIBIDA"
+
+
+@pytest.mark.asyncio
 async def test_auditoria_con_rol_alumno_rechazada(client, escenario):
     sol, doc, _version, _autenticado, _otro = escenario
     token = jwt.encode(
@@ -171,6 +198,153 @@ async def test_jwt_alumno_vigente_es_rechazado_si_fue_desactivado(
 
     assert resp.status_code == 401
     assert resp.json() == {"detail": "alumno inactivo"}
+
+
+@pytest.mark.asyncio
+async def test_catalogo_bloques_publico_filtra_carrera_y_estado(client, db, escenario):
+    _sol, _doc, _version, _auditor, _otro = escenario
+    active = escenario[0].convocatoria_id
+    carrera = escenario[0].carrera_id
+    inactive = Convocatoria(nombre="Closed", anio=2025, activa=False)
+    db.add(inactive)
+    db.flush()
+    db.add_all([
+        Bloque(convocatoria_id=active, carrera_id=carrera, nombre="Visible",
+               cupo_inicial=3, activo=True),
+        Bloque(convocatoria_id=active, carrera_id=carrera, nombre="Oculto",
+               cupo_inicial=3, activo=False),
+        Bloque(convocatoria_id=inactive.id, carrera_id=carrera, nombre="Historical",
+               cupo_inicial=3, activo=True),
+    ])
+    db.commit()
+    resp = await client.get(f"/catalogos/bloques?carrera_id={carrera}")
+    assert resp.status_code == 200, resp.text
+    assert [item["nombre"] for item in resp.json()] == ["Visible"]
+
+
+@pytest.mark.asyncio
+async def test_auditor_puede_leer_pero_no_mutar_catalogos_admin(client, db, escenario):
+    _sol, _doc, _version, auditor, _otro = escenario
+    read = await client.get(
+        "/admin/convocatorias",
+        headers={"Authorization": f"Bearer {_token(auditor.email)}"},
+    )
+    assert read.status_code == 200
+    write = await client.post(
+        "/admin/convocatorias",
+        json={"nombre": "No", "anio": 2027},
+        headers={"Authorization": f"Bearer {_token(auditor.email)}"},
+    )
+    assert write.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_crear_convocatoria_activa_desactiva_la_anterior(client, db, escenario):
+    _sol, _doc, _version, _auditor, _otro = escenario
+    admin = Usuario(email="catalog-admin@example.com", password_hash="x",
+                    rol="admin", activo=True)
+    db.add(admin)
+    db.commit()
+    response = await client.post(
+        "/admin/convocatorias",
+        json={"nombre": "Nueva", "anio": 2027, "activa": True},
+        headers={"Authorization": f"Bearer {_token(admin.email, 'admin')}"},
+    )
+    assert response.status_code == 200, response.text
+    assert db.query(Convocatoria).filter_by(activa=True).count() == 1
+    assert db.query(Convocatoria).filter_by(nombre="Nueva", activa=True).count() == 1
+
+
+@pytest.mark.asyncio
+async def test_convocatoria_dates_create_update_and_inclusive_boundary(client, db, escenario):
+    _sol, _doc, _version, _auditor, _otro = escenario
+    admin = Usuario(email="date-admin@example.com", password_hash="x",
+                    rol="admin", activo=True)
+    db.add(admin)
+    db.commit()
+    headers = {"Authorization": f"Bearer {_token(admin.email, 'admin')}"}
+    created = await client.post(
+        "/admin/convocatorias",
+        json={
+            "nombre": "Fechas", "anio": 2028,
+            "fecha_apertura": "2028-01-01", "fecha_cierre": "2028-01-31",
+        },
+        headers=headers,
+    )
+    assert created.status_code == 200, created.text
+    item = db.query(Convocatoria).filter_by(nombre="Fechas").one()
+    assert (item.fecha_apertura, item.fecha_cierre) == ("2028-01-01", "2028-01-31")
+    invalid = await client.patch(
+        f"/admin/convocatorias/{item.id}",
+        json={"fecha_apertura": "2028-02-01", "fecha_cierre": "2028-01-31"},
+        headers=headers,
+    )
+    assert invalid.status_code == 422
+    updated = await client.patch(
+        f"/admin/convocatorias/{item.id}",
+        json={"fecha_apertura": "2028-01-02", "fecha_cierre": "2028-02-01"},
+        headers=headers,
+    )
+    assert updated.status_code == 200, updated.text
+    assert (item.fecha_apertura, item.fecha_cierre) == ("2028-01-02", "2028-02-01")
+    assert convocatoria_abierta(item, date(2028, 2, 1))
+    assert not convocatoria_abierta(item, date(2028, 2, 2))
+
+
+@pytest.mark.asyncio
+async def test_cupo_captura_admin_y_ocupacion_es_explicita(client, db, escenario):
+    from app.catalogos.academic_models import Bloque
+
+    sol, _doc, _version, _auditor, _otro = escenario
+    admin = Usuario(email="quota-admin@example.com", password_hash="x",
+                    rol="admin", activo=True)
+    block = Bloque(convocatoria_id=sol.convocatoria_id, carrera_id=sol.carrera_id,
+                   nombre="Quota", cupo_inicial=2, activo=True)
+    db.add_all([admin, block])
+    db.commit()
+    response = await client.post(
+        f"/admin/bloques/{block.id}/cupos",
+        json={"cantidad": 3, "fecha": "2026-01-01", "idempotency_key": "api-key"},
+        headers={"Authorization": f"Bearer {_token(admin.email, 'admin')}"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["actor_usuario_id"] == admin.id
+    occupancy = await client.get(
+        f"/admin/bloques/{block.id}/ocupacion",
+        headers={"Authorization": f"Bearer {_token(admin.email, 'admin')}"},
+    )
+    assert occupancy.status_code == 200
+    assert occupancy.json()["capacidad_efectiva"] == 5
+    assert occupancy.json()["disponibles"] == 5
+
+
+@pytest.mark.asyncio
+async def test_admin_activation_deactivation_and_missing_resources_status(client, db, escenario):
+    _sol, _doc, _version, _auditor, _otro = escenario
+    admin = Usuario(email="lifecycle-admin@example.com", password_hash="x",
+                    rol="admin", activo=True)
+    target = Convocatoria(nombre="Target", anio=2027, activa=False)
+    db.add_all([admin, target])
+    db.commit()
+    headers = {"Authorization": f"Bearer {_token(admin.email, 'admin')}"}
+
+    activated = await client.post(f"/admin/convocatorias/{target.id}/activar",
+                                  headers=headers)
+    assert activated.status_code == 200
+    assert activated.json()["activa"] is True
+    deactivated = await client.post(f"/admin/convocatorias/{target.id}/desactivar",
+                                    headers=headers)
+    assert deactivated.status_code == 200
+    assert deactivated.json()["activa"] is False
+    missing = await client.patch("/admin/convocatorias/99999",
+                                 json={"nombre": "missing"}, headers=headers)
+    assert missing.status_code == 404
+    invalid_quota = await client.post(
+        "/admin/bloques/99999/cupos",
+        json={"cantidad": 0, "fecha": "2026-01-01", "idempotency_key": "bad"},
+        headers=headers,
+    )
+    assert invalid_quota.status_code == 422
 
 
 def test_admin_no_puede_usar_ruta_superadmin(db):

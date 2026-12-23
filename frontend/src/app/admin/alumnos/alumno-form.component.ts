@@ -42,11 +42,11 @@ function emailValido(control: AbstractControl): ValidationErrors | null {
     <form [formGroup]="form" (ngSubmit)="enviar()">
       <h3>{{ alumno() ? 'Editar alumno' : 'Nuevo alumno' }}</h3>
       <div class="campos">
-        <label>Apellido <input formControlName="apellido" autocomplete="family-name"></label>
-        <label>Nombres <input formControlName="nombres" autocomplete="given-name"></label>
-        <label>DNI <input formControlName="dni" inputmode="numeric"></label>
+         <label>Apellido (obligatorio) <input formControlName="apellido" autocomplete="family-name"></label>
+         <label>Nombres (obligatorio) <input formControlName="nombres" autocomplete="given-name"></label>
+         <label>DNI (obligatorio) <input formControlName="dni" inputmode="numeric"></label>
         <label>Fecha de nacimiento <input formControlName="fecha_nacimiento" type="date"></label>
-        <label>Correo <input formControlName="email" type="email" autocomplete="email"></label>
+         <label>Correo (obligatorio) <input formControlName="email" type="email" autocomplete="email"></label>
         <label>Celular <input formControlName="celular" type="tel" autocomplete="tel"></label>
         <label>Domicilio <input formControlName="domicilio" autocomplete="street-address"></label>
         <label class="checkbox">

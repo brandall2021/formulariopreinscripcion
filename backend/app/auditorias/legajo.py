@@ -12,6 +12,7 @@ from app.alumnos.models import Alumno
 from app.auditorias.models import Auditoria, Observacion
 from app.auth.models import Usuario
 from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
+from app.catalogos.academic_models import Bloque, BloqueMateriaHorario, Materia
 from app.documentos.models import Documento, DocumentoVersion
 from app.documentos.service import nombre_archivo
 from app.historial.models import HistorialEstado
@@ -72,6 +73,20 @@ def crear_legajo(db, store, alumno: Alumno):
                 convocatoria = db.get(Convocatoria, sol.convocatoria_id)
                 datos["carrera"] = carrera.nombre
                 datos["convocatoria"] = convocatoria.nombre
+                bloque = db.get(Bloque, sol.bloque_id) if sol.bloque_id else None
+                datos["bloque"] = bloque.nombre if bloque else None
+                datos["horarios"] = []
+                if bloque:
+                    datos["horarios"] = [
+                        {"materia": materia.nombre, "dia_semana": horario.dia_semana,
+                         "hora_inicio": horario.hora_inicio.isoformat(),
+                         "hora_fin": horario.hora_fin.isoformat()}
+                        for horario, materia in db.query(BloqueMateriaHorario, Materia)
+                        .join(Materia, Materia.id == BloqueMateriaHorario.materia_id)
+                        .filter(BloqueMateriaHorario.bloque_id == bloque.id)
+                        .order_by(BloqueMateriaHorario.dia_semana,
+                                  BloqueMateriaHorario.hora_inicio, Materia.nombre).all()
+                    ]
                 datos["historial"] = [datos_fila(fila) for fila in db.query(HistorialEstado)
                                       .filter_by(solicitud_id=sol.id).order_by(HistorialEstado.id)]
                 datos["auditorias"] = [

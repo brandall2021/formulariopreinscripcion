@@ -7,6 +7,15 @@ export interface SolicitudAuditoria {
   dni: string;
   carrera: string;
   estado: string;
+  bloque?: string | null;
+  horarios?: HorarioAuditoria[];
+}
+
+export interface HorarioAuditoria {
+  materia: string;
+  dia_semana: number;
+  hora_inicio: string;
+  hora_fin: string;
 }
 
 export interface DocumentoAuditoria {

@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
+import { Router } from '@angular/router';
 import { DocumentosComponent } from './documentos.component';
 
 describe('DocumentosComponent: varios archivos por requisito', () => {
@@ -13,11 +14,13 @@ describe('DocumentosComponent: varios archivos por requisito', () => {
       imports: [DocumentosComponent],
       providers: [
         provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: Router, useValue: { navigate: jasmine.createSpy('navigate') } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => '7' } } } },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(DocumentosComponent);
     http = TestBed.inject(HttpTestingController);
+    localStorage.setItem('solicitudId', '7');
     fixture.detectChanges();
     http.expectOne(r => r.url.endsWith('/solicitudes/7/carga')).flush({
       convocatoria_id: 1, carrera_id: 1, tipo_ingresante: 'ingresante', estado: 'BORRADOR',
@@ -37,7 +40,10 @@ describe('DocumentosComponent: varios archivos por requisito', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    localStorage.removeItem('solicitudId');
+    http.verify();
+  });
 
   it('muestra ambos archivos y el límite del catálogo sin duplicar el requisito', () => {
     const text = fixture.nativeElement.textContent as string;
@@ -55,5 +61,38 @@ describe('DocumentosComponent: varios archivos por requisito', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Agregar otro');
     expect(fixture.componentInstance.archivos.map(a => a.orden)).toEqual([2]);
+  });
+
+  it('permite volver a datos personales conservando la solicitud en edición', () => {
+    const router = TestBed.inject(Router) as unknown as { navigate: jasmine.Spy };
+    const buttons = fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>;
+    const button = Array.from(buttons)
+      .find(item => item.textContent?.includes('Volver a datos personales'));
+
+    expect(button).toBeTruthy();
+    button!.click();
+
+    expect(router.navigate).toHaveBeenCalledWith(['/portal/datos']);
+    expect(localStorage.getItem('solicitudId')).toBe('7');
+  });
+
+  it('keeps editable navigation disabled until a loaded draft is confirmed', () => {
+    const component = fixture.componentInstance;
+    component.contextoCargado = false;
+    fixture.detectChanges();
+    expect(component.steps[0].enabled).toBeFalse();
+    expect(fixture.nativeElement.textContent).toContain('Verificando el estado');
+    component.volverDatos();
+    const router = TestBed.inject(Router) as unknown as { navigate: jasmine.Spy };
+    expect(router.navigate).not.toHaveBeenCalledWith(['/portal/datos']);
+  });
+
+  it('keeps confirmation on the existing endpoint and version payload', () => {
+    fixture.componentInstance.confirmar();
+    const req = http.expectOne(r => r.url.endsWith('/solicitudes/7/confirmar'));
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ version: 1 });
+    req.flush({ numero: 'FACE-2026-00007', estado: 'RECIBIDA' });
+    expect(fixture.componentInstance.confirmado).toBeTrue();
   });
 });

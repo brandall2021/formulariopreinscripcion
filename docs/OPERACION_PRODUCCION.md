@@ -4,6 +4,21 @@ Este documento resume lo que falta para pasar de demo a producción y los pasos 
 
 ## 1. Bloqueantes externos (requieren acción humana/FACE)
 
+## 1 bis. Convocatorias, bloques y cupos
+
+1. Crear la convocatoria, revisar fechas y activarla solo cuando el catálogo
+   de carreras esté listo.
+2. Configurar para cada carrera sus bloques, materias y horarios; verificar que
+   el bloque esté activo y tenga cupo inicial.
+3. El estudiante no elige convocatoria y solo puede seleccionar un bloque de su
+   carrera. Consultar ocupación antes de abrir y durante la inscripción.
+4. Registrar cada adición diaria de cupo con fecha y clave de idempotencia.
+   Reintentar una solicitud con la misma clave es seguro; no editar cupos
+   directamente en la base.
+
+No incluir secretos, credenciales ni tokens en catálogos, seed, exportaciones o
+documentación. Mantenerlos únicamente en el gestor de secretos/Environment.
+
 - **SMTP real**: configurar en Dokploy Environment del compose `face-preinscripciones-6bf2d3-fhxt9q`:
   - `SMTP_HOST=smtp.gmail.com`
   - `SMTP_PORT=587`

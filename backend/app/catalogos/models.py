@@ -1,12 +1,22 @@
-from sqlalchemy import Boolean, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 from app.infra.db import Base
 
 class Convocatoria(Base):
     __tablename__ = "convocatorias"
+    __table_args__ = (
+        Index(
+            "uq_convocatorias_una_activa",
+            "activa",
+            unique=True,
+            sqlite_where=text("activa = 1"),
+            postgresql_where=text("activa IS TRUE"),
+        ),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     nombre: Mapped[str] = mapped_column(String(120))
     anio: Mapped[int] = mapped_column(Integer)
+    # Kept as text for compatibility with the original database format.
     fecha_apertura: Mapped[str | None] = mapped_column(String(10), nullable=True)
     fecha_cierre: Mapped[str | None] = mapped_column(String(10), nullable=True)
     activa: Mapped[bool] = mapped_column(Boolean, default=True)

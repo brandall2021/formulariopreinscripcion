@@ -1,4 +1,5 @@
-<header class="site-header">
+<div class="public-shell">
+<header class="site-header" aria-label="Encabezado institucional">
   <div class="site-header-inner">
   <a class="brand" routerLink="/" aria-label="Preinscripciones FACE UNT, inicio">
     <img src="logo-header-dark.png" width="1046" height="190"
@@ -7,10 +8,10 @@
   @if (loggedIn) {
     <nav aria-label="Navegación principal">
       @if (role === 'alumno') { <a routerLink="/portal/datos">Mi preinscripción</a> }
-      <button class="button button-ghost button-small" type="button" (click)="logout()">Salir</button>
+      <button class="button button-ghost" type="button" (click)="logout()">Salir</button>
     </nav>
   } @else {
-    <a class="admin-link" routerLink="/login/admin">Acceso administrativo</a>
+    <a class="admin-link" routerLink="/login/admin" aria-label="Acceso administrativo">Acceso administrativo</a>
   }
   </div>
 </header>
@@ -21,3 +22,4 @@
     <address>Av. Independencia 1900<br>San Miguel de Tucumán, Argentina · T4000</address>
   </div>
 </footer>
+</div>

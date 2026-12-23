@@ -238,6 +238,8 @@ def test_legajo_zip_usa_una_carpeta_plana_y_resuelve_colisiones(
 
     pdf_entries = [entry for entry in entries if entry.endswith(".pdf")]
     assert f"{stem}/legajo.json" in entries
+    assert manifest["solicitudes"][0]["bloque"] is None
+    assert manifest["solicitudes"][0]["horarios"] == []
     assert len(pdf_entries) == 2
     assert all(entry.startswith(f"{stem}/") and entry.count("/") == 1 for entry in pdf_entries)
     assert len(set(pdf_entries)) == 2

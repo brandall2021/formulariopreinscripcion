@@ -1,10 +1,13 @@
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-import { Solicitud, SolicitudService } from '../solicitud.service';
+import { BlockSubjectSchedule, Solicitud, SolicitudService } from '../solicitud.service';
 import { EventoTimeline, TimelineComponent } from '../../shared/timeline/timeline.component';
+import { FeedbackStateComponent } from '../../shared/feedback-state.component';
+import { PageHeaderComponent } from '../../shared/page-header.component';
+import { ProgressStepperComponent, ProgressStep } from '../../shared/progress-stepper.component';
 
 interface DetalleAlumno {
   solicitud: { id: number; numero: string | null; estado: string; tipo_ingresante: string; convocatoria: string | null; anio: number | null; carrera: string | null };
@@ -29,7 +32,7 @@ const estados: Record<string, [string, string, string]> = {
 @Component({
   selector: 'app-seguimiento',
   standalone: true,
-  imports: [RouterLink, TimelineComponent],
+  imports: [RouterLink, TimelineComponent, FeedbackStateComponent, PageHeaderComponent, ProgressStepperComponent],
   styles: [`
     :host { display: block; max-width: 800px; margin-inline: auto; }
     .tracking-header { padding: clamp(24px, 5vw, 48px); border-radius: var(--radius);
@@ -55,16 +58,23 @@ const estados: Record<string, [string, string, string]> = {
   `],
   template: `
     <div class="stack">
-      <header class="tracking-header">
-        <p>Paso 3 de 3 · Seguimiento</p>
-        <h1>Mi preinscripción</h1>
-        @if (solicitud?.numero; as numero) { <p>Solicitud <strong>{{ numero }}</strong></p> }
-      </header>
-      @if (cargando) {
-        <p class="card" role="status">Consultando tu preinscripción…</p>
-      } @else if (error) {
-        <div class="card">
-          <p role="alert">{{ error }}</p>
+       <app-page-header title="Mi preinscripción"
+         description="Consultá el estado y el recorrido de tu solicitud.">
+         <span page-header-actions>
+           @if (solicitud?.numero; as numero) { Solicitud <strong>{{ numero }}</strong> }
+         </span>
+       </app-page-header>
+       <app-progress-stepper [steps]="steps" (stepSelected)="navegarPaso($event)" />
+       <header class="tracking-header">
+         <p>Estado de tu trámite</p>
+         <h1>Seguimiento</h1>
+         @if (solicitud?.numero; as numero) { <p>Solicitud <strong>{{ numero }}</strong></p> }
+       </header>
+       @if (cargando) {
+         <app-feedback-state kind="loading" message="Consultando tu preinscripción…" />
+       } @else if (error) {
+         <div class="card">
+           <app-feedback-state kind="error" [message]="error" (retry)="cargar()" />
           @if (idValido) {
             <p class="muted">Podés volver a intentar la consulta. Si el problema continúa, esperá unos minutos e ingresá de nuevo.</p>
             <button type="button" (click)="cargar()">Volver a intentar</button>
@@ -90,6 +100,16 @@ const estados: Record<string, [string, string, string]> = {
             </div>
           }
         </section>
+        @if (solicitud.bloque) {
+          <section class="card" aria-labelledby="bloque-titulo">
+            <h2 id="bloque-titulo">Bloque confirmado: {{ solicitud.bloque }}</h2>
+            <ul>
+              @for (schedule of solicitud.horarios ?? []; track $index) {
+                <li>{{ schedule.materia ?? schedule.nombre }} · {{ dia(schedule.dia_semana) }} · {{ schedule.hora_inicio }} a {{ schedule.hora_fin }}</li>
+              }
+            </ul>
+          </section>
+        }
         @if (historial.length) {
           <section aria-labelledby="recorrido-titulo" class="card">
             <h2 id="recorrido-titulo">Recorrido de tu solicitud</h2>
@@ -157,6 +177,7 @@ const estados: Record<string, [string, string, string]> = {
 })
 export class SeguimientoComponent implements OnInit {
   private route = inject(ActivatedRoute);
+  private router = inject(Router);
   private service = inject(SolicitudService);
   private destroyRef = inject(DestroyRef);
   private id = Number(this.route.snapshot.paramMap.get('id'));
@@ -171,6 +192,22 @@ export class SeguimientoComponent implements OnInit {
   descargandoComprobante = false;
   descargandoDocId: number | null = null;
   errorConstancia = '';
+
+  get steps(): ProgressStep[] {
+    const estado = this.solicitud?.estado;
+    const draft = estado === 'BORRADOR';
+    const editable = draft || estado === 'PENDIENTE_ALUMNO';
+    return [
+      { label: 'Datos personales', state: draft ? 'completed' : 'locked', route: '/portal/datos', enabled: draft },
+      { label: 'Documentación', state: editable ? 'completed' : 'locked', route: editable ? '/portal/documentos' : undefined, enabled: editable },
+      { label: 'Confirmación/seguimiento', state: 'current', enabled: false },
+    ];
+  }
+
+  navegarPaso(step: ProgressStep) {
+    if (!step.enabled || !step.route) return;
+    void this.router.navigate([step.route, this.id]);
+  }
 
   get estado() {
     const [titulo, descripcion] = estados[this.solicitud?.estado ?? ''] ?? ['Estado sin detalle', 'Volvé a consultar más tarde.'];
@@ -194,6 +231,9 @@ export class SeguimientoComponent implements OnInit {
       grupos.get(doc.tipo_documento_id)!.archivos.push(doc);
     }
     return [...grupos.values()];
+  }
+  dia(day: number) {
+    return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][day] ?? `día ${day}`;
   }
 
   ngOnInit() {

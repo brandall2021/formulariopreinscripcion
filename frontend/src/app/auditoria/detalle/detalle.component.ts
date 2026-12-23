@@ -4,6 +4,9 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   AuditoriaService, DecisionAuditoria, DocumentoAuditoria, SolicitudAuditoria, documentosPendientes,
 } from '../auditoria.service';
+import { FeedbackStateComponent } from '../../shared/feedback-state.component';
+import { PageHeaderComponent } from '../../shared/page-header.component';
+import { StatusBadgeComponent } from '../../shared/status-badge.component';
 
 type DecisionLocal = { resultado: 'APROBADO' | 'OBSERVADO' | 'RECHAZADO'; motivo?: string };
 type VistaPrevia = { id: number; url: string; pdf: SafeResourceUrl | null };
@@ -11,7 +14,7 @@ type VistaPrevia = { id: number; url: string; pdf: SafeResourceUrl | null };
 @Component({
   selector: 'app-auditoria-detalle',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, FeedbackStateComponent, PageHeaderComponent, StatusBadgeComponent],
   styles: [`
     .volver { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 4px; }
     .vista { display: grid; min-width: 0; gap: 10px; margin-block: 12px; }
@@ -27,26 +30,28 @@ type VistaPrevia = { id: number; url: string; pdf: SafeResourceUrl | null };
   template: `
     <div class="admin-page">
     <a class="volver" routerLink="/admin/auditoria/pendientes">← Volver a pendientes</a>
-    <header class="admin-page-header">
-      <div>
-        <p class="muted">Revisión de documentación</p>
-        <h1 class="admin-page-title">Auditoría documental</h1>
-        <p class="admin-page-intro">Revisá los archivos y registrá una decisión para cada documento pendiente.</p>
-      </div>
-    </header>
+    <app-page-header title="Auditoría documental"
+      description="Revisá los archivos y registrá una decisión para cada documento pendiente." />
     @if (cargando()) {
-      <p class="admin-panel" role="status">Cargando la solicitud…</p>
+      <app-feedback-state kind="loading" message="Cargando la solicitud…" />
     } @else if (error()) {
-      <div class="admin-panel">
-        <p role="alert">{{ error() }}</p>
-        <button type="button" (click)="cargar()">Reintentar</button>
-      </div>
+      <app-feedback-state kind="error" [message]="error()" (retry)="cargar()" />
     } @else if (fila(); as solicitud) {
       <section class="admin-panel">
       <p>
         <strong>{{ solicitud.numero || ('Borrador ' + solicitud.id) }}</strong> · DNI {{ solicitud.dni }} ·
-        {{ solicitud.carrera }} · <span class="status">{{ solicitud.estado }}</span>
-      </p>
+         {{ solicitud.carrera }} · <app-status-badge [label]="solicitud.estado"
+           [variant]="solicitud.estado === 'RECHAZADA' ? 'danger' : 'info'" />
+       </p>
+       @if (solicitud.bloque) {
+         <h2>Bloque seleccionado: {{ solicitud.bloque }}</h2>
+         <ul>
+           @for (horario of solicitud.horarios ?? []; track horario.materia + horario.dia_semana) {
+             <li>{{ horario.materia }} · día {{ horario.dia_semana }}
+               {{ horario.hora_inicio }}–{{ horario.hora_fin }}</li>
+           }
+         </ul>
+       }
       <h2>Documentos presentados</h2>
       @if (documentos(); as docs) {
         @if (pendientes().length) {

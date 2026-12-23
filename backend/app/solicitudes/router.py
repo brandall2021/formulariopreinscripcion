@@ -21,13 +21,14 @@ from app.notificaciones.models import Notificacion
 from app.solicitudes import service
 from app.solicitudes.models import Solicitud
 from app.solicitudes.pdf import generar_comprobante_pdf, generar_constancia_pdf
-from app.solicitudes.schemas import ConfirmacionOut, SolicitudOut
+from app.solicitudes.schemas import BloqueSeleccionIn, ConfirmacionOut, SolicitudOut
 from app.solicitudes.service import registrar_transicion
 from worker.tasks import validar_documentos_solicitud
 
 router = APIRouter(prefix="/solicitudes", tags=["solicitudes"])
 
 class SolicitudIn(BaseModel):
+    model_config = {"extra": "forbid"}
     apellido: str
     nombres: str
     dni: str
@@ -37,7 +38,6 @@ class SolicitudIn(BaseModel):
     domicilio: str | None = Field(default=None, max_length=300)
     discapacidad: bool = False
     acepta_declaracion: bool = False
-    convocatoria_id: int
     carrera_id: int
     tipo_ingresante: str
 
@@ -47,41 +47,88 @@ class ConfirmarIn(BaseModel):
 class ReenviarIn(BaseModel):
     version: int
 
+
+def _solicitud_response(db: Session, sol: Solicitud) -> dict:
+    bloque, horarios = service.bloque_detalle(db, sol)
+    alumno = db.get(Alumno, sol.alumno_id)
+    return {
+        "id": sol.id, "numero": sol.numero, "dni": sol.dni,
+        "tipo_ingresante": sol.tipo_ingresante, "estado": sol.estado,
+        "version": sol.version, "created_at": sol.created_at,
+        "updated_at": sol.updated_at, "convocatoria_id": sol.convocatoria_id,
+        "carrera_id": sol.carrera_id, "bloque_id": sol.bloque_id,
+        "bloque": bloque, "horarios": horarios,
+        "apellido": alumno.apellido if alumno else None,
+        "nombres": alumno.nombres if alumno else None,
+        "email": alumno.email if alumno else None,
+        "celular": alumno.celular if alumno else None,
+        "fecha_nacimiento": alumno.fecha_nacimiento if alumno else None,
+        "domicilio": alumno.domicilio if alumno else None,
+        "discapacidad": bool(alumno.discapacidad) if alumno else False,
+        "acepta_declaracion": sol.declaracion_aceptada_en is not None,
+    }
+
 @router.post("", response_model=SolicitudOut)
 def crear(data: SolicitudIn, db: Session = Depends(get_db), claims: dict = Depends(require_roles("alumno"))):
     if not data.acepta_declaracion:
         raise HTTPException(422, "Aceptá las reglas y la declaración de autenticidad para continuar.")
-    if db.get(Convocatoria, data.convocatoria_id) is None:
-        raise HTTPException(422, "Seleccioná una convocatoria válida.")
-    if db.get(Carrera, data.carrera_id) is None:
+    carrera = db.get(Carrera, data.carrera_id)
+    if carrera is None or not carrera.activa:
         raise HTTPException(422, "Seleccioná una carrera válida.")
     if data.fecha_nacimiento and data.fecha_nacimiento > date.today():
         raise HTTPException(422, "La fecha de nacimiento no puede ser futura.")
     payload = data.model_dump(mode="json")
     payload['declaracion_aceptada_en'] = datetime.utcnow()
     payload["email"] = claims.get("sub", str(data.email))
+    convocatoria = service.get_active_open_convocatoria(db)
+    existing = None
+    if convocatoria is not None:
+        existing = (db.query(Solicitud).join(Alumno)
+                    .filter(Solicitud.convocatoria_id == convocatoria.id,
+                            Solicitud.estado == "BORRADOR",
+                            Solicitud.carrera_id == data.carrera_id,
+                            Solicitud.tipo_ingresante == data.tipo_ingresante,
+                            Alumno.email == payload["email"].strip().lower())
+                    .first())
+    if existing is not None:
+        alumno = db.get(Alumno, existing.alumno_id)
+        if alumno is not None:
+            for campo in ("apellido", "nombres", "dni", "fecha_nacimiento", "domicilio", "discapacidad", "celular"):
+                if payload.get(campo) is not None:
+                    setattr(alumno, campo, payload[campo])
+            existing.dni = payload["dni"]
+            existing.declaracion_aceptada_en = payload["declaracion_aceptada_en"]
+            db.commit()
+            return _solicitud_response(db, existing)
     try:
-        return service.crear_borrador(db, payload["email"], payload)
+        return _solicitud_response(
+            db, service.crear_borrador(db, payload["email"], payload)
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     except IntegrityError as exc:
         db.rollback()
         if getattr(getattr(exc.orig, "diag", None), "constraint_name", None) != "solicitudes_convocatoria_id_dni_key":
             raise
         email = payload["email"].strip().lower()
+        convocatoria = service.get_active_open_convocatoria(db)
+        if convocatoria is None:
+            raise HTTPException(422, "No hay una convocatoria activa y abierta.") from exc
         existente = (db.query(Solicitud).join(Alumno)
-                     .filter(Solicitud.convocatoria_id == data.convocatoria_id,
+                     .filter(Solicitud.convocatoria_id == convocatoria.id,
                              Alumno.email == email,
-                             Solicitud.dni == Alumno.dni).first())
+                              Solicitud.dni == Alumno.dni).first())
         if (existente is not None and existente.carrera_id == data.carrera_id
                 and existente.tipo_ingresante == data.tipo_ingresante):
             if existente.estado == "BORRADOR":
                 alumno = db.get(Alumno, existente.alumno_id)
-                for campo in ("fecha_nacimiento", "domicilio", "discapacidad"):
+                for campo in ("apellido", "nombres", "fecha_nacimiento", "domicilio", "discapacidad", "celular"):
                     if payload.get(campo) is not None:
                         setattr(alumno, campo, payload[campo])
                 if existente.declaracion_aceptada_en is None:
                     existente.declaracion_aceptada_en = payload["declaracion_aceptada_en"]
                 db.commit()
-            return existente
+            return _solicitud_response(db, existente)
         raise HTTPException(409, "Ya existe una preinscripción para ese DNI en esta convocatoria. "
                                  "Si necesitás modificarla, contactá a la Facultad.") from exc
 
@@ -92,7 +139,7 @@ def mia(db: Session = Depends(get_db), claims: dict = Depends(require_roles("alu
            .filter(Alumno.email == email).order_by(Solicitud.id.desc()).first())
     if sol is None:
         raise HTTPException(404, "solicitud no encontrada")
-    return sol
+    return _solicitud_response(db, sol)
 
 def _assert_solicitud_access(sol: Solicitud, claims: dict, db: Session) -> None:
     rol = claims.get("rol", "alumno")
@@ -110,7 +157,7 @@ def obtener(solicitud_id: int, db: Session = Depends(get_db), claims: dict = Dep
     if sol is None:
         raise HTTPException(404, "solicitud no encontrada")
     _assert_solicitud_access(sol, claims, db)
-    return sol
+    return _solicitud_response(db, sol)
 
 @router.post("/{solicitud_id}/confirmar", response_model=ConfirmacionOut)
 def confirmar(solicitud_id: int, data: ConfirmarIn, db: Session = Depends(get_db), claims: dict = Depends(require_roles("alumno"))):
@@ -123,8 +170,25 @@ def confirmar(solicitud_id: int, data: ConfirmarIn, db: Session = Depends(get_db
                                 on_confirm=validar_documentos_solicitud.delay)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
+    bloque, horarios = service.bloque_detalle(db, sol)
     return {"numero": sol.numero, "fecha": sol.updated_at,
-            "estado": sol.estado, "comprobante": f"Recibido {sol.numero}"}
+            "estado": sol.estado, "comprobante": f"Recibido {sol.numero}",
+            "bloque": bloque, "horarios": horarios}
+
+@router.put("/{solicitud_id}/bloque", response_model=SolicitudOut)
+def seleccionar_bloque(solicitud_id: int, data: BloqueSeleccionIn,
+                       db: Session = Depends(get_db),
+                       claims: dict = Depends(require_roles("alumno"))):
+    sol = db.get(Solicitud, solicitud_id)
+    if sol is None:
+        raise HTTPException(404, "solicitud no encontrada")
+    _assert_solicitud_access(sol, claims, db)
+    try:
+        return _solicitud_response(
+            db, service.seleccionar_bloque(db, solicitud_id, data.bloque_id)
+        )
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 @router.get("/{solicitud_id}/documentos-observados")
 def documentos_observados(solicitud_id: int, db: Session = Depends(get_db), claims: dict = Depends(get_current_claims)):
@@ -207,6 +271,16 @@ def _detalle_alumno(db: Session, sol: Solicitud) -> dict:
     alumno = db.get(Alumno, sol.alumno_id)
     conv = db.get(Convocatoria, sol.convocatoria_id)
     car = db.get(Carrera, sol.carrera_id)
+    from app.catalogos.academic_models import Bloque, BloqueMateriaHorario, Materia
+    bloque = db.get(Bloque, sol.bloque_id) if sol.bloque_id else None
+    horarios = []
+    if bloque:
+        horarios = [{"materia": materia.nombre, "dia_semana": horario.dia_semana,
+                     "hora_inicio": horario.hora_inicio.isoformat(),
+                     "hora_fin": horario.hora_fin.isoformat()}
+                    for horario, materia in db.query(BloqueMateriaHorario, Materia)
+                    .join(Materia, Materia.id == BloqueMateriaHorario.materia_id)
+                    .filter(BloqueMateriaHorario.bloque_id == bloque.id).all()]
     filas = (db.query(Documento, DocumentoVersion, TipoDocumento)
              .join(TipoDocumento, Documento.tipo_documento_id == TipoDocumento.id)
              .outerjoin(DocumentoVersion, Documento.version_vigente_id == DocumentoVersion.id)
@@ -235,6 +309,8 @@ def _detalle_alumno(db: Session, sol: Solicitud) -> dict:
             "convocatoria": conv.nombre if conv else None,
             "anio": conv.anio if conv else None,
             "carrera": car.nombre if car else None,
+            "bloque": bloque.nombre if bloque else None,
+            "horarios": horarios,
         },
         "alumno": {
             "apellido": alumno.apellido if alumno else None,

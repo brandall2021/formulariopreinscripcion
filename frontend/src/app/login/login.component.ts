@@ -4,11 +4,13 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { SolicitudService } from '../portal/solicitud.service';
 import { AuthService } from '../core/auth.service';
+import { FeedbackStateComponent } from '../shared/feedback-state.component';
+import { PageHeaderComponent } from '../shared/page-header.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, FeedbackStateComponent, PageHeaderComponent],
   styles: [`
     .intro { background: white; border-bottom: 1px solid var(--line); }
     .intro-inner, .login-content { width: min(100%, 1152px); margin-inline: auto;
@@ -21,18 +23,15 @@ import { AuthService } from '../core/auth.service';
     form { max-width: 560px; }
   `],
   template: `
-    <div class="intro">
-      <div class="intro-inner">
-        <p class="institution">Facultad de Ciencias Económicas - UNT</p>
-        <h1>Formulario de preinscripción</h1>
-        <p>Ingresá tu correo para iniciar o continuar el trámite.</p>
-      </div>
-    </div>
+     <app-page-header class="intro" title="Formulario de preinscripción"
+       description="Ingresá tu correo para iniciar o continuar el trámite.">
+       <span page-header-actions class="institution">Facultad de Ciencias Económicas - UNT</span>
+     </app-page-header>
     <div class="login-content">
 
     <form [formGroup]="emailForm" (ngSubmit)="requestOtp()">
       <h2>Ingreso por correo</h2>
-      <label for="email">Correo electrónico
+       <label for="email">Correo electrónico (obligatorio)
         <input id="email" formControlName="email" type="email" autocomplete="email"
                aria-describedby="email-ayuda">
         <small id="email-ayuda" class="muted">Usá el correo donde querés recibir las notificaciones del trámite.</small>
@@ -43,15 +42,19 @@ import { AuthService } from '../core/auth.service';
 
     @if (sent) {
       <form [formGroup]="codeForm" (ngSubmit)="verifyOtp()">
-        <label for="codigo">Código
+         <label for="codigo">Código (obligatorio)
           <input id="codigo" formControlName="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
                  aria-describedby="codigo-ayuda">
           <small id="codigo-ayuda" class="muted">Ingresá el código de 6 dígitos que recibiste por correo.</small>
         </label>
         <button type="submit" [disabled]="codeForm.invalid || loading">Ingresar</button>
       </form>
-    }
-    @if (error) { <p class="error">{{ error }}</p> }
+     }
+     @if (loading) { <app-feedback-state kind="loading" message="Procesando tu solicitud…" /> }
+     @if (error) { <app-feedback-state kind="error" [message]="error" (retry)="retryLogin()" /> }
+     @if (!sent && !loading && !error) {
+       <app-feedback-state kind="empty" message="Todavía no solicitaste un código de acceso." />
+     }
     <p class="muted">
       ¿Ya te preinscribiste? <a routerLink="/consulta">Consultá el estado sin ingresar</a>
       con tu número de solicitud y DNI.
@@ -97,6 +100,12 @@ export class LoginComponent {
       error: () => { this.error = 'Código inválido o vencido.'; this.loading = false; },
     });
   }
+
+  retryLogin() {
+    if (this.sent) this.verifyOtp();
+    else this.requestOtp();
+  }
+
   private abrirSolicitud() {
     this.solicitudes.mia().subscribe({
       next: sol => {

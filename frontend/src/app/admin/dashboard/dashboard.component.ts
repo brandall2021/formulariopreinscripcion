@@ -1,6 +1,8 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ApiService } from '../../core/api.service';
+import { FeedbackStateComponent } from '../../shared/feedback-state.component';
+import { PageHeaderComponent } from '../../shared/page-header.component';
 
 interface PorCarrera {
   carrera: string;
@@ -52,7 +54,7 @@ const CIRCUNFERENCIA = 2 * Math.PI * 40;
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, PageHeaderComponent, FeedbackStateComponent],
   styles: [`
     .graficos { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
     .torta { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
@@ -91,18 +93,10 @@ const CIRCUNFERENCIA = 2 * Math.PI * 40;
   `],
   template: `
     <div class="admin-page">
-      <header class="admin-page-header">
-        <div>
-        <p class="muted">Administración</p>
-        <h1 class="admin-page-title">Tablero FACE</h1>
-        <p class="admin-page-intro">Una vista rápida del estado de las preinscripciones.</p>
-        </div>
-      </header>
-      @if (loading()) { <p class="admin-panel" role="status">Cargando indicadores…</p> }
-      @if (error()) {
-        <p class="error" role="alert">{{ error() }}
-          <button type="button" (click)="cargar()">Reintentar</button>
-        </p>
+       <app-page-header title="Tablero FACE" description="Una vista rápida del estado de las preinscripciones." />
+       @if (loading()) { <app-feedback-state kind="loading" message="Cargando indicadores…" /> }
+       @if (error()) {
+         <app-feedback-state kind="error" [message]="error()" (retry)="cargar()" />
       }
       @if (!loading() && !error()) {
         <div class="admin-kpi-strip" aria-label="Indicadores de administración">

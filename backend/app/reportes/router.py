@@ -4,6 +4,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.auth.deps import require_roles
 from app.catalogos.models import Carrera
+from app.catalogos.academic_models import Bloque, BloqueCupoIncremento, BloqueMateriaHorario, Materia
+from app.catalogos.academic_service import _OCCUPIED_STATES, effective_capacity
 from app.documentos.models import Documento
 from app.infra.db import get_db
 from app.notificaciones.models import Notificacion
@@ -25,10 +27,56 @@ def resumen(db: Session = Depends(get_db)):
                               .group_by(Carrera.nombre)
                               .order_by(func.count(Solicitud.id).desc(), Carrera.nombre).all())
     ]
+    bloques = []
+    for block in db.query(Bloque).order_by(Bloque.nombre).all():
+        horarios = (db.query(Materia.nombre, BloqueMateriaHorario.dia_semana,
+                              BloqueMateriaHorario.hora_inicio,
+                              BloqueMateriaHorario.hora_fin)
+                    .join(BloqueMateriaHorario,
+                          Materia.id == BloqueMateriaHorario.materia_id)
+                    .filter(BloqueMateriaHorario.bloque_id == block.id)
+                    .order_by(BloqueMateriaHorario.dia_semana,
+                              BloqueMateriaHorario.hora_inicio, Materia.nombre)
+                    .all())
+        bloques.append({
+            "id": block.id,
+            "nombre": block.nombre,
+            "convocatoria_id": block.convocatoria_id,
+            "carrera_id": block.carrera_id,
+            "horarios": [
+                {"materia": nombre, "dia_semana": dia,
+                 "hora_inicio": inicio.isoformat(), "hora_fin": fin.isoformat()}
+                for nombre, dia, inicio, fin in horarios
+            ],
+            "solicitudes": db.query(func.count(Solicitud.id)).filter(
+                Solicitud.bloque_id == block.id).scalar(),
+            "cupo_inicial": block.cupo_inicial,
+            "incrementos_cupo": db.query(
+                func.coalesce(func.sum(BloqueCupoIncremento.cantidad), 0)
+            ).filter(BloqueCupoIncremento.bloque_id == block.id).scalar(),
+            "capacidad_efectiva": effective_capacity(db, block.id),
+            "ocupadas": db.query(func.count(Solicitud.id)).filter(
+                Solicitud.bloque_id == block.id,
+                Solicitud.estado.in_(_OCCUPIED_STATES),
+            ).scalar(),
+            "disponibles": effective_capacity(db, block.id) - db.query(
+                func.count(Solicitud.id)
+            ).filter(
+                Solicitud.bloque_id == block.id,
+                Solicitud.estado.in_(_OCCUPIED_STATES),
+            ).scalar(),
+        })
     return {
         "total": sum(por_estado.values()),
         "por_estado": por_estado,
         "por_carrera": por_carrera,
+        "por_bloque": [
+            {"bloque": nombre, "total": total}
+            for nombre, total in (db.query(Bloque.nombre, func.count(Solicitud.id))
+                                  .select_from(Solicitud).join(Bloque, Bloque.id == Solicitud.bloque_id)
+                                  .group_by(Bloque.nombre).order_by(Bloque.nombre).all())
+        ],
+        "bloques": bloques,
         "notificaciones_enviadas": db.query(Notificacion).filter_by(estado="ENVIADA").count(),
         "notificaciones_fallidas": db.query(Notificacion).filter_by(estado="FALLIDA").count(),
     }

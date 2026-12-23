@@ -15,6 +15,9 @@ Sistema local/self-hosted para la **preinscripción** de ingresantes y la **audi
 - Observaciones documentadas, subsanación por el alumno y reauditoría.
 - Notificaciones por correo e idempotencia; WhatsApp simulado (sin integración real).
 - Panel de auditoría, dashboard administrativo y reportes.
+- El estudiante no elige la convocatoria: el sistema usa la convocatoria activa.
+  En ella elige un único bloque de su carrera, con sus materias y horarios.
+  Administración puede agregar cupo acumulativo cada día y consultar ocupación.
 - Acceso alumno por OTP de correo (sin cuenta institucional).
 
 **Fuera de alcance**
@@ -59,6 +62,13 @@ Documentos de referencia:
 
 ## Ejecución local
 
+### Flujo de bloques y cupos
+
+La administración activa una convocatoria, configura bloques por carrera con
+materias, días, horarios y cupo inicial, y revisa la ocupación. Cada aumento
+diario se registra como un incremento acumulativo con una clave de idempotencia;
+un reintento no duplica el cupo.
+
 ### 1) Requisitos
 
 - Docker / Docker Compose
@@ -68,6 +78,7 @@ Documentos de referencia:
 ### 2) Infraestructura
 
 ```bash
+cp infra/.env.example infra/.env
 docker compose -f infra/docker-compose.yml up -d
 ```
 

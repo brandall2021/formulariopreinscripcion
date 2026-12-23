@@ -11,6 +11,7 @@ class Solicitud(Base):
     alumno_id: Mapped[int] = mapped_column(ForeignKey("alumnos.id"))
     convocatoria_id: Mapped[int] = mapped_column(ForeignKey("convocatorias.id"))
     carrera_id: Mapped[int] = mapped_column(ForeignKey("carreras.id"))
+    bloque_id: Mapped[int | None] = mapped_column(ForeignKey("bloques.id"), nullable=True)
     tipo_ingresante: Mapped[str] = mapped_column(String(40))
     dni: Mapped[str] = mapped_column(String(20))
     estado: Mapped[str] = mapped_column(String(40), default="BORRADOR")

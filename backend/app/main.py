@@ -15,6 +15,7 @@ from app.alumnos.purge_router import router as alumno_purge_router
 from app.auth.router import router as auth_router
 from app.auth.users_router import router as users_router
 from app.catalogos.router import router as catalogos_router
+from app.catalogos.admin_router import router as catalogos_admin_router
 from app.catalogos.seed import ensure_superadmin, seed_catalogos, seed_usuarios
 from app.consulta.router import router as consulta_router
 from app.documentos.router import router as documentos_router
@@ -85,6 +86,7 @@ app.include_router(alumnos_router)
 app.include_router(alumno_purge_router)
 app.include_router(alumnos_solicitudes_router)
 app.include_router(catalogos_router)
+app.include_router(catalogos_admin_router)
 app.include_router(documentos_router)
 app.include_router(solicitudes_router)
 app.include_router(consulta_router)

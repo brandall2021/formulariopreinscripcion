@@ -16,6 +16,7 @@ from app.auditorias.service import registrar_auditoria
 from app.auth.deps import require_roles
 from app.auth.models import Usuario
 from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
+from app.catalogos.academic_models import Bloque, BloqueMateriaHorario, Materia
 from app.historial.models import HistorialEstado
 from app.documentos.models import Documento, DocumentoVersion
 from app.documentos.router import get_store
@@ -169,13 +170,30 @@ def listado(resultado: str | None = None, desde: date | None = None,
     salida = io.StringIO(newline="")
     escritor = csv.writer(salida, delimiter=";")
     escritor.writerow(["Apellido", "Nombres", "DNI", "Correo", "Teléfono", "Carrera", "Convocatoria",
+                       "Bloque", "Horarios",
                        "Solicitud", "Tipo de ingresante", "Estado actual", "Fecha de resolución (Argentina)",
                        "Motivo", "Fecha de nacimiento", "Domicilio", "Discapacidad"])
     for sol, alumno, carrera, convocatoria, historial in consulta.order_by(Alumno.apellido, Alumno.nombres, Solicitud.id):
+        bloque = db.get(Bloque, sol.bloque_id) if sol.bloque_id else None
+        horarios = (db.query(Materia.nombre, BloqueMateriaHorario.dia_semana,
+                              BloqueMateriaHorario.hora_inicio,
+                              BloqueMateriaHorario.hora_fin)
+                    .join(BloqueMateriaHorario,
+                          Materia.id == BloqueMateriaHorario.materia_id)
+                     .filter(BloqueMateriaHorario.bloque_id == sol.bloque_id)
+                     .order_by(BloqueMateriaHorario.dia_semana,
+                               BloqueMateriaHorario.hora_inicio, Materia.nombre)
+                    .all()) if bloque else []
+        horarios_csv = " | ".join(
+            f"{nombre} (día {dia} {inicio:%H:%M}-{fin:%H:%M})"
+            for nombre, dia, inicio, fin in horarios
+        )
         fecha = (historial.fecha.replace(tzinfo=timezone.utc).astimezone(ARGENTINA)
                  .strftime("%Y-%m-%d %H:%M:%S")) if historial else ""
         escritor.writerow(map(celda_csv, [
             alumno.apellido, alumno.nombres, sol.dni, alumno.email, alumno.celular, carrera, convocatoria,
+            bloque.nombre if bloque else None,
+            horarios_csv,
             sol.numero, sol.tipo_ingresante, sol.estado, fecha, historial.motivo if historial else None,
             alumno.fecha_nacimiento, alumno.domicilio, "Sí" if alumno.discapacidad else "No",
         ]))
@@ -194,7 +212,14 @@ def listar(estado: str | None = None, carrera_id: int | None = None,
         query = query.filter_by(estado=estado)
     if carrera_id:
         query = query.filter_by(carrera_id=carrera_id)
-    return query.all()
+    from app.solicitudes.service import bloque_detalle
+    filas = []
+    for sol in query.all():
+        bloque, horarios = bloque_detalle(db, sol)
+        fila = {col.name: getattr(sol, col.name) for col in Solicitud.__table__.columns}
+        fila.update({"bloque": bloque, "horarios": horarios})
+        filas.append(fila)
+    return filas
 
 @router.get("/solicitudes/{solicitud_id}/legajo")
 def exportar_legajo(solicitud_id: int, db: Session = Depends(get_db),
@@ -217,6 +242,11 @@ def exportar_legajo(solicitud_id: int, db: Session = Depends(get_db),
 
 @router.get("/solicitudes/{solicitud_id}/documentos")
 def documentos(solicitud_id: int, db: Session = Depends(get_db)):
+    sol = db.get(Solicitud, solicitud_id)
+    if sol is None:
+        raise HTTPException(404, "solicitud no encontrada")
+    from app.solicitudes.service import bloque_detalle
+    bloque, horarios = bloque_detalle(db, sol)
     filas = (db.query(Documento, DocumentoVersion, TipoDocumento)
              .join(TipoDocumento, Documento.tipo_documento_id == TipoDocumento.id)
              .outerjoin(DocumentoVersion,
@@ -232,8 +262,9 @@ def documentos(solicitud_id: int, db: Session = Depends(get_db)):
              "version": doc.version,
              "estado": doc.estado,
              "object_key": version.object_key if version else None,
-             "observaciones": [o.motivo for o in db.query(Observacion).filter_by(
-                 documento_id=doc.id, resuelta_en=None).all()]}
+              "observaciones": [o.motivo for o in db.query(Observacion).filter_by(
+                  documento_id=doc.id, resuelta_en=None).all()],
+              "bloque": bloque, "horarios": horarios}
             for doc, version, tipo in filas]
 
 @router.post("/solicitudes/{solicitud_id}")

@@ -50,6 +50,7 @@ describe('AdminPlantillasComponent', () => {
     expect(fixture.nativeElement.querySelector('.admin-page')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('header.admin-page-header h1.admin-page-title'))
       .toBeTruthy();
+    expect(fixture.nativeElement.querySelector('h1#plantillas-title')).toBeTruthy();
     expect(fixture.nativeElement.querySelectorAll('article.admin-panel').length).toBe(3);
     expect(fixture.nativeElement.querySelector('app-editor-correo.admin-editor')).toBeTruthy();
   });

@@ -51,6 +51,8 @@ describe('AdminUsersComponent', () => {
     expect(fixture.nativeElement.querySelector('.admin-page')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('header.admin-page-header h1.admin-page-title'))
       .toBeTruthy();
+    expect(fixture.nativeElement.querySelector('h1#users-title')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('app-status-badge')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('form.admin-panel')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('.admin-table-wrap table.admin-table')).toBeTruthy();
     expect(getComputedStyle(fixture.nativeElement.querySelector('[data-user-action]')).minHeight)

@@ -4,6 +4,8 @@ import { forkJoin, Observable } from 'rxjs';
 import { ArchivoCargado, SolicitudService } from '../solicitud.service';
 import { validateDocument } from './document-validation';
 import { comprimirImagen } from './imagen';
+import { PageHeaderComponent } from '../../shared/page-header.component';
+import { ProgressStepperComponent, ProgressStep } from '../../shared/progress-stepper.component';
 
 type RequisitoVista = { tipo_documento_id: number; nombre: string; tamano_maximo_bytes: number };
 const MAX_ARCHIVOS_POR_REQUISITO = 3;
@@ -11,6 +13,7 @@ const MAX_ARCHIVOS_POR_REQUISITO = 3;
 @Component({
   selector: 'app-documentos',
   standalone: true,
+  imports: [PageHeaderComponent, ProgressStepperComponent],
   styles: [`
     .confirmacion { display: grid; justify-items: start; gap: 12px;
       border-top: 4px solid var(--navy); }
@@ -28,15 +31,18 @@ const MAX_ARCHIVOS_POR_REQUISITO = 3;
   `],
   template: `
     <div class="stack">
-      <header>
-        <p class="muted">Paso 2 de 3 · Documentación</p>
-        <h1>{{ corrigiendo ? 'Corregí tus documentos' : 'Subí tus documentos' }}</h1>
-        <p>Se aceptan PDF, JPG y PNG. Subí archivos legibles y en buen estado (sin recortes ni borrosidades).</p>
-        <p class="muted">Desde el celular podés sacar la foto en el momento: la comprimimos automáticamente antes de subirla.</p>
+       <app-page-header [title]="corrigiendo ? 'Corregí tus documentos' : 'Subí tus documentos'"
+         description="Se aceptan PDF, JPG y PNG. Subí archivos legibles y en buen estado (sin recortes ni borrosidades)." />
+       <app-progress-stepper [steps]="steps" (stepSelected)="navegarPaso($event)" />
+       @if (!contextoCargado) {
+         <p class="muted" role="status">Verificando el estado de tu solicitud…</p>
+       }
+       <div class="muted">
+         <p class="muted">Desde el celular podés sacar la foto en el momento: la comprimimos automáticamente antes de subirla.</p>
         @if (corrigiendo) {
           <p class="muted">En corrección, solo necesitás subir una nueva versión de los documentos observados. Los aprobados no se vuelven a pedir.</p>
         }
-      </header>
+       </div>
       @for (req of requisitos; track req.tipo_documento_id) {
         <section>
           <div style="display:flex;justify-content:space-between;gap:12px;align-items:start">
@@ -50,7 +56,7 @@ const MAX_ARCHIVOS_POR_REQUISITO = 3;
             <div class="archivo">
               <p><strong>Archivo {{ doc.orden }}</strong> · versión {{ doc.version }} · {{ doc.estado }}</p>
               @for (motivo of motivosArchivo[doc.documento_id] ?? []; track $index) {
-                <p class="error">Observación: {{ motivo }}</p>
+                <p class="error" role="alert">Observación: {{ motivo }}</p>
               }
               <label class="solo-movil" [for]="'doc-cam-' + req.tipo_documento_id + '-' + doc.orden">Tomar foto para reemplazar
                 <input [id]="'doc-cam-' + req.tipo_documento_id + '-' + doc.orden" type="file" accept="image/*" capture="environment"
@@ -110,6 +116,11 @@ const MAX_ARCHIVOS_POR_REQUISITO = 3;
         @if (errores[0]) { <p class="error" role="alert">{{ errores[0] }}</p> }
       </section>
       @if (mensaje) { <p class="success" role="status">{{ mensaje }}</p> }
+       @if (!corrigiendo && !confirmado) {
+         <button type="button" class="secondary" [disabled]="!puedeVolverDatos" (click)="volverDatos()">
+          Volver a datos personales
+        </button>
+      }
     </div>
   `,
 })
@@ -132,6 +143,23 @@ export class DocumentosComponent {
   corrigiendo = false;
   version = 1;
   motivos: Partial<Record<number, string[]>> = {};
+  contextoCargado = false;
+  solicitudEsBorrador = false;
+
+  get steps(): ProgressStep[] {
+    return [
+      { label: 'Datos personales', state: 'completed', route: '/portal/datos',
+        enabled: this.contextoCargado && this.solicitudEsBorrador && !this.corrigiendo && !this.confirmado },
+      { label: 'Documentación', state: 'current', enabled: false },
+      { label: 'Confirmación', state: 'locked', enabled: false },
+    ];
+  }
+
+  navegarPaso(step: ProgressStep) {
+    if (!step.enabled || !step.route) return;
+    localStorage.setItem('solicitudId', String(this.solicitudId));
+    void this.router.navigate([step.route]);
+  }
 
   constructor() {
     if (!Number.isSafeInteger(this.solicitudId) || this.solicitudId <= 0) {
@@ -139,9 +167,12 @@ export class DocumentosComponent {
       return;
     }
     this.service.contextoCarga(this.solicitudId).subscribe({
-      next: contexto => {
-        if (contexto.estado !== 'BORRADOR' && contexto.estado !== 'PENDIENTE_ALUMNO') {
-          void this.router.navigate(['/portal/seguimiento', this.solicitudId]);
+       next: contexto => {
+         this.contextoCargado = true;
+         this.solicitudEsBorrador = contexto.estado === 'BORRADOR';
+         if (contexto.estado !== 'BORRADOR' && contexto.estado !== 'PENDIENTE_ALUMNO') {
+           this.cargandoRequisitos = false;
+           void this.router.navigate(['/portal/seguimiento', this.solicitudId]);
           return;
         }
         this.version = contexto.version;
@@ -176,7 +207,7 @@ export class DocumentosComponent {
             }));
             this.cargandoRequisitos = false;
           },
-          error: () => this.errorCarga(),
+       error: () => this.errorCarga(),
         });
       },
       error: () => this.errorCarga(),
@@ -185,8 +216,21 @@ export class DocumentosComponent {
 
   private errorCarga() {
     this.cargandoRequisitos = false;
+    this.contextoCargado = false;
+    this.solicitudEsBorrador = false;
     this.errores[0] = 'No se pudo recuperar la documentación de tu solicitud.';
   }
+
+  get puedeVolverDatos() {
+    return this.contextoCargado && this.solicitudEsBorrador && !this.corrigiendo && !this.confirmado;
+  }
+
+  volverDatos() {
+    if (!this.puedeVolverDatos) return;
+    localStorage.setItem('solicitudId', String(this.solicitudId));
+    void this.router.navigate(['/portal/datos']);
+  }
+
   ocupado(tipoDocumentoId: number) {
     const estado = this.estados[tipoDocumentoId];
     return this.confirmando || this.confirmado || estado === 'Subiendo…' || estado === 'Optimizando…';

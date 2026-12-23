@@ -27,7 +27,10 @@ describe('DetalleComponent', () => {
 
   function cargarSolicitud(estado = 'EN_REAUDITORIA') {
     httpMock.expectOne(`${base}/auditorias/solicitudes`).flush([
-      { id: 2, numero: 'FACE-2', dni: '222', carrera: 'B', estado },
+       { id: 2, numero: 'FACE-2', dni: '222', carrera: 'B', estado,
+         bloque: 'Turno mañana',
+         horarios: [{ materia: 'Matemática', dia_semana: 1,
+           hora_inicio: '08:00:00', hora_fin: '10:00:00' }] },
     ]);
     fixture.detectChanges();
     return httpMock.expectOne(`${base}/auditorias/solicitudes/2/documentos`);
@@ -47,7 +50,10 @@ describe('DetalleComponent', () => {
     expect(fixture.nativeElement.querySelector('.admin-page')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('header.admin-page-header h1.admin-page-title'))
       .toBeTruthy();
+    expect(fixture.nativeElement.querySelector('app-status-badge')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('.admin-panel')).toBeTruthy();
+    expect(fixture.nativeElement.textContent).toContain('Bloque seleccionado: Turno mañana');
+    expect(fixture.nativeElement.textContent).toContain('Matemática');
 
     component.aprobar(component.pendientes()[0]);
     expect(component.puedeRegistrar()).toBeTrue();

@@ -1,11 +1,16 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuditoriaService, SolicitudAuditoria } from '../auditoria.service';
+import { FeedbackStateComponent } from '../../shared/feedback-state.component';
+import { PageHeaderComponent } from '../../shared/page-header.component';
+import { ResponsiveTableComponent } from '../../shared/responsive-table.component';
+import { StatusBadgeComponent } from '../../shared/status-badge.component';
 
 @Component({
   selector: 'app-auditoria-pendientes',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, FeedbackStateComponent, PageHeaderComponent, ResponsiveTableComponent,
+    StatusBadgeComponent],
   styles: [`
     .tabla-solicitudes { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; text-align: left; }
@@ -21,19 +26,14 @@ import { AuditoriaService, SolicitudAuditoria } from '../auditoria.service';
   `],
   template: `
     <div class="admin-page">
-      <header class="admin-page-header">
-        <div>
-          <h1 class="admin-page-title">Auditoría documental</h1>
-          <p class="admin-page-intro">Solicitudes en auditoría o reauditoría pendientes de resolución.</p>
-        </div>
-      </header>
+      <app-page-header title="Auditoría documental"
+        description="Solicitudes en auditoría o reauditoría pendientes de resolución." />
       @if (cargando()) {
-        <p class="admin-panel" role="status">Cargando solicitudes…</p>
+        <app-feedback-state kind="loading" message="Cargando solicitudes…" />
       } @else if (error()) {
-        <p role="alert">{{ error() }}</p>
-        <button type="button" (click)="cargar()">Reintentar</button>
+        <app-feedback-state kind="error" [message]="error()" (retry)="cargar()" />
       } @else if (filas().length) {
-        <div class="tabla-solicitudes admin-table-wrap">
+        <app-responsive-table><div class="tabla-solicitudes admin-table-wrap">
         <table class="admin-table admin-table--stacked" aria-label="Solicitudes pendientes de auditoría">
           <thead>
             <tr>
@@ -50,7 +50,8 @@ import { AuditoriaService, SolicitudAuditoria } from '../auditoria.service';
                 <td data-label="Solicitud">{{ fila.numero }}</td>
                 <td data-label="DNI">{{ fila.dni }}</td>
                 <td data-label="Carrera">{{ fila.carrera }}</td>
-                <td data-label="Estado"><span class="status">{{ fila.estado }}</span></td>
+                <td data-label="Estado"><app-status-badge [label]="fila.estado"
+                  [variant]="fila.estado === 'EN_AUDITORIA' ? 'info' : 'warning'" /></td>
                 <td data-label="Acciones">
                   <a class="button button-small" [routerLink]="['/admin/auditoria', fila.id]">Auditar</a>
                 </td>
@@ -58,9 +59,9 @@ import { AuditoriaService, SolicitudAuditoria } from '../auditoria.service';
             }
           </tbody>
         </table>
-        </div>
+        </div></app-responsive-table>
       } @else {
-        <p class="admin-panel" role="status">No hay solicitudes pendientes de auditoría.</p>
+        <app-feedback-state kind="empty" message="No hay solicitudes pendientes de auditoría." />
       }
     </div>
   `,

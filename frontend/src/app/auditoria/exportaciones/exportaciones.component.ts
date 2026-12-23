@@ -1,9 +1,13 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '../auditoria.service';
+import { FeedbackStateComponent } from '../../shared/feedback-state.component';
+import { PageHeaderComponent } from '../../shared/page-header.component';
+import { ResponsiveTableComponent } from '../../shared/responsive-table.component';
 
 @Component({
   selector: 'app-auditoria-exportaciones',
   standalone: true,
+  imports: [FeedbackStateComponent, PageHeaderComponent, ResponsiveTableComponent],
   styles: [`
     .acciones { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .buscador { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: end; }
@@ -14,14 +18,13 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
   `],
   template: `
     <div class="admin-page">
-      <header class="admin-page-header">
-        <div>
-          <h1 class="admin-page-title">Auditoría documental</h1>
-          <p class="admin-page-intro">Exportaciones del legajo de un alumno y del listado de solicitudes.</p>
-        </div>
-      </header>
-      @if (errorCarga()) { <p role="alert">{{ errorCarga() }}</p> }
+      <app-page-header title="Auditoría documental"
+        description="Exportaciones del legajo de un alumno y del listado de solicitudes." />
+      @if (loading()) { <app-feedback-state kind="loading" message="Cargando exportaciones…" /> }
+       @if (errorCarga()) { <app-feedback-state kind="error" [message]="errorCarga()" (retry)="cargar()" /> }
+      @if (errorListado()) { <p role="alert">{{ errorListado() }}</p> }
 
+      @if (!loading() && !initialError()) {
     <section class="admin-panel">
       <h2>Exportar legajo del alumno</h2>
       <p>El ZIP incluye los datos del alumno, sus solicitudes y todas las versiones disponibles de los documentos. El archivo legajo.json identifica las versiones faltantes.</p>
@@ -40,10 +43,10 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
         </label>
       </div>
       @if (solicitudesFiltradas().length) {
-        <div class="admin-table-wrap">
+        <app-responsive-table><div class="admin-table-wrap">
         <table class="tabla admin-table" aria-label="Solicitudes disponibles para exportar el legajo">
           <thead>
-            <tr><th scope="col">Solicitud</th><th scope="col">DNI</th><th scope="col">Carrera</th><th scope="col">Acción</th></tr>
+             <tr><th scope="col">Solicitud</th><th scope="col">DNI</th><th scope="col">Carrera</th><th scope="col">Bloque y horarios</th><th scope="col">Acción</th></tr>
           </thead>
           <tbody>
             @for (sol of solicitudesFiltradas(); track sol.id) {
@@ -51,6 +54,12 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
                 <td>{{ sol.numero || ('Borrador ' + sol.id) }}</td>
                 <td>{{ sol.dni }}</td>
                 <td>{{ sol.carrera }}</td>
+                <td>{{ sol.bloque || 'Sin seleccionar' }}
+                  @for (horario of sol.horarios ?? []; track horario.materia + horario.dia_semana) {
+                    <div>{{ horario.materia }} · día {{ horario.dia_semana }}
+                      {{ horario.hora_inicio }}–{{ horario.hora_fin }}</div>
+                  }
+                </td>
                 <td>
                   <button type="button" class="button button-ghost button-small"
                           [disabled]="exportandoLegajo() === sol.id"
@@ -62,12 +71,12 @@ import { Carrera, SolicitudAuditoria, AuditoriaService, guardarArchivo } from '.
             }
           </tbody>
         </table>
-        </div>
+        </div></app-responsive-table>
       } @else {
-        <p class="admin-panel--quiet" role="status">No hay solicitudes que coincidan con la búsqueda.</p>
+        <app-feedback-state kind="empty" message="No hay solicitudes que coincidan con la búsqueda." />
       }
       @if (errorLegajo()) { <p role="alert">{{ errorLegajo() }}</p> }
-    </section>
+    </section> }
 
     <section class="admin-panel">
       <h2>Listado de alumnos</h2>
@@ -113,7 +122,10 @@ export class ExportacionesComponent implements OnInit {
   readonly exportandoListado = signal(false);
   readonly errorLegajo = signal('');
   readonly errorListado = signal('');
-  readonly errorCarga = signal('');
+   readonly errorCarga = signal('');
+   readonly loading = signal(true);
+   readonly initialError = signal(false);
+   private initialLoadsPending = 0;
 
   readonly solicitudesFiltradas = computed(() => {
     const texto = this.busquedaLegajo().trim().toLowerCase();
@@ -127,14 +139,28 @@ export class ExportacionesComponent implements OnInit {
   });
 
   ngOnInit() {
+    this.cargar();
+  }
+
+  cargar() {
+    this.loading.set(true);
+    this.initialError.set(false);
+    this.errorCarga.set('');
+    this.errorListado.set('');
+    this.initialLoadsPending = 2;
     this.auditoria.solicitudes().subscribe({
-      next: filas => this.solicitudes.set(filas),
-      error: () => this.errorCarga.set('No se pudo cargar el listado de solicitudes.'),
+      next: filas => { this.solicitudes.set(filas); this.initialLoadDone(); },
+      error: () => { this.initialError.set(true); this.errorCarga.set('No se pudo cargar el listado de solicitudes.'); this.initialLoadDone(); },
     });
     this.auditoria.carreras().subscribe({
-      next: carreras => this.carreras.set(carreras),
-      error: () => this.errorListado.set('No se pudieron cargar las opciones de carrera.'),
+      next: carreras => { this.carreras.set(carreras); this.initialLoadDone(); },
+      error: () => { this.initialError.set(true); this.errorListado.set('No se pudieron cargar las opciones de carrera.'); this.initialLoadDone(); },
     });
+  }
+
+  private initialLoadDone() {
+    this.initialLoadsPending -= 1;
+    if (!this.initialLoadsPending) this.loading.set(false);
   }
 
   exportarLegajo(sol: SolicitudAuditoria) {

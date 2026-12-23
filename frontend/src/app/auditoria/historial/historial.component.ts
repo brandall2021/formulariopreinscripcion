@@ -1,5 +1,9 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { AprobacionAuditoria, AuditoriaService, Carrera, guardarArchivo } from '../auditoria.service';
+import { FeedbackStateComponent } from '../../shared/feedback-state.component';
+import { PageHeaderComponent } from '../../shared/page-header.component';
+import { ResponsiveTableComponent } from '../../shared/responsive-table.component';
+import { StatusBadgeComponent } from '../../shared/status-badge.component';
 
 const fechaArgentina = new Intl.DateTimeFormat('es-AR', {
   timeZone: 'America/Argentina/Buenos_Aires',
@@ -9,6 +13,7 @@ const fechaArgentina = new Intl.DateTimeFormat('es-AR', {
 @Component({
   selector: 'app-auditoria-historial',
   standalone: true,
+  imports: [FeedbackStateComponent, PageHeaderComponent, ResponsiveTableComponent, StatusBadgeComponent],
   styles: [`
     .filtros { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; }
     .filtros .acciones { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
@@ -19,12 +24,8 @@ const fechaArgentina = new Intl.DateTimeFormat('es-AR', {
   `],
   template: `
     <div class="admin-page">
-      <header class="admin-page-header">
-        <div>
-          <h1 class="admin-page-title">Auditoría documental</h1>
-          <p class="admin-page-intro">Historial de aprobación y rechazo de documentos.</p>
-        </div>
-      </header>
+      <app-page-header title="Auditoría documental"
+        description="Historial de aprobación y rechazo de documentos." />
 
     <form class="admin-panel filtros" (ngSubmit)="cargar()">
       <label>Resultado
@@ -64,13 +65,12 @@ const fechaArgentina = new Intl.DateTimeFormat('es-AR', {
     </form>
 
     @if (cargando()) {
-      <p class="admin-panel" role="status">Cargando aprobaciones…</p>
+      <app-feedback-state kind="loading" message="Cargando aprobaciones…" />
     } @else if (error()) {
-      <p role="alert">{{ error() }}</p>
-      <button type="button" (click)="cargar()">Reintentar</button>
+      <app-feedback-state kind="error" [message]="error()" (retry)="cargar()" />
     } @else if (aprobaciones().length) {
       <p class="muted">{{ aprobaciones().length }} decisiones encontradas.</p>
-      <div class="tabla-aprobaciones admin-table-wrap">
+      <app-responsive-table><div class="tabla-aprobaciones admin-table-wrap">
         <table class="admin-table" aria-label="Historial de aprobación y rechazo de documentos">
           <thead>
             <tr>
@@ -88,16 +88,18 @@ const fechaArgentina = new Intl.DateTimeFormat('es-AR', {
                 <td>{{ fila.solicitud }}</td>
                 <td>{{ fila.alumno }}</td>
                 <td>{{ fila.documento }} · v{{ fila.version }}</td>
-                <td>{{ fila.resultado }}{{ fila.motivo ? ' · ' + fila.motivo : '' }}</td>
+                <td><app-status-badge [label]="fila.resultado"
+                  [variant]="fila.resultado === 'APROBADO' ? 'success' : 'danger'" />
+                  {{ fila.motivo ? ' · ' + fila.motivo : '' }}</td>
                 <td>{{ fila.auditor }}</td>
                 <td><time [attr.datetime]="fila.fecha">{{ formatearFecha(fila.fecha) }}</time></td>
               </tr>
             }
           </tbody>
         </table>
-      </div>
+      </div></app-responsive-table>
     } @else {
-      <p class="admin-panel" role="status">No hay aprobaciones ni rechazos para los filtros elegidos.</p>
+      <app-feedback-state kind="empty" message="No hay aprobaciones ni rechazos para los filtros elegidos." />
     }
     </div>
   `,

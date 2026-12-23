@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { AdminLayoutComponent } from './admin-layout.component';
 
 function token(rol: 'admin' | 'auditor' | 'superadmin'): string {
@@ -15,7 +15,7 @@ describe('AdminLayoutComponent', () => {
     localStorage.setItem('face_token', token(rol));
     await TestBed.configureTestingModule({
       imports: [AdminLayoutComponent],
-      providers: [provideRouter([])],
+       providers: [provideRouter([{ path: 'admin/tablero', children: [] }])],
     }).compileComponents();
     fixture = TestBed.createComponent(AdminLayoutComponent);
     fixture.detectChanges();
@@ -37,6 +37,21 @@ describe('AdminLayoutComponent', () => {
     expect(texto).toContain('Exportaciones');
     expect(texto).toContain('Tablero');
     expect(texto).toContain('Usuarios');
+    const grupos = Array.from(
+      nav.querySelectorAll('[data-nav-group]') as NodeListOf<HTMLElement>,
+    );
+    expect(grupos.map(grupo => grupo.dataset['navGroup'])).toEqual([
+      'Inicio', 'Gestión académica', 'Auditoría documental', 'Configuración',
+    ]);
+    const labels = (grupo: HTMLElement) =>
+      Array.from(grupo.querySelectorAll<HTMLAnchorElement>('a span:last-child'))
+        .map(label => label.textContent?.trim());
+    expect(labels(grupos[0])).toEqual(['Tablero']);
+    expect(labels(grupos[1])).toEqual(['Convocatorias y bloques', 'Alumnos']);
+    expect(labels(grupos[2])).toEqual(['Pendientes', 'Historial', 'Exportaciones']);
+    expect(labels(grupos[3])).toEqual(['Plantillas', 'Usuarios']);
+    expect(nav.querySelector('a[href="/admin/bloques"]')).toBeNull();
+    expect(nav.querySelector('a[href="/admin/auditoria"]')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('admin@face.unt.edu.ar');
   });
 
@@ -66,15 +81,19 @@ describe('AdminLayoutComponent', () => {
     const shell = fixture.nativeElement.querySelector('.admin-shell') as HTMLElement;
     const content = fixture.nativeElement.querySelector('#admin-content') as HTMLElement;
     const sidebar = fixture.nativeElement.querySelector('.admin-sidebar') as HTMLElement;
-    const submenuLink = fixture.nativeElement.querySelector('.submenu a') as HTMLAnchorElement;
+    const navLink = fixture.nativeElement.querySelector('nav a') as HTMLAnchorElement;
     const logout = fixture.nativeElement.querySelector('.sidebar-foot .button-small') as HTMLButtonElement;
 
     expect(getComputedStyle(shell).getPropertyValue('--admin-gap').trim()).toBe('24px');
     expect(getComputedStyle(shell).getPropertyValue('--admin-radius').trim()).toBe('12px');
     expect(content.classList).toContain('admin-content');
     expect(getComputedStyle(sidebar).borderRadius).toBe('12px');
-    expect(getComputedStyle(submenuLink).minHeight).toBe('44px');
+    expect(getComputedStyle(navLink).minHeight).toBe('44px');
     expect(getComputedStyle(logout).minHeight).toBe('44px');
+    expect(getComputedStyle(document.documentElement).getPropertyValue('--focus').trim())
+      .toBe('#005a9c');
+    expect(getComputedStyle(shell).getPropertyValue('--admin-focus').trim()).toBe('var(--focus)');
+    expect(getComputedStyle(navLink).color).toBe('rgb(23, 32, 51)');
   });
 
   it('permite plegar el menú en pantallas chicas', async () => {
@@ -85,5 +104,36 @@ describe('AdminLayoutComponent', () => {
     fixture.detectChanges();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(fixture.nativeElement.querySelector('#admin-nav').classList).toContain('is-open');
+    expect(toggle.getAttribute('aria-controls')).toBe('admin-nav');
+    const activeLink: HTMLAnchorElement = fixture.nativeElement.querySelector('a[href="/admin/tablero"]');
+    activeLink.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('expone iconos con nombres accesibles y navegación con foco visible', async () => {
+    await crear('admin');
+    const icons = fixture.nativeElement.querySelectorAll('[data-nav-icon]');
+    expect(icons.length).toBeGreaterThan(0);
+    icons.forEach((icon: HTMLElement) => expect(icon.getAttribute('aria-hidden')).toBe('true'));
+    const links = fixture.nativeElement.querySelectorAll('nav a');
+    expect(links.length).toBeGreaterThan(0);
+    links.forEach((link: HTMLAnchorElement) => expect(link.getAttribute('aria-current')).toBeNull());
+    const toggle: HTMLButtonElement = fixture.nativeElement.querySelector('.menu-toggle');
+    toggle.focus();
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it('marca la ruta activa con aria-current page después de navegar', async () => {
+    await crear('admin');
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/admin/tablero');
+    fixture.detectChanges();
+
+    const activeLink: HTMLAnchorElement = fixture.nativeElement.querySelector(
+      'a[href="/admin/tablero"]',
+    );
+    expect(activeLink.classList).toContain('is-active');
+    expect(activeLink.getAttribute('aria-current')).toBe('page');
   });
 });
