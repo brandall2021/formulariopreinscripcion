@@ -20,3 +20,22 @@
   has no installed browser binary (`CHROME_BIN` is unset).
 - Full backend suite: existing pytest-asyncio setup errors caused 97 setup
   errors; focused administrative tests pass.
+
+## Round 1 review fixes
+
+- Audited all existing catalog mutation routes: convocatorias (including
+  activation/deactivation), materias, bloques, schedules, quota increments,
+  and student mutations. No requirement/document-requirement mutation route
+  exists in the current backend; requirements are read-only plus startup seed.
+- Audit values now use JSON snapshots of non-secret fields and preserve old/new
+  values. Audit validation rejects passwords, secrets, API keys, bearer
+  tokens and authorization values.
+- Mutation and audit writes use one transaction; added rollback and secret
+  rejection tests.
+- Added table caption, scoped headers, explicit filter labels and DOM tests
+  covering loading, empty, error, filters, pagination and event rendering.
+- Round 1 focused backend tests: `16 passed`.
+- Round 1 full backend suite: `195 passed, 97 setup errors` from the existing
+  pytest-asyncio environment.
+- Frontend build passes; Karma remains unavailable because ChromeHeadless has
+  no installed browser binary.

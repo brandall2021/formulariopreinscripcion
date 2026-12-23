@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.alumnos.models import Alumno
 from app.auth.deps import require_roles
 from app.auth.models import Usuario
-from app.admin_ops.audit import registrar_auditoria
+from app.admin_ops.audit import registrar_auditoria, snapshot
 from app.catalogos.models import Carrera, Convocatoria
 from app.infra.db import get_db
 from app.notificaciones.models import Notificacion
@@ -244,17 +244,20 @@ def crear(data: AlumnoIn, db: Session = Depends(get_db),
         activo=True,
     )
     db.add(alumno)
-    db.commit()
-    db.refresh(alumno)
+    db.flush()
     actor = db.query(Usuario).filter_by(
         email=str(claims.get("sub", "")).strip().lower(), activo=True
     ).first()
     if actor is not None:
         registrar_auditoria(
             db, "alumno", alumno.id, "CREAR_ALUMNO", actor.id,
-            "Alta administrativa", None, str(alumno.id),
+            "Alta administrativa", None,
+            snapshot(alumno, ("id", "apellido", "nombres", "dni",
+                              "fecha_nacimiento", "email", "celular",
+                              "domicilio", "discapacidad", "activo")),
         )
-        db.commit()
+    db.commit()
+    db.refresh(alumno)
     logger.info("alumno crear actor=%s objetivo_id=%s",
                 claims.get("sub"), alumno.id)
     return _ficha(db, alumno)
@@ -271,6 +274,9 @@ def actualizar(alumno_id: int, data: AlumnoPatchIn, db: Session = Depends(get_db
     dni = data.dni if "dni" in data.model_fields_set and data.dni else alumno.dni
     _validar_unicidad(db, email, dni, alumno.id)
 
+    old = snapshot(alumno, ("id", "apellido", "nombres", "dni",
+                            "fecha_nacimiento", "email", "celular",
+                            "domicilio", "discapacidad", "activo"))
     for campo in data.model_fields_set:
         valor = getattr(data, campo)
         if campo in ("apellido", "nombres", "dni", "email") and valor is None:
@@ -285,7 +291,10 @@ def actualizar(alumno_id: int, data: AlumnoPatchIn, db: Session = Depends(get_db
     if actor is not None:
         registrar_auditoria(
             db, "alumno", alumno.id, "ACTUALIZAR_ALUMNO", actor.id,
-            "Actualización administrativa", None, ",".join(sorted(data.model_fields_set)),
+            "Actualización administrativa", old,
+            snapshot(alumno, ("id", "apellido", "nombres", "dni",
+                              "fecha_nacimiento", "email", "celular",
+                              "domicilio", "discapacidad", "activo")),
         )
     db.commit()
     logger.info("alumno actualizar actor=%s objetivo_id=%s",
@@ -297,6 +306,9 @@ def _cambiar_estado(alumno_id: int, activo: bool, db: Session, claims: dict):
     alumno = db.get(Alumno, alumno_id)
     if alumno is None:
         raise HTTPException(404, "alumno no encontrado")
+    old = snapshot(alumno, ("id", "apellido", "nombres", "dni",
+                            "fecha_nacimiento", "email", "celular",
+                            "domicilio", "discapacidad", "activo"))
     alumno.activo = activo
     actor = db.query(Usuario).filter_by(
         email=str(claims.get("sub", "")).strip().lower(), activo=True
@@ -305,7 +317,10 @@ def _cambiar_estado(alumno_id: int, activo: bool, db: Session, claims: dict):
         registrar_auditoria(
             db, "alumno", alumno.id,
             "ACTIVAR_ALUMNO" if activo else "DESACTIVAR_ALUMNO",
-            actor.id, "Cambio de estado", str(not activo), str(activo),
+            actor.id, "Cambio de estado", old,
+            snapshot(alumno, ("id", "apellido", "nombres", "dni",
+                              "fecha_nacimiento", "email", "celular",
+                              "domicilio", "discapacidad", "activo")),
         )
     db.commit()
     accion = "activar" if activo else "desactivar"

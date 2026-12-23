@@ -2,7 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.admin_ops.models import AuditoriaOperacion, TransferenciaBloque
-from app.admin_ops.audit import registrar_auditoria
+from app.admin_ops.audit import registrar_auditoria, snapshot
 from app.catalogos.academic_models import Bloque
 from app.catalogos.academic_service import OCCUPIED_STATES, available_capacity
 from app.solicitudes.models import Solicitud
@@ -46,6 +46,10 @@ def transferir_bloque(
         raise ValueError("el bloque no tiene cupo disponible")
 
     anterior = solicitud.bloque_id
+    old_snapshot = snapshot(
+        solicitud, ("id", "alumno_id", "convocatoria_id", "carrera_id",
+                    "bloque_id", "estado")
+    )
     solicitud.bloque_id = bloque.id
     transferencia = TransferenciaBloque(
         solicitud_id=solicitud.id,
@@ -56,9 +60,12 @@ def transferir_bloque(
     )
     auditoria = registrar_auditoria(
         db, "solicitud", solicitud.id, "TRANSFERENCIA_BLOQUE", actor_usuario_id,
-        motivo, str(anterior) if anterior is not None else None, str(bloque.id),
+        motivo, old_snapshot,
+        snapshot(solicitud, ("id", "alumno_id", "convocatoria_id", "carrera_id",
+                             "bloque_id", "estado")),
     )
     db.add_all([transferencia, auditoria])
+    db.flush()
     db.commit()
     db.refresh(solicitud)
     return solicitud

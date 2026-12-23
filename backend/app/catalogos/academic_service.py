@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.catalogos.academic_models import Bloque, BloqueCupoIncremento
-from app.admin_ops.audit import registrar_auditoria
+from app.admin_ops.audit import registrar_auditoria, snapshot
 from app.catalogos.models import Convocatoria
 from app.solicitudes.models import Solicitud
 from app.solicitudes.state import ALLOWED_TRANSITIONS
@@ -52,7 +52,9 @@ def occupied_count(db: Session, bloque_id: int) -> int:
     ).scalar() or 0)
 
 
-def activate_convocatoria(db: Session, convocatoria_id: int) -> Convocatoria:
+def activate_convocatoria(
+    db: Session, convocatoria_id: int, *, commit: bool = True
+) -> Convocatoria:
     if db.bind.dialect.name == "postgresql":
         db.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": 438271})
     else:
@@ -68,8 +70,9 @@ def activate_convocatoria(db: Session, convocatoria_id: int) -> Convocatoria:
         {Convocatoria.activa: False}, synchronize_session="fetch"
     )
     target.activa = True
-    db.commit()
-    db.refresh(target)
+    if commit:
+        db.commit()
+        db.refresh(target)
     return target
 
 
@@ -100,6 +103,8 @@ def add_quota(
     fecha: date,
     actor_usuario_id: int,
     idempotency_key: str,
+    *,
+    commit: bool = True,
 ) -> BloqueCupoIncremento:
     _block_or_raise(db, bloque_id)
     if cantidad <= 0:
@@ -117,12 +122,16 @@ def add_quota(
         idempotency_key=idempotency_key,
     )
     db.add(item)
+    db.flush()
     registrar_auditoria(
         db, "bloque", bloque_id, "AUMENTAR_CUPO", actor_usuario_id,
-        f"Incremento de {cantidad} cupos", None, str(cantidad),
+        f"Incremento de {cantidad} cupos", None,
+        snapshot(item, ("id", "bloque_id", "fecha", "cantidad",
+                        "actor_usuario_id", "created_at")),
     )
     try:
-        db.commit()
+        if commit:
+            db.commit()
     except IntegrityError:
         db.rollback()
         existing = db.query(BloqueCupoIncremento).filter_by(
@@ -131,7 +140,8 @@ def add_quota(
         if existing is None:
             raise
         return existing
-    db.refresh(item)
+    if commit:
+        db.refresh(item)
     return item
 
 

@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { AdminOperationsService, AuditPage } from './admin-operations.service';
 import { AuditoriaAccionesComponent } from './auditoria-acciones.component';
 
@@ -32,9 +32,27 @@ describe('AuditoriaAccionesComponent', () => {
     expect(service.auditoria).toHaveBeenCalledWith(jasmine.objectContaining({ entidad: 'bloque' }));
     expect(fixture.nativeElement.textContent).toContain('AUMENTAR_CUPO');
     expect(fixture.nativeElement.textContent).toContain('Más lugares');
+    expect(fixture.nativeElement.querySelector('caption')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('th[scope="col"]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('#audit-entity')).toBeTruthy();
   });
 
-  it('shows an error state when audit loading fails', () => {
+  it('shows loading, empty, pagination and error states', () => {
+    const response = new Subject<AuditPage>();
+    service.auditoria.and.returnValue(response);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.feedback-state--loading')).toBeTruthy();
+    response.next({ ...PAGE, items: [], total: 0, pages: 0 });
+    response.complete();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.feedback-state--empty')).toBeTruthy();
+
+    service.auditoria.and.returnValue(of({ ...PAGE, pages: 2 }));
+    fixture.componentInstance.cargar();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelectorAll('.pager button')[1] as HTMLButtonElement).click();
+    expect(service.auditoria).toHaveBeenCalledWith(jasmine.objectContaining({ page: 2 }));
+
     service.auditoria.and.returnValue(throwError(() => new Error('offline')));
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.feedback-state--error')).toBeTruthy();

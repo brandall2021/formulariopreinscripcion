@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from concurrent.futures import ThreadPoolExecutor
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -7,10 +7,12 @@ import pytest
 import app.main  # noqa: F401
 from app.alumnos.models import Alumno
 from app.admin_ops.models import AuditoriaOperacion, TransferenciaBloque
-from app.admin_ops.service import registrar_auditoria, transferir_bloque
+from app.admin_ops.audit import registrar_auditoria, snapshot
+from app.admin_ops.service import transferir_bloque
 from app.auth.models import Usuario
 from app.catalogos.academic_models import Bloque
 from app.catalogos.models import Carrera, Convocatoria
+from app.catalogos.academic_service import add_quota
 from app.solicitudes.models import Solicitud
 
 
@@ -65,11 +67,11 @@ def test_transferir_bloque_actualiza_y_audita_borrador(db):
             )
     assert isinstance(transferencia.created_at, datetime)
     audit = db.query(AuditoriaOperacion).one()
-    assert (audit.entidad, audit.accion, audit.actor_usuario_id,
-            audit.valor_anterior, audit.valor_nuevo) == (
-            "solicitud", "TRANSFERENCIA_BLOQUE", actor.id,
-                str(origen.id), str(destino.id)
-            )
+    assert (audit.entidad, audit.accion, audit.actor_usuario_id) == (
+        "solicitud", "TRANSFERENCIA_BLOQUE", actor.id
+    )
+    assert f'"bloque_id":{origen.id}' in audit.valor_anterior
+    assert f'"bloque_id":{destino.id}' in audit.valor_nuevo
 
 
 def test_registrar_auditoria_conserva_actor_motivo_y_valores(db):
@@ -86,6 +88,53 @@ def test_registrar_auditoria_conserva_actor_motivo_y_valores(db):
             audit.valor_nuevo) == (
                 actor.id, "Corrección administrativa", "antes", "después"
             )
+
+
+@pytest.mark.parametrize("value", [
+    "password=supersecret", "Bearer eyJhbGciOiJIUzI1NiJ9.x.y",
+    '{"api_key":"abc"}', "client_secret=abc",
+])
+def test_registrar_auditoria_rechaza_secretos(db, value):
+    _, _, _, actor = _fixture(db)
+    with pytest.raises(ValueError, match="sensible"):
+        registrar_auditoria(db, "solicitud", 1, "CAMBIO", actor.id, value, value, value)
+    db.rollback()
+    assert db.query(AuditoriaOperacion).count() == 0
+
+
+def test_snapshot_es_json_y_excluye_campos_secretos():
+    class Item:
+        id = 7
+        nombre = "Bloque"
+        password = "no debe aparecer"
+
+    assert snapshot(Item(), ("id", "nombre")) == '{"id":7,"nombre":"Bloque"}'
+
+
+def test_aumento_de_cupo_crea_evento_de_accion(db):
+    _, _, destino, actor = _fixture(db)
+
+    add_quota(db, destino.id, 3, date.today(), actor.id, "quota-test")
+
+    audit = db.query(AuditoriaOperacion).one()
+    assert (audit.entidad, audit.entidad_id, audit.accion, audit.actor_usuario_id) == (
+        "bloque", destino.id, "AUMENTAR_CUPO", actor.id
+    )
+
+
+def test_transferencia_revierte_si_auditoria_falla(db, monkeypatch):
+    solicitud, origen, destino, actor = _fixture(db)
+
+    def fail(*args, **kwargs):
+        raise ValueError("auditoría inválida")
+
+    monkeypatch.setattr("app.admin_ops.service.registrar_auditoria", fail)
+    with pytest.raises(ValueError, match="auditoría"):
+        transferir_bloque(db, solicitud.id, destino.id, "Cambio", actor.id)
+    db.rollback()
+    db.refresh(solicitud)
+    assert solicitud.bloque_id == origen.id
+    assert db.query(AuditoriaOperacion).count() == 0
 
 
 def test_transferir_bloque_permite_estado_confirmado_y_libera_origen(db):
