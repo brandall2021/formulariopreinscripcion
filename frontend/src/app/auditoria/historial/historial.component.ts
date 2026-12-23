@@ -18,7 +18,6 @@ const fechaArgentina = new Intl.DateTimeFormat('es-AR', {
     .filtros { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; }
     .filtros .acciones { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
     app-responsive-table { min-width: 0; }
-    .tabla-aprobaciones { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; text-align: left; }
     th, td { padding: 8px; border-bottom: 1px solid var(--line); }
     th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
@@ -71,7 +70,7 @@ const fechaArgentina = new Intl.DateTimeFormat('es-AR', {
       <app-feedback-state kind="error" [message]="error()" (retry)="cargar()" />
     } @else if (aprobaciones().length) {
       <p class="muted">{{ aprobaciones().length }} decisiones encontradas.</p>
-      <app-responsive-table><div class="tabla-aprobaciones admin-table-wrap">
+      <app-responsive-table label="Tabla del historial de auditoría">
         <table class="admin-table" aria-label="Historial de aprobación y rechazo de documentos">
           <thead>
             <tr>
@@ -98,7 +97,7 @@ const fechaArgentina = new Intl.DateTimeFormat('es-AR', {
             }
           </tbody>
         </table>
-      </div></app-responsive-table>
+      </app-responsive-table>
     } @else {
       <app-feedback-state kind="empty" message="No hay aprobaciones ni rechazos para los filtros elegidos." />
     }

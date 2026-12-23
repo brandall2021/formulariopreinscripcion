@@ -12,7 +12,6 @@ import { StatusBadgeComponent } from '../../shared/status-badge.component';
   imports: [RouterLink, FeedbackStateComponent, PageHeaderComponent, ResponsiveTableComponent,
     StatusBadgeComponent],
   styles: [`
-    .tabla-solicitudes { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; text-align: left; }
     th, td { padding: 10px 8px; border-bottom: 1px solid var(--line); }
     th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
@@ -33,7 +32,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge.component';
       } @else if (error()) {
         <app-feedback-state kind="error" [message]="error()" (retry)="cargar()" />
       } @else if (filas().length) {
-        <app-responsive-table><div class="tabla-solicitudes admin-table-wrap">
+        <app-responsive-table label="Tabla de solicitudes pendientes">
         <table class="admin-table admin-table--stacked" aria-label="Solicitudes pendientes de auditoría">
           <thead>
             <tr>
@@ -59,7 +58,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge.component';
             }
           </tbody>
         </table>
-        </div></app-responsive-table>
+        </app-responsive-table>
       } @else {
         <app-feedback-state kind="empty" message="No hay solicitudes pendientes de auditoría." />
       }

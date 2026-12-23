@@ -135,7 +135,7 @@ type VistaPreviaDocumento = {
         @if (datos.items.length === 0) {
            <app-feedback-state kind="empty" message="No hay alumnos para mostrar." />
          } @else {
-           <app-responsive-table><div class="admin-table-wrap">
+           <app-responsive-table label="Tabla de alumnos">
             <table class="tabla admin-table admin-table--stacked">
               <thead>
                 <tr><th>Alumno</th><th>DNI</th><th>Correo</th><th>Estado</th><th>Acciones</th></tr>
@@ -303,7 +303,7 @@ type VistaPreviaDocumento = {
                 }
               </tbody>
             </table>
-           </div></app-responsive-table>
+           </app-responsive-table>
         }
         <nav class="paginacion" aria-label="Paginación del padrón">
           <app-icon-action-button icon="chevron-left" label="Página anterior"

@@ -58,7 +58,7 @@ export interface AdminUser {
       @if (error) { <p class="error" role="alert">{{ error }}</p> }
 
       @if (!loading) {
-         <app-responsive-table><div class="admin-table-wrap">
+         <app-responsive-table label="Tabla de usuarios">
           <table class="users-table admin-table">
             <thead>
               <tr>
@@ -95,7 +95,7 @@ export interface AdminUser {
               }
             </tbody>
           </table>
-         </div></app-responsive-table>
+         </app-responsive-table>
       }
     </section>
   `,

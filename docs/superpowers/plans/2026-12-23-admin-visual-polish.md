@@ -42,7 +42,7 @@
 
 **Interfaces:**
 - Consumes the existing `.admin-content`, `.button`, and `.button-ghost` styles.
-- Produces a readable secondary action on light surfaces: white/light background, navy text, and a visible navy border. Dark sidebar actions keep their current light-on-navy appearance.
+- Produces a readable secondary action on light surfaces: white/light background, navy text, and a visible navy border. The existing white sidebar remains unchanged.
 - Does not alter action labels, routes, or click handlers.
 
 - [ ] **Step 1: Add failing contrast assertions**
@@ -50,7 +50,7 @@
 In the Convocatorias and Plantillas specs, assert that the existing header
 action “Administrar bloques y materias” and preview action have a light
 computed background, navy foreground, and visible contrasting border. Also
-assert the dark sidebar “Salir” control retains readable light text on navy.
+assert the existing “Salir” control retains readable contrast and the white sidebar remains unchanged.
 
 - [ ] **Step 2: Run focused tests and verify RED**
 
@@ -63,8 +63,8 @@ existing behavior tests pass.
 - [ ] **Step 3: Add a context-scoped secondary-action rule**
 
 In `frontend/src/styles.scss`, scope the light-surface treatment beneath
-`.admin-content`; do not change the global `.button-ghost` rule used by dark
-surfaces or the public portal.
+`.admin-content`; do not change the global `.button-ghost` rule or the public
+portal, and preserve the existing white sidebar.
 
 - [ ] **Step 4: Run the focused tests and verify GREEN**
 

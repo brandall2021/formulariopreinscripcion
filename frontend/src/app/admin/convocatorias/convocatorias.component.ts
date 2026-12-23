@@ -37,12 +37,12 @@ import { StatusBadgeComponent } from '../../shared/status-badge.component';
         <div class="actions"><button [disabled]="form.invalid || saving()">{{saving() ? 'Guardando…' : (editing() ? 'Actualizar' : 'Crear')}}</button>
           @if(editing()){<button type="button" class="button button-ghost" (click)="cancelarEdicion()">Cancelar</button>}</div>
       </form>
-       @if (!loading() && !initialError()) { <app-responsive-table><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Nombre</th><th>Año</th><th>Apertura</th><th>Cierre</th><th>Estado</th><th>Acciones</th></tr></thead>
+       @if (!loading() && !initialError()) { <app-responsive-table label="Tabla de convocatorias"><table class="admin-table"><thead><tr><th>Nombre</th><th>Año</th><th>Apertura</th><th>Cierre</th><th>Estado</th><th>Acciones</th></tr></thead>
       <tbody>@for(item of convocatorias();track item.id){<tr><td>{{item.nombre}}</td><td>{{item.anio}}</td><td>{{item.fecha_apertura || '—'}}</td><td>{{item.fecha_cierre || '—'}}</td>
          <td><app-status-badge [label]="item.activa ? 'Activa' : 'Inactiva'"
            [variant]="item.activa ? 'success' : 'neutral'" /></td><td><div class="table-actions"><button type="button" (click)="editar(item)">Editar</button>
          @if(item.activa){<button type="button" (click)="desactivar(item)">Desactivar</button>}@else{<button type="button" (click)="activar(item)">Activar</button>}</div></td></tr>}
-       @empty{<tr><td colspan="6">No hay convocatorias.</td></tr>}</tbody></table></div></app-responsive-table> }
+       @empty{<tr><td colspan="6">No hay convocatorias.</td></tr>}</tbody></table></app-responsive-table> }
     </section>`,
 })
 export class ConvocatoriasComponent implements OnInit {

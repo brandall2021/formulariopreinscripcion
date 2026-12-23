@@ -7,7 +7,7 @@ import { expectNarrowAdminPage } from '../operaciones/admin-page-viewport.helper
 
 describe('BloqueEditorComponent', () => {
   it('contains the block table and exposes its edit action at narrow viewports', () => {
-    create();
+    setup();
     const service = TestBed.inject(AdminConvocatoriasService) as jasmine.SpyObj<AdminConvocatoriasService>;
     service.listBloques.and.returnValue(of([{
       id: 1, convocatoria_id: 1, carrera_id: 1, nombre: 'Mañana',
@@ -29,7 +29,7 @@ describe('BloqueEditorComponent', () => {
   });
 
   it('keeps schedule controls and capacity values within a narrow page', () => {
-    create();
+    setup();
     const fixture = TestBed.createComponent(BloqueEditorComponent);
     fixture.nativeElement.classList.add('admin-content');
     fixture.nativeElement.style.cssText = 'display:block;width:390px';
@@ -57,7 +57,7 @@ describe('BloqueEditorComponent', () => {
       .map(el => `${el.tagName}.${el.className}`).join(', ')).toBeLessThanOrEqual(host.clientWidth);
   });
 
-  function create() {
+  function setup() {
     const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService', [
       'listConvocatorias', 'listMaterias', 'listCarreras', 'listBloques', 'occupancy', 'listQuotaIncrements', 'addQuota',
       'updateBlock', 'createSchedule', 'updateSchedule',
@@ -87,6 +87,10 @@ describe('BloqueEditorComponent', () => {
     TestBed.configureTestingModule({ imports: [BloqueEditorComponent], providers: [provideHttpClient(),
       { provide: AdminConvocatoriasService, useValue: service },
     ]});
+  }
+
+  function create() {
+    setup();
     return TestBed.createComponent(BloqueEditorComponent).componentInstance;
   }
 
@@ -173,12 +177,13 @@ describe('BloqueEditorComponent', () => {
   });
 
   it('exposes the shared header, status badge, table and quota values', () => {
-    const component = create();
-    component.bloques.set([{
+    setup();
+    const fixture = TestBed.createComponent(BloqueEditorComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.bloques.set([{
       id: 1, convocatoria_id: 1, carrera_id: 1, nombre: 'Mañana',
       cupo_inicial: 5, activo: true, horarios: [],
     }]);
-    const fixture = TestBed.createComponent(BloqueEditorComponent);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-page-header')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('h1#blocks-title')).toBeTruthy();
@@ -245,7 +250,7 @@ describe('BloqueEditorComponent', () => {
   });
 
   it('retries all catalog operations only after an initial catalog failure', () => {
-    create();
+    setup();
     const service = TestBed.inject(AdminConvocatoriasService) as jasmine.SpyObj<AdminConvocatoriasService>;
     service.listConvocatorias.calls.reset();
     service.listMaterias.calls.reset();

@@ -1,9 +1,9 @@
-import { Component } from '@angular/core';
+import { Component, Input } from '@angular/core';
 
 @Component({
   selector: 'app-responsive-table',
   standalone: true,
-  template: `<div class="responsive-table" tabindex="0" aria-label="Tabla desplazable"><ng-content /></div>`,
+  template: `<div class="responsive-table admin-table-wrap" tabindex="0" role="region" [attr.aria-label]="label"><ng-content /></div>`,
   styles: [`
     .responsive-table { width: 100%; min-width: 0; overflow-x: auto; border: 1px solid var(--line);
       border-radius: var(--radius); background: var(--surface); }
@@ -11,4 +11,6 @@ import { Component } from '@angular/core';
     .responsive-table :where(table) { width: 100%; border-collapse: collapse; }
   `],
 })
-export class ResponsiveTableComponent {}
+export class ResponsiveTableComponent {
+  @Input() label = 'Tabla desplazable';
+}

@@ -30,7 +30,7 @@ y verificar el resultado; no se requiere disponer de los archivos originales.
 En el checkout actualizado, las tres pantallas representadas existen:
 
 - **Marco administrativo:** encabezado azul institucional con logo y “Salir”;
-  navegación izquierda azul oscuro agrupada, selección activa claramente visible;
+  navegación izquierda blanca agrupada, selección activa claramente visible;
   contenido en una columna principal alineada a la izquierda.
 - **Plantillas de correo:** título/contexto arriba; panel de edición amplio con
   asunto, barra de formato, cuerpo, variables insertables, “Guardar plantilla” y
@@ -151,9 +151,9 @@ patrón por pantalla: encabezado/contexto, controles de trabajo y resultados.
   estados y tabla; asegurar contraste del enlace a “Administrar bloques y
   materias” y mantener visibles sus acciones.
 
-En acciones secundarias, el estilo debe depender del contexto: “ghost” sobre el
-sidebar oscuro conserva texto claro; sobre superficies blancas debe mostrar
-texto y borde azul con fondo claro para no desaparecer.
+En acciones secundarias, el estilo debe depender del contexto: se conserva el
+sidebar blanco existente sin recolorearlo; sobre superficies blancas, “ghost”
+debe mostrar texto y borde azul con fondo claro para no desaparecer.
 
 ### Principios
 
@@ -189,8 +189,11 @@ texto y borde azul con fondo claro para no desaparecer.
 - A 320–390 px no se recortan acciones primarias ni filtros; las tablas siguen
   permitiendo acceder a sus datos y acciones.
 - Se conserva la identidad FACE y no se afecta el portal público/alumno.
-- Las pruebas frontend completas y `npm run build` pasan; las pantallas se
-  inspeccionan visualmente en escritorio y viewport móvil.
+- Se ejecutan las pruebas frontend completas y se informa el resultado en
+  comparación con la base `50a82dd` (32 fallos de 196 pruebas); se investigan
+  fallos nuevos atribuibles a esta rama sin ampliar el alcance a deuda previa.
+  `npm run build` pasa; las pantallas se inspeccionan visualmente en escritorio
+  y viewport móvil.
 
 ## Lo que queda al implementador
 

@@ -43,7 +43,7 @@ import { ResponsiveTableComponent } from '../../shared/responsive-table.componen
         </label>
       </div>
       @if (solicitudesFiltradas().length) {
-        <app-responsive-table><div class="admin-table-wrap">
+        <app-responsive-table label="Tabla de solicitudes para exportar">
         <table class="tabla admin-table" aria-label="Solicitudes disponibles para exportar el legajo">
           <thead>
              <tr><th scope="col">Solicitud</th><th scope="col">DNI</th><th scope="col">Carrera</th><th scope="col">Bloque y horarios</th><th scope="col">Acción</th></tr>
@@ -71,7 +71,7 @@ import { ResponsiveTableComponent } from '../../shared/responsive-table.componen
             }
           </tbody>
         </table>
-        </div></app-responsive-table>
+        </app-responsive-table>
       } @else {
         <app-feedback-state kind="empty" message="No hay solicitudes que coincidan con la búsqueda." />
       }
