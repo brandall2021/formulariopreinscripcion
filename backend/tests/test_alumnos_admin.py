@@ -8,10 +8,12 @@ from httpx import ASGITransport, AsyncClient
 from app.alumnos.models import Alumno
 from app.auth.models import Usuario
 from app.catalogos.models import Carrera, Convocatoria
+from app.catalogos.academic_models import Bloque
 from app.infra.config import get_settings
 from app.infra.db import get_db
 from app.main import app
 from app.notificaciones.models import Notificacion
+from app.admin_ops.models import AuditoriaOperacion, TransferenciaBloque
 from app.solicitudes.models import Solicitud
 
 
@@ -113,6 +115,81 @@ async def test_busqueda_por_nombre_apellido_correo_y_dni_parcial(client, escenar
         assert [ficha["id"] for ficha in r.json()["items"]] == [alumno.id], consulta
     assert (await client.get("/alumnos?q=a", headers=_headers())).status_code == 422
     assert (await client.get("/alumnos?q=12", headers=_headers())).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_operaciones_filtra_pagina_transfiere_con_actor_autenticado_y_audita(
+    client, db, escenario
+):
+    alumno, sol, _ = escenario
+    bloque_origen = Bloque(
+        convocatoria_id=sol.convocatoria_id, carrera_id=sol.carrera_id,
+        nombre="Origen", cupo_inicial=5, activo=True,
+    )
+    bloque_destino = Bloque(
+        convocatoria_id=sol.convocatoria_id, carrera_id=sol.carrera_id,
+        nombre="Destino", cupo_inicial=5, activo=True,
+    )
+    db.add_all([bloque_origen, bloque_destino])
+    db.flush()
+    sol.bloque_id = bloque_origen.id
+    sol.estado = "RECIBIDA"
+    db.commit()
+
+    listado = await client.get(
+        "/admin/operaciones/alumnos",
+        params={"q": alumno.dni, "convocatoria_id": sol.convocatoria_id,
+                "carrera_id": sol.carrera_id, "bloque_id": bloque_origen.id,
+                "estado": "RECIBIDA", "page": 1, "page_size": 1},
+        headers=_headers(),
+    )
+    assert listado.status_code == 200, listado.text
+    assert listado.json()["total"] == 1
+    assert listado.json()["items"][0]["solicitud"]["id"] == sol.id
+
+    admin = db.query(Usuario).filter_by(email="admin@face.unt.edu.ar").one()
+    transfer = await client.post(
+        f"/admin/operaciones/solicitudes/{sol.id}/bloque",
+        json={"bloque_nuevo_id": bloque_destino.id, "motivo": "Reorganización"},
+        headers=_headers(),
+    )
+    assert transfer.status_code == 200, transfer.text
+    assert transfer.json()["bloque_nuevo_id"] == bloque_destino.id
+    audit = db.query(AuditoriaOperacion).one()
+    transferencia = db.query(TransferenciaBloque).one()
+    assert audit.actor_usuario_id == transferencia.actor_usuario_id
+    assert transferencia.actor_usuario_id == admin.id
+
+
+@pytest.mark.asyncio
+async def test_operaciones_auditoria_y_alumnos_de_bloque_tienen_totales_y_orden(
+    client, db, escenario
+):
+    _alumno, sol, _ = escenario
+    bloque = Bloque(
+        convocatoria_id=sol.convocatoria_id, carrera_id=sol.carrera_id,
+        nombre="Asignado", cupo_inicial=2, activo=True,
+    )
+    db.add(bloque)
+    db.flush()
+    sol.bloque_id = bloque.id
+    sol.estado = "RECIBIDA"
+    db.commit()
+
+    assigned = await client.get(
+        f"/admin/bloques/{bloque.id}/alumnos", headers=_headers()
+    )
+    assert assigned.status_code == 200, assigned.text
+    assert assigned.json()[0]["solicitud_id"] == sol.id
+
+    audit = await client.get(
+        "/admin/operaciones/auditoria",
+        params={"entidad": "solicitud", "page": 1, "page_size": 10},
+        headers=_headers(),
+    )
+    assert audit.status_code == 200, audit.text
+    assert audit.json()["total"] == 0
+    assert audit.json()["items"] == []
 
 
 @pytest.mark.asyncio

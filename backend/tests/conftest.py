@@ -7,6 +7,8 @@ from app.infra.db import Base
 # Register academic tables before create_all; these models are otherwise
 # imported only by tests that exercise the academic catalog.
 from app.catalogos import academic_models  # noqa: F401
+from app.auth import models as auth_models  # noqa: F401
+from app.admin_ops import models as admin_ops_models  # noqa: F401
 
 @pytest.fixture(scope="session")
 def test_engine():

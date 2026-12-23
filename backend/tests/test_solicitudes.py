@@ -16,6 +16,7 @@ from app.solicitudes.router import router as solicitudes_router
 from app.solicitudes.router import SolicitudIn
 from app.solicitudes.models import Solicitud
 from app.solicitudes.service import crear_borrador, confirmar
+from app.notificaciones.models import Notificacion
 
 
 
@@ -38,6 +39,8 @@ def test_borrador_y_confirmacion(db: Session):
                **_ids(db), "tipo_ingresante": "nuevo"}
     sol = crear_borrador(db, "ana@example.com", payload)
     assert sol.estado == "BORRADOR" and sol.numero is None
+    assert db.query(Notificacion).filter_by(
+        solicitud_id=sol.id, evento="SOLICITUD_CREADA").count() == 1
     with pytest.raises(ValueError, match="requisitos pendientes"):
         confirmar(db, sol.id, sol.version)
 

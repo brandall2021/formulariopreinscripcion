@@ -15,6 +15,7 @@ TABLAS = {
     "observaciones", "otp_codigos", "requisitos_documentales", "solicitudes",
     "tipos_documentos", "usuarios", "eliminaciones_alumnos",
     "materias", "bloques", "bloques_materias_horarios", "bloques_cupos_incrementos",
+    "transferencias_bloque", "auditorias_operaciones",
 }
 
 
@@ -303,3 +304,22 @@ def test_migracion_0011_reconcilia_activas_duplicadas(test_engine):
         assert conn.execute(text(
             "SELECT id FROM convocatorias WHERE activa = TRUE"
         )).all() == [(9202,)]
+
+
+def test_migracion_0012_es_reversible_y_preserva_solicitudes(test_engine):
+    _preparar_migracion(test_engine, "0011")
+    with test_engine.begin() as conn:
+        _insertar_solicitud_9001(conn)
+
+    _migrar("head")
+    assert {"transferencias_bloque", "auditorias_operaciones"} <= {
+        *inspect(test_engine).get_table_names()
+    }
+    _desmigrar("0011")
+    assert {"transferencias_bloque", "auditorias_operaciones"}.isdisjoint(
+        inspect(test_engine).get_table_names()
+    )
+    with test_engine.connect() as conn:
+        assert conn.execute(text(
+            "SELECT id, convocatoria_id FROM solicitudes WHERE id = 9001"
+        )).one() == (9001, 9001)

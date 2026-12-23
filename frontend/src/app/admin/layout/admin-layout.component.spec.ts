@@ -47,10 +47,10 @@ describe('AdminLayoutComponent', () => {
       Array.from(grupo.querySelectorAll<HTMLAnchorElement>('a span:last-child'))
         .map(label => label.textContent?.trim());
     expect(labels(grupos[0])).toEqual(['Tablero']);
-    expect(labels(grupos[1])).toEqual(['Convocatorias y bloques', 'Alumnos']);
+    expect(labels(grupos[1])).toEqual(['Convocatorias y bloques', 'Bloques y materias', 'Alumnos']);
+    expect(nav.querySelector('a[href="/admin/bloques"]')?.textContent).toContain('Bloques');
     expect(labels(grupos[2])).toEqual(['Pendientes', 'Historial', 'Exportaciones']);
     expect(labels(grupos[3])).toEqual(['Plantillas', 'Usuarios']);
-    expect(nav.querySelector('a[href="/admin/bloques"]')).toBeNull();
     expect(nav.querySelector('a[href="/admin/auditoria"]')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('admin@face.unt.edu.ar');
   });

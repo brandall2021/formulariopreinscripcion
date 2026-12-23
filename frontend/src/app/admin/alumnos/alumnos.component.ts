@@ -292,7 +292,7 @@ type VistaPreviaDocumento = {
                             <ul>
                               @for (n of ficha.notificaciones; track n.id) {
                                 <li><strong>{{ n.evento }}</strong> · {{ n.destinatario }} ·
-                                  {{ n.estado }} · {{ n.created_at | date: 'short' }}</li>
+                                   {{ estadoNotificacion(n.estado) }} · {{ n.created_at | date: 'short' }}</li>
                               }
                             </ul>
                           }
@@ -426,6 +426,15 @@ export class AdminAlumnosComponent implements OnInit {
   private purgaPolling?: Subscription;
   private elementoQueAbrioPurga: HTMLElement | null = null;
   private purgaDialogNativo?: HTMLDialogElement;
+
+  estadoNotificacion(estado: string): string {
+    switch (estado) {
+      case 'PENDIENTE': return 'Pendiente de envío';
+      case 'FALLIDA': return 'Fallida';
+      case 'ENVIADA': return 'Enviada';
+      default: return estado;
+    }
+  }
 
   constructor() {
     this.destroyRef.onDestroy(() => this.cerrarVistaPrevia());

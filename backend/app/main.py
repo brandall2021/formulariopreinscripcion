@@ -7,13 +7,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from starlette.responses import JSONResponse
 
-from app import alumnos, auditorias, auth, catalogos, consentimientos, consulta, documentos, historial, notificaciones, solicitudes  # noqa: F401
+from app import admin_ops, alumnos, auditorias, auth, catalogos, consentimientos, consulta, documentos, historial, notificaciones, solicitudes  # noqa: F401
 from app.alumnos import purge_models  # noqa: F401
 from app.auditorias.router import router as auditorias_router
 from app.alumnos.router import router as alumnos_router, solicitudes_router as alumnos_solicitudes_router
 from app.alumnos.purge_router import router as alumno_purge_router
 from app.auth.router import router as auth_router
 from app.auth.users_router import router as users_router
+from app.admin_ops.router import router as admin_operations_router
 from app.catalogos.router import router as catalogos_router
 from app.catalogos.admin_router import router as catalogos_admin_router
 from app.catalogos.seed import ensure_requisitos_documentales, ensure_superadmin, seed_catalogos, seed_usuarios
@@ -95,6 +96,7 @@ app.include_router(consentimientos_router)
 app.include_router(plantillas_router)
 app.include_router(reportes_router)
 app.include_router(admin_router)
+app.include_router(admin_operations_router)
 
 
 @app.on_event("startup")

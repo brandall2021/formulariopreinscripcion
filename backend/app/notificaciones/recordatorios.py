@@ -9,6 +9,9 @@ from app.documentos.models import Documento
 from app.infra.config import get_settings
 from app.notificaciones.models import Notificacion
 from app.solicitudes.models import Solicitud
+import logging
+
+logger = logging.getLogger(__name__)
 
 HORAS_MINIMAS = 48
 DIAS_MAXIMOS = 7
@@ -76,7 +79,10 @@ def enviar_recordatorios(db: Session, ahora: datetime | None = None,
         db.add(fila)
         db.flush()
         if on_enqueue is not None:
-            on_enqueue(fila.id)
+            try:
+                on_enqueue(fila.id)
+            except Exception:
+                logger.exception("no se pudo encolar el recordatorio %s", fila.id)
         enviados += 1
     db.commit()
     return enviados

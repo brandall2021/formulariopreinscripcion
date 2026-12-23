@@ -1,13 +1,10 @@
 import logging
-import csv
-import io
 import json
 from datetime import date, datetime, time, timezone
 from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from app.alumnos.models import Alumno
 from app.auditorias.legajo import crear_legajo, leer_legajo, nombre_base_legajo
@@ -15,16 +12,15 @@ from app.auditorias.models import Auditoria, Observacion
 from app.auditorias.service import registrar_auditoria
 from app.auth.deps import require_roles
 from app.auth.models import Usuario
-from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
-from app.catalogos.academic_models import Bloque, BloqueMateriaHorario, Materia
-from app.historial.models import HistorialEstado
+from app.catalogos.models import TipoDocumento
 from app.documentos.models import Documento, DocumentoVersion
 from app.documentos.router import get_store
 from app.infra.db import get_db
 from app.infra.storage import ObjectStore
-from app.notificaciones.events import publicar_evento
+from app.notificaciones.events import encolar_notificacion, publicar_evento
+from worker.tasks import enviar_notificacion  # compatibility for existing integrations/tests
 from app.solicitudes.models import Solicitud
-from worker.tasks import enviar_notificacion
+from app.reportes.exporters import csv_bytes, filtered_rows, pdf_bytes, xlsx_bytes
 
 router = APIRouter(prefix="/auditorias", tags=["auditorias"], dependencies=[Depends(require_roles("auditor", "admin"))])
 
@@ -112,17 +108,11 @@ def aprobaciones(resultado: str | None = None, carrera_id: int | None = None,
     return filas
 
 
-def celda_csv(valor):
-    texto = "" if valor is None else str(valor)
-    if texto.lstrip().startswith(("=", "+", "-", "@")) or texto.startswith(("\t", "\r", "\n")):
-        return "'" + texto
-    return texto
-
-
 @router.get("/listado.csv")
 def listado(resultado: str | None = None, desde: date | None = None,
             hasta: date | None = None, carrera_id: int | None = None,
-            q: str | None = None,
+            convocatoria_id: int | None = None, bloque_id: int | None = None,
+            estado: str | None = None, q: str | None = None,
             db: Session = Depends(get_db),
             claims: dict = Depends(require_roles("auditor", "admin"))):
     usuario = db.query(Usuario).filter_by(email=claims.get("sub"), activo=True).first()
@@ -138,70 +128,65 @@ def listado(resultado: str | None = None, desde: date | None = None,
     if desde and hasta and desde > hasta:
         raise HTTPException(422, "La fecha desde debe ser anterior o igual a la fecha hasta.")
 
-    ultimo_resultado = (db.query(HistorialEstado.id)
-                        .filter(HistorialEstado.solicitud_id == Solicitud.id,
-                                HistorialEstado.estado_nuevo.in_(
-                                    ("DOCUMENTACION_APROBADA", "RECHAZADA", "OBSERVADA")))
-                        .order_by(HistorialEstado.fecha.desc(), HistorialEstado.id.desc())
-                        .limit(1).correlate(Solicitud).scalar_subquery())
-    consulta = (db.query(Solicitud, Alumno, Carrera.nombre, Convocatoria.nombre, HistorialEstado)
-                .select_from(Solicitud)
-                .join(Alumno, Alumno.id == Solicitud.alumno_id)
-                .join(Carrera, Carrera.id == Solicitud.carrera_id)
-                .join(Convocatoria, Convocatoria.id == Solicitud.convocatoria_id)
-                .outerjoin(HistorialEstado, HistorialEstado.id == ultimo_resultado))
+    rows = filtered_rows(
+        db, convocatoria_id=convocatoria_id, carrera_id=carrera_id,
+        bloque_id=bloque_id, estado=estado, desde=desde, hasta=hasta, q=q,
+    )
     if resultado:
-        consulta = consulta.filter(Solicitud.estado.in_(estados[resultado]))
-    if carrera_id:
-        consulta = consulta.filter(Solicitud.carrera_id == carrera_id)
-    if desde:
-        inicio = datetime.combine(desde, time.min, ARGENTINA).astimezone(timezone.utc).replace(tzinfo=None)
-        consulta = consulta.filter(HistorialEstado.fecha >= inicio)
-    if hasta:
-        fin = datetime.combine(hasta, time.max, ARGENTINA).astimezone(timezone.utc).replace(tzinfo=None)
-        consulta = consulta.filter(HistorialEstado.fecha <= fin)
-    if q and q.strip():
-        patron = f"%{q.strip()}%"
-        consulta = consulta.filter(or_(
-            Alumno.apellido.ilike(patron), Alumno.nombres.ilike(patron),
-            Alumno.email.ilike(patron), Alumno.dni.ilike(patron),
-            Solicitud.numero.ilike(patron)))
-
-    salida = io.StringIO(newline="")
-    escritor = csv.writer(salida, delimiter=";")
-    escritor.writerow(["Apellido", "Nombres", "DNI", "Correo", "Teléfono", "Carrera", "Convocatoria",
-                       "Bloque", "Horarios",
-                       "Solicitud", "Tipo de ingresante", "Estado actual", "Fecha de resolución (Argentina)",
-                       "Motivo", "Fecha de nacimiento", "Domicilio", "Discapacidad"])
-    for sol, alumno, carrera, convocatoria, historial in consulta.order_by(Alumno.apellido, Alumno.nombres, Solicitud.id):
-        bloque = db.get(Bloque, sol.bloque_id) if sol.bloque_id else None
-        horarios = (db.query(Materia.nombre, BloqueMateriaHorario.dia_semana,
-                              BloqueMateriaHorario.hora_inicio,
-                              BloqueMateriaHorario.hora_fin)
-                    .join(BloqueMateriaHorario,
-                          Materia.id == BloqueMateriaHorario.materia_id)
-                     .filter(BloqueMateriaHorario.bloque_id == sol.bloque_id)
-                     .order_by(BloqueMateriaHorario.dia_semana,
-                               BloqueMateriaHorario.hora_inicio, Materia.nombre)
-                    .all()) if bloque else []
-        horarios_csv = " | ".join(
-            f"{nombre} (día {dia} {inicio:%H:%M}-{fin:%H:%M})"
-            for nombre, dia, inicio, fin in horarios
-        )
-        fecha = (historial.fecha.replace(tzinfo=timezone.utc).astimezone(ARGENTINA)
-                 .strftime("%Y-%m-%d %H:%M:%S")) if historial else ""
-        escritor.writerow(map(celda_csv, [
-            alumno.apellido, alumno.nombres, sol.dni, alumno.email, alumno.celular, carrera, convocatoria,
-            bloque.nombre if bloque else None,
-            horarios_csv,
-            sol.numero, sol.tipo_ingresante, sol.estado, fecha, historial.motivo if historial else None,
-            alumno.fecha_nacimiento, alumno.domicilio, "Sí" if alumno.discapacidad else "No",
-        ]))
+        rows = [row for row in rows if row["Estado"] in estados[resultado]]
     logging.getLogger(__name__).info("exportacion_listado_auditoria usuario_id=%s", usuario.id)
-    return Response(salida.getvalue().encode("utf-8-sig"), media_type="text/csv", headers={
+    return Response(csv_bytes(rows), media_type="text/csv", headers={
         "Cache-Control": "private, no-store",
         "Content-Disposition": 'attachment; filename="listado-auditoria.csv"',
     })
+
+def _filas_exportacion_auditoria(
+    db, resultado, desde, hasta, carrera_id, convocatoria_id, bloque_id, estado, q
+):
+    estados = {
+        "APROBADA": ("DOCUMENTACION_APROBADA", "FINALIZADA"),
+        "RECHAZADA": ("RECHAZADA",),
+        "OBSERVADA": ("OBSERVADA", "PENDIENTE_ALUMNO"),
+    }
+    if resultado and resultado not in estados:
+        raise HTTPException(422, "Resultado inválido.")
+    if desde and hasta and desde > hasta:
+        raise HTTPException(422, "La fecha desde debe ser anterior o igual a la fecha hasta.")
+    rows = filtered_rows(
+        db, convocatoria_id=convocatoria_id, carrera_id=carrera_id,
+        bloque_id=bloque_id, estado=estado, desde=desde, hasta=hasta, q=q,
+    )
+    return ([row for row in rows if row["Estado"] in estados[resultado]]
+            if resultado else rows)
+
+
+@router.get("/listado.xlsx")
+def listado_xlsx(resultado: str | None = None, desde: date | None = None,
+                 hasta: date | None = None, carrera_id: int | None = None,
+                 convocatoria_id: int | None = None, bloque_id: int | None = None,
+                 estado: str | None = None, q: str | None = None,
+                 db: Session = Depends(get_db),
+                 claims: dict = Depends(require_roles("auditor", "admin"))):
+    rows = _filas_exportacion_auditoria(
+        db, resultado, desde, hasta, carrera_id, convocatoria_id, bloque_id, estado, q
+    )
+    return Response(xlsx_bytes(rows),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="listado-auditoria.xlsx"'})
+
+
+@router.get("/listado.pdf")
+def listado_pdf(resultado: str | None = None, desde: date | None = None,
+                hasta: date | None = None, carrera_id: int | None = None,
+                convocatoria_id: int | None = None, bloque_id: int | None = None,
+                estado: str | None = None, q: str | None = None,
+                db: Session = Depends(get_db),
+                claims: dict = Depends(require_roles("auditor", "admin"))):
+    rows = _filas_exportacion_auditoria(
+        db, resultado, desde, hasta, carrera_id, convocatoria_id, bloque_id, estado, q
+    )
+    return Response(pdf_bytes(rows), media_type="application/pdf",
+                    headers={"Content-Disposition": 'attachment; filename="listado-auditoria.pdf"'})
 
 
 @router.get("/solicitudes")
@@ -274,11 +259,17 @@ def auditar(solicitud_id: int, data: AuditoriaIn, db: Session = Depends(get_db),
     if auditor is None or auditor.rol not in ("auditor", "admin"):
         raise HTTPException(403, "auditor no autorizado")
     try:
+        def publicar_operacion(evento, datos):
+            publicar_evento(db, solicitud_id, evento, datos,
+                            on_enqueue=encolar_notificacion)
+            if evento == "OBSERVADA":
+                for adicional in ("DOCUMENTO_OBSERVADO", "LISTA_CORRECCION"):
+                    publicar_evento(db, solicitud_id, adicional, datos,
+                                    on_enqueue=encolar_notificacion)
+
         return registrar_auditoria(
             db, solicitud_id, auditor.id,
             [d.model_dump() for d in data.decisiones],
-            on_event=lambda evento, datos: publicar_evento(
-                db, solicitud_id, evento, datos,
-                on_enqueue=lambda nid: enviar_notificacion.delay(nid)))
+            on_event=publicar_operacion)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc

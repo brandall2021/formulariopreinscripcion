@@ -10,9 +10,12 @@ from sqlalchemy.orm import Session
 
 from app.alumnos.models import Alumno
 from app.auth.deps import require_roles
+from app.auth.models import Usuario
+from app.admin_ops.audit import registrar_auditoria, snapshot
 from app.catalogos.models import Carrera, Convocatoria
 from app.infra.db import get_db
 from app.notificaciones.models import Notificacion
+from app.notificaciones.events import encolar_notificacion
 from app.solicitudes.models import Solicitud
 
 router = APIRouter(prefix="/alumnos", tags=["alumnos"],
@@ -242,6 +245,18 @@ def crear(data: AlumnoIn, db: Session = Depends(get_db),
         activo=True,
     )
     db.add(alumno)
+    db.flush()
+    actor = db.query(Usuario).filter_by(
+        email=str(claims.get("sub", "")).strip().lower(), activo=True
+    ).first()
+    if actor is not None:
+        registrar_auditoria(
+            db, "alumno", alumno.id, "CREAR_ALUMNO", actor.id,
+            "Alta administrativa", None,
+            snapshot(alumno, ("id", "apellido", "nombres", "dni",
+                              "fecha_nacimiento", "email", "celular",
+                              "domicilio", "discapacidad", "activo")),
+        )
     db.commit()
     db.refresh(alumno)
     logger.info("alumno crear actor=%s objetivo_id=%s",
@@ -260,6 +275,9 @@ def actualizar(alumno_id: int, data: AlumnoPatchIn, db: Session = Depends(get_db
     dni = data.dni if "dni" in data.model_fields_set and data.dni else alumno.dni
     _validar_unicidad(db, email, dni, alumno.id)
 
+    old = snapshot(alumno, ("id", "apellido", "nombres", "dni",
+                            "fecha_nacimiento", "email", "celular",
+                            "domicilio", "discapacidad", "activo"))
     for campo in data.model_fields_set:
         valor = getattr(data, campo)
         if campo in ("apellido", "nombres", "dni", "email") and valor is None:
@@ -268,6 +286,17 @@ def actualizar(alumno_id: int, data: AlumnoPatchIn, db: Session = Depends(get_db
             valor = str(valor)
         setattr(alumno, campo, valor)
 
+    actor = db.query(Usuario).filter_by(
+        email=str(claims.get("sub", "")).strip().lower(), activo=True
+    ).first()
+    if actor is not None:
+        registrar_auditoria(
+            db, "alumno", alumno.id, "ACTUALIZAR_ALUMNO", actor.id,
+            "Actualización administrativa", old,
+            snapshot(alumno, ("id", "apellido", "nombres", "dni",
+                              "fecha_nacimiento", "email", "celular",
+                              "domicilio", "discapacidad", "activo")),
+        )
     db.commit()
     logger.info("alumno actualizar actor=%s objetivo_id=%s",
                 claims.get("sub"), alumno.id)
@@ -278,7 +307,22 @@ def _cambiar_estado(alumno_id: int, activo: bool, db: Session, claims: dict):
     alumno = db.get(Alumno, alumno_id)
     if alumno is None:
         raise HTTPException(404, "alumno no encontrado")
+    old = snapshot(alumno, ("id", "apellido", "nombres", "dni",
+                            "fecha_nacimiento", "email", "celular",
+                            "domicilio", "discapacidad", "activo"))
     alumno.activo = activo
+    actor = db.query(Usuario).filter_by(
+        email=str(claims.get("sub", "")).strip().lower(), activo=True
+    ).first()
+    if actor is not None:
+        registrar_auditoria(
+            db, "alumno", alumno.id,
+            "ACTIVAR_ALUMNO" if activo else "DESACTIVAR_ALUMNO",
+            actor.id, "Cambio de estado", old,
+            snapshot(alumno, ("id", "apellido", "nombres", "dni",
+                              "fecha_nacimiento", "email", "celular",
+                              "domicilio", "discapacidad", "activo")),
+        )
     db.commit()
     accion = "activar" if activo else "desactivar"
     logger.info("alumno %s actor=%s objetivo_id=%s",
@@ -327,7 +371,6 @@ def reenviar_notificacion(solicitud_id: int, data: ReenviarNotificacionIn,
     db.add(fila)
     db.commit()
 
-    from worker.tasks import enviar_notificacion
-    enviar_notificacion.delay(fila.id)
+    encolar_notificacion(fila.id)
     return {"id": fila.id, "solicitud_id": solicitud_id, "evento": fila.evento,
             "destinatario": fila.destinatario, "estado": fila.estado}

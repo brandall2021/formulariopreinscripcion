@@ -27,8 +27,16 @@ def enviar_notificacion(self, notificacion_id: int):
 @celery_app.task(name="notificaciones.recordar_observaciones")
 def recordar_observaciones():
     from app.notificaciones.recordatorios import enviar_recordatorios
+    from app.notificaciones.events import encolar_notificacion
     with SessionLocal() as db:
-        return enviar_recordatorios(db, on_enqueue=enviar_notificacion.delay)
+        return enviar_recordatorios(db, on_enqueue=encolar_notificacion)
+
+@celery_app.task(name="notificaciones.drenar_pendientes")
+def drenar_notificaciones_pendientes():
+    from app.notificaciones.service import drenar_notificaciones_pendientes as _drenar
+    from app.notificaciones.events import encolar_notificacion
+    with SessionLocal() as db:
+        return _drenar(db, encolar_notificacion)
 
 
 @celery_app.task(name="alumnos.purgar", bind=True, max_retries=5)

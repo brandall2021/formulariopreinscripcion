@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.deps import require_roles
 from app.auth.models import Usuario
+from app.admin_ops.audit import registrar_auditoria, snapshot
 from app.alumnos.models import Alumno
 from app.catalogos.academic_models import (
     Bloque,
@@ -212,26 +213,32 @@ def list_convocatorias(db: Session = Depends(get_db)):
 
 @router.post("/convocatorias", response_model=AdminConvocatoriaOut,
              dependencies=[admin])
-def create_convocatoria(payload: ConvocatoriaCreate, db: Session = Depends(get_db)):
+def create_convocatoria(payload: ConvocatoriaCreate, db: Session = Depends(get_db),
+                        claims: dict = Depends(require_roles("admin"))):
     values = payload.model_dump(exclude={"activa"})
     for key in ("fecha_apertura", "fecha_cierre"):
         if isinstance(values.get(key), date):
             values[key] = values[key].isoformat()
     item = Convocatoria(**values, activa=False)
     db.add(item)
+    db.flush()
     if payload.activa:
-        db.flush()
-        item = activate_convocatoria(db, item.id)
-    else:
-        db.commit()
-        db.refresh(item)
+        item = activate_convocatoria(db, item.id, commit=False)
+    actor = _actor(db, claims)
+    registrar_auditoria(db, "convocatoria", item.id, "CREAR_CONVOCATORIA",
+                        actor.id, "Alta administrativa", None,
+                        snapshot(item, ("id", "nombre", "anio", "fecha_apertura",
+                                        "fecha_cierre", "activa")))
+    db.commit()
+    db.refresh(item)
     return item
 
 
 @router.patch("/convocatorias/{item_id}", response_model=AdminConvocatoriaOut,
               dependencies=[admin])
 def update_convocatoria(item_id: int, payload: ConvocatoriaUpdate,
-                        db: Session = Depends(get_db)):
+                        db: Session = Depends(get_db),
+                        claims: dict = Depends(require_roles("admin"))):
     item = _conv(db, item_id)
     values = payload.model_dump(exclude_unset=True)
     apertura = values.get("fecha_apertura", item.fecha_apertura)
@@ -242,10 +249,17 @@ def update_convocatoria(item_id: int, payload: ConvocatoriaUpdate,
         cierre = date.fromisoformat(cierre)
     if apertura and cierre and apertura > cierre:
         raise HTTPException(422, "fecha_apertura debe ser menor o igual que fecha_cierre")
+    old = snapshot(item, ("id", "nombre", "anio", "fecha_apertura",
+                          "fecha_cierre", "activa"))
     for key, value in values.items():
         # Convocatoria dates intentionally remain VARCHAR(10) for compatibility
         # with the original schema and legacy rows.
         setattr(item, key, value.isoformat() if isinstance(value, date) else value)
+    actor = _actor(db, claims)
+    registrar_auditoria(db, "convocatoria", item.id, "ACTUALIZAR_CONVOCATORIA",
+                        actor.id, "Actualización administrativa", old,
+                        snapshot(item, ("id", "nombre", "anio", "fecha_apertura",
+                                        "fecha_cierre", "activa")))
     db.commit()
     db.refresh(item)
     return item
@@ -253,18 +267,38 @@ def update_convocatoria(item_id: int, payload: ConvocatoriaUpdate,
 
 @router.post("/convocatorias/{item_id}/activar", response_model=AdminConvocatoriaOut,
              dependencies=[admin])
-def activate(item_id: int, db: Session = Depends(get_db)):
+def activate(item_id: int, db: Session = Depends(get_db),
+             claims: dict = Depends(require_roles("admin"))):
     try:
-        return activate_convocatoria(db, item_id)
+        item = _conv(db, item_id)
+        old = snapshot(item, ("id", "nombre", "anio", "fecha_apertura",
+                              "fecha_cierre", "activa"))
+        item = activate_convocatoria(db, item_id, commit=False)
+        actor = _actor(db, claims)
+        registrar_auditoria(db, "convocatoria", item.id, "ACTIVAR_CONVOCATORIA",
+                            actor.id, "Activación administrativa", old,
+                            snapshot(item, ("id", "nombre", "anio", "fecha_apertura",
+                                            "fecha_cierre", "activa")))
+        db.commit()
+        db.refresh(item)
+        return item
     except ValueError as exc:
         _not_found(str(exc))
 
 
 @router.post("/convocatorias/{item_id}/desactivar", response_model=AdminConvocatoriaOut,
              dependencies=[admin])
-def deactivate(item_id: int, db: Session = Depends(get_db)):
+def deactivate(item_id: int, db: Session = Depends(get_db),
+               claims: dict = Depends(require_roles("admin"))):
     item = _conv(db, item_id)
+    old = snapshot(item, ("id", "nombre", "anio", "fecha_apertura",
+                          "fecha_cierre", "activa"))
     item.activa = False
+    actor = _actor(db, claims)
+    registrar_auditoria(db, "convocatoria", item.id, "DESACTIVAR_CONVOCATORIA",
+                        actor.id, "Desactivación administrativa", old,
+                        snapshot(item, ("id", "nombre", "anio", "fecha_apertura",
+                                        "fecha_cierre", "activa")))
     db.commit()
     db.refresh(item)
     return item
@@ -276,9 +310,15 @@ def list_materias(db: Session = Depends(get_db)):
 
 
 @router.post("/materias", response_model=AdminMateriaOut, dependencies=[admin])
-def create_materia(payload: MateriaCreate, db: Session = Depends(get_db)):
+def create_materia(payload: MateriaCreate, db: Session = Depends(get_db),
+                   claims: dict = Depends(require_roles("admin"))):
     item = Materia(**payload.model_dump())
     db.add(item)
+    db.flush()
+    actor = _actor(db, claims)
+    registrar_auditoria(db, "materia", item.id, "CREAR_MATERIA",
+                        actor.id, "Alta administrativa",
+                        None, snapshot(item, ("id", "nombre", "activa")))
     db.commit()
     db.refresh(item)
     return item
@@ -286,12 +326,18 @@ def create_materia(payload: MateriaCreate, db: Session = Depends(get_db)):
 
 @router.patch("/materias/{item_id}", response_model=AdminMateriaOut, dependencies=[admin])
 def update_materia(item_id: int, payload: MateriaUpdate,
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db),
+                   claims: dict = Depends(require_roles("admin"))):
     item = db.get(Materia, item_id)
     if item is None:
         _not_found("materia no encontrada")
+    old = snapshot(item, ("id", "nombre", "activa"))
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(item, key, value)
+    actor = _actor(db, claims)
+    registrar_auditoria(db, "materia", item.id, "ACTUALIZAR_MATERIA",
+                        actor.id, "Actualización administrativa", old,
+                        snapshot(item, ("id", "nombre", "activa")))
     db.commit()
     db.refresh(item)
     return item
@@ -303,7 +349,8 @@ def list_bloques(db: Session = Depends(get_db)):
 
 
 @router.post("/bloques", response_model=AdminBloqueOut, dependencies=[admin])
-def create_bloque(payload: BloqueCreate, db: Session = Depends(get_db)):
+def create_bloque(payload: BloqueCreate, db: Session = Depends(get_db),
+                  claims: dict = Depends(require_roles("admin"))):
     if db.get(Convocatoria, payload.convocatoria_id) is None:
         _not_found("convocatoria no encontrada")
     carrera = db.get(Carrera, payload.carrera_id)
@@ -319,6 +366,11 @@ def create_bloque(payload: BloqueCreate, db: Session = Depends(get_db)):
             db.rollback()
             _not_found("materia no encontrada")
         item.horarios.append(BloqueMateriaHorario(**schedule.model_dump()))
+    actor = _actor(db, claims)
+    registrar_auditoria(db, "bloque", item.id, "CREAR_BLOQUE",
+                        actor.id, "Alta administrativa", None,
+                        snapshot(item, ("id", "convocatoria_id", "carrera_id",
+                                         "nombre", "cupo_inicial", "activo")))
     try:
         db.commit()
     except IntegrityError as exc:
@@ -331,11 +383,14 @@ def create_bloque(payload: BloqueCreate, db: Session = Depends(get_db)):
 @router.patch("/bloques/{item_id}", response_model=AdminBloqueOut,
               dependencies=[admin])
 def update_bloque(item_id: int, payload: BloqueUpdate,
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db),
+                  claims: dict = Depends(require_roles("admin"))):
     item = db.execute(select(Bloque).where(Bloque.id == item_id).with_for_update()).scalar_one_or_none()
     if item is None:
         _not_found("bloque no encontrado")
     values = payload.model_dump(exclude_unset=True)
+    old = snapshot(item, ("id", "convocatoria_id", "carrera_id", "nombre",
+                          "cupo_inicial", "activo"))
     if "carrera_id" in values:
         carrera = db.get(Carrera, values["carrera_id"])
         if carrera is None:
@@ -351,6 +406,11 @@ def update_bloque(item_id: int, payload: BloqueUpdate,
             )
     for key, value in values.items():
         setattr(item, key, value)
+    actor = _actor(db, claims)
+    registrar_auditoria(db, "bloque", item.id, "ACTUALIZAR_BLOQUE",
+                        actor.id, "Actualización administrativa", old,
+                        snapshot(item, ("id", "convocatoria_id", "carrera_id",
+                                        "nombre", "cupo_inicial", "activo")))
     db.commit()
     db.refresh(item)
     return item
@@ -359,7 +419,8 @@ def update_bloque(item_id: int, payload: BloqueUpdate,
 @router.post("/bloques/{item_id}/horarios", response_model=AdminHorarioOut,
              dependencies=[admin])
 def create_horario(item_id: int, payload: HorarioCreate,
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db),
+                   claims: dict = Depends(require_roles("admin"))):
     block = _block(db, item_id)
     if db.get(Materia, payload.materia_id) is None:
         _not_found("materia no encontrada")
@@ -367,6 +428,14 @@ def create_horario(item_id: int, payload: HorarioCreate,
         raise HTTPException(status.HTTP_409_CONFLICT, "materia duplicada dentro del bloque")
     item = BloqueMateriaHorario(bloque_id=item_id, **payload.model_dump())
     db.add(item)
+    db.flush()
+    actor = _actor(db, claims)
+    registrar_auditoria(
+        db, "horario", item.id, "CREAR_HORARIO", actor.id,
+        "Alta administrativa", None,
+        snapshot(item, ("id", "bloque_id", "materia_id", "dia_semana",
+                        "hora_inicio", "hora_fin")),
+    )
     try:
         db.commit()
     except IntegrityError as exc:
@@ -379,7 +448,8 @@ def create_horario(item_id: int, payload: HorarioCreate,
 @router.patch("/bloques/{item_id}/horarios/{schedule_id}",
               response_model=AdminHorarioOut, dependencies=[admin])
 def update_horario(item_id: int, schedule_id: int, payload: HorarioUpdate,
-                   db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db),
+                    claims: dict = Depends(require_roles("admin"))):
     _block(db, item_id)
     item = db.query(BloqueMateriaHorario).filter_by(
         id=schedule_id, bloque_id=item_id
@@ -396,11 +466,20 @@ def update_horario(item_id: int, schedule_id: int, payload: HorarioUpdate,
         ).first()
         if duplicate is not None:
             raise HTTPException(status.HTTP_409_CONFLICT, "materia duplicada dentro del bloque")
+    old = snapshot(item, ("id", "bloque_id", "materia_id", "dia_semana",
+                          "hora_inicio", "hora_fin"))
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(item, key, value)
     if item.hora_inicio >= item.hora_fin:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
                             "hora_inicio debe ser menor que hora_fin")
+    actor = _actor(db, claims)
+    registrar_auditoria(
+        db, "horario", item.id, "ACTUALIZAR_HORARIO", actor.id,
+        "Actualización administrativa", old,
+        snapshot(item, ("id", "bloque_id", "materia_id", "dia_semana",
+                        "hora_inicio", "hora_fin")),
+    )
     db.commit()
     db.refresh(item)
     return item
@@ -416,13 +495,21 @@ def quota_history(item_id: int, db: Session = Depends(get_db)):
 
 
 @router.delete("/bloques/{item_id}/horarios/{schedule_id}", dependencies=[admin])
-def delete_horario(item_id: int, schedule_id: int, db: Session = Depends(get_db)):
+def delete_horario(item_id: int, schedule_id: int, db: Session = Depends(get_db),
+                   claims: dict = Depends(require_roles("admin"))):
     _block(db, item_id)
     item = db.query(BloqueMateriaHorario).filter_by(
         id=schedule_id, bloque_id=item_id
     ).first()
     if item is None:
         _not_found("horario no encontrado")
+    old = snapshot(item, ("id", "bloque_id", "materia_id", "dia_semana",
+                          "hora_inicio", "hora_fin"))
+    actor = _actor(db, claims)
+    registrar_auditoria(
+        db, "horario", item.id, "ELIMINAR_HORARIO", actor.id,
+        "Baja administrativa", old, None,
+    )
     db.delete(item)
     db.commit()
     return {"ok": True}
@@ -435,8 +522,11 @@ def create_cupo(item_id: int, payload: QuotaCreate,
                 db: Session = Depends(get_db)):
     actor = _actor(db, claims)
     try:
-        return add_quota(db, item_id, payload.cantidad, payload.fecha,
-                         actor.id, payload.idempotency_key)
+        item = add_quota(db, item_id, payload.cantidad, payload.fecha,
+                         actor.id, payload.idempotency_key, commit=False)
+        db.commit()
+        db.refresh(item)
+        return item
     except ValueError as exc:
         if "no encontrado" in str(exc):
             _not_found(str(exc))

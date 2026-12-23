@@ -199,6 +199,11 @@ def test_historial_devuelve_eventos_ordenados(db: Session):
     r = client.get(f"/solicitudes/{sol.id}/historial", headers=_alumno_headers("his@example.com"))
     assert r.status_code == 200
     eventos = r.json()
-    assert [e["estado_nuevo"] for e in eventos] == ["RECIBIDA", "EN_VALIDACION"]
-    assert eventos[0]["etiqueta"] == "Solicitud recibida"
-    assert eventos[1]["actor"] == "Sistema"
+    assert [e["estado_nuevo"] for e in eventos] == [
+        "CREACION_SOLICITUD", "DOCUMENTO_SUBIDO", "RECIBIDA",
+        "EN_VALIDACION",
+    ]
+    assert eventos[0]["etiqueta"] == "Solicitud creada"
+    assert eventos[1]["etiqueta"] == "Documento subido"
+    assert eventos[2]["etiqueta"] == "Solicitud recibida"
+    assert eventos[3]["actor"] == "Sistema"

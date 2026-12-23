@@ -13,11 +13,13 @@ from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
 from app.documentos.models import Documento, DocumentoVersion
 from app.documentos.router import get_store
 from app.historial.models import HistorialEstado
+from app.historial.service import HistorialEventoPublico
 from app.historial.service import eventos as eventos_historial
 from app.infra.config import get_settings
 from app.infra.db import get_db
 from app.infra.storage import ObjectStore
 from app.notificaciones.models import Notificacion
+from app.notificaciones.events import encolar_notificacion
 from app.solicitudes import service
 from app.solicitudes.models import Solicitud
 from app.solicitudes.pdf import generar_comprobante_pdf, generar_constancia_pdf
@@ -46,6 +48,15 @@ class ConfirmarIn(BaseModel):
 
 class ReenviarIn(BaseModel):
     version: int
+
+
+def _registrar_cambio_datos(db: Session, solicitud: Solicitud, actor: str) -> None:
+    db.add(HistorialEstado(
+        solicitud_id=solicitud.id,
+        estado_anterior=solicitud.estado,
+        estado_nuevo=solicitud.estado,
+        actor=actor,
+    ))
 
 
 def _solicitud_response(db: Session, sol: Solicitud) -> dict:
@@ -93,9 +104,16 @@ def crear(data: SolicitudIn, db: Session = Depends(get_db), claims: dict = Depen
     if existing is not None:
         alumno = db.get(Alumno, existing.alumno_id)
         if alumno is not None:
+            anterior = {
+                campo: getattr(alumno, campo)
+                for campo in ("apellido", "nombres", "dni", "fecha_nacimiento",
+                              "domicilio", "discapacidad", "celular")
+            }
             for campo in ("apellido", "nombres", "dni", "fecha_nacimiento", "domicilio", "discapacidad", "celular"):
                 if payload.get(campo) is not None:
                     setattr(alumno, campo, payload[campo])
+            if any(getattr(alumno, campo) != valor for campo, valor in anterior.items()):
+                _registrar_cambio_datos(db, existing, "alumno")
             existing.dni = payload["dni"]
             existing.declaracion_aceptada_en = payload["declaracion_aceptada_en"]
             db.commit()
@@ -122,9 +140,16 @@ def crear(data: SolicitudIn, db: Session = Depends(get_db), claims: dict = Depen
                 and existente.tipo_ingresante == data.tipo_ingresante):
             if existente.estado == "BORRADOR":
                 alumno = db.get(Alumno, existente.alumno_id)
+                anterior = {
+                    campo: getattr(alumno, campo)
+                    for campo in ("apellido", "nombres", "fecha_nacimiento",
+                                  "domicilio", "discapacidad", "celular")
+                }
                 for campo in ("apellido", "nombres", "fecha_nacimiento", "domicilio", "discapacidad", "celular"):
                     if payload.get(campo) is not None:
                         setattr(alumno, campo, payload[campo])
+                if any(getattr(alumno, campo) != valor for campo, valor in anterior.items()):
+                    _registrar_cambio_datos(db, existente, "alumno")
                 if existente.declaracion_aceptada_en is None:
                     existente.declaracion_aceptada_en = payload["declaracion_aceptada_en"]
                 db.commit()
@@ -261,8 +286,7 @@ def reenviar(solicitud_id: int, payload: ReenviarIn, db: Session = Depends(get_d
         idempotency_key=f"reenviada|{solicitud_id}|{sol.version}"))
     db.commit()
     validar_documentos_solicitud.delay(solicitud_id)
-    from worker.tasks import enviar_notificacion
-    enviar_notificacion.delay(db.query(Notificacion).filter_by(
+    encolar_notificacion(db.query(Notificacion).filter_by(
         idempotency_key=f"reenviada|{solicitud_id}|{sol.version}").one().id)
     return {"estado": sol.estado}
 
@@ -332,7 +356,7 @@ def detalle_alumno(solicitud_id: int, db: Session = Depends(get_db), claims: dic
     return _detalle_alumno(db, sol)
 
 
-@router.get("/{solicitud_id}/historial")
+@router.get("/{solicitud_id}/historial", response_model=list[HistorialEventoPublico])
 def historial(solicitud_id: int, db: Session = Depends(get_db),
               claims: dict = Depends(get_current_claims)):
     sol = db.get(Solicitud, solicitud_id)

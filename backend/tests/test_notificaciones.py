@@ -1,10 +1,13 @@
 from sqlalchemy.orm import Session
+import app.main  # noqa: F401
 from app.alumnos.models import Alumno
 from app.catalogos.models import Carrera, Convocatoria
 from app.notificaciones.events import publicar_evento
 from app.consentimientos.models import Consentimiento
 from app.notificaciones.models import Notificacion, PlantillaEmail
 from app.notificaciones.service import enviar_notificacion
+from app.notificaciones.service import drenar_notificaciones_pendientes
+from app.notificaciones.plantillas import EVENTOS
 from app.solicitudes.models import Solicitud
 from app.solicitudes.service import registrar_transicion
 
@@ -179,3 +182,81 @@ def test_email_historico_sin_html_acepta_sender_de_tres_argumentos(db: Session):
     enviar_notificacion(row.id, sender, FakeWhatsApp(), db)
     assert sender.enviados == [("viejo@example.com", "Anterior", "Texto anterior")]
     assert row.estado == "ENVIADA"
+
+
+def test_eventos_operativos_crean_email_idempotente(db):
+    sol = _solicitud_notificable(db, "41123456", "operativo@example.com", "OPERATIVO")
+    eventos = (
+        "SOLICITUD_CREADA", "DOCUMENTACION_RECIBIDA", "DOCUMENTO_OBSERVADO",
+        "LISTA_CORRECCION", "DOCUMENTACION_APROBADA", "TRANSFERENCIA_BLOQUE",
+        "SOLICITUD_RECHAZADA", "BLOQUE_SIN_CUPO",
+    )
+
+    for evento in eventos:
+        ids = publicar_evento(db, sol.id, evento, {
+            "bloque_anterior": "Mañana",
+            "bloque_nuevo": "Tarde",
+            "materias": ["Álgebra"],
+            "horarios": ["Lunes 08:00-10:00"],
+            "fecha": "23/12/2026",
+            "motivo": "Reorganización administrativa",
+        })
+        assert len(ids) == 1
+        assert db.get(Notificacion, ids[0]).evento == evento
+
+    assert db.query(Notificacion).count() == len(eventos)
+
+
+def test_transferencia_incluye_detalle_operativo_y_sanea_html(db):
+    sol = _solicitud_notificable(db, "42123456", "transferencia@example.com", "TRANSFER")
+    ids = publicar_evento(db, sol.id, "TRANSFERENCIA_BLOQUE", {
+        "bloque_anterior": "Mañana <script>alert(1)</script>",
+        "bloque_nuevo": "Tarde",
+        "materias": ["Álgebra"],
+        "horarios": ["Lunes 08:00-10:00"],
+        "fecha": "23/12/2026",
+        "motivo": "Cambio solicitado",
+    })
+
+    row = db.get(Notificacion, ids[0])
+    assert "Mañana <script>" in row.cuerpo
+    assert "Tarde" in row.cuerpo
+    assert "Álgebra" in row.cuerpo
+    assert "Lunes 08:00-10:00" in row.cuerpo
+    assert "23/12/2026" in row.cuerpo
+    assert "Cambio solicitado" in row.cuerpo
+
+
+def test_enqueue_fallido_no_propaga_y_drain_reencola(db):
+    sol = _solicitud_notificable(db, "43123456", "drain@example.com", "DRAIN")
+    publicar_evento(db, sol.id, "SOLICITUD_CREADA", {}, on_enqueue=lambda _: (
+        (_ for _ in ()).throw(RuntimeError("broker caído"))
+    ))
+    row = db.query(Notificacion).one()
+    assert row.estado == "PENDIENTE"
+
+    enqueued = []
+    assert drenar_notificaciones_pendientes(db, enqueued.append) == 1
+    assert enqueued == [row.id]
+
+
+def test_eventos_no_declara_nombres_duplicados():
+    assert len(EVENTOS) == len(set(EVENTOS))
+
+
+def test_transferencia_html_escapa_variables_operativas(db):
+    sol = _solicitud_notificable(db, "44123456", "html-transfer@example.com", "HTML")
+    db.add(PlantillaEmail(
+        evento="TRANSFERENCIA_BLOQUE",
+        asunto="Cambio {{bloque_nuevo}}",
+        cuerpo="Cambio {{bloque_nuevo}}",
+        cuerpo_html="<p>{{bloque_nuevo}}</p><script>alert(1)</script>",
+        updated_by="admin@example.com",
+    ))
+    db.commit()
+
+    row = db.get(Notificacion, publicar_evento(
+        db, sol.id, "TRANSFERENCIA_BLOQUE",
+        {"bloque_nuevo": "<Tarde>", "bloque_anterior": "Mañana"},
+    )[0])
+    assert row.cuerpo_html == "<p>&lt;Tarde&gt;</p>"

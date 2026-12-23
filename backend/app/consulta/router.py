@@ -8,7 +8,7 @@ from app.auditorias.models import Observacion
 from app.catalogos.models import Carrera, Convocatoria, TipoDocumento
 from app.catalogos.academic_models import Bloque, BloqueMateriaHorario, Materia
 from app.documentos.models import Documento
-from app.historial.service import ETIQUETAS
+from app.historial.service import ETIQUETAS, HistorialEventoPublico
 from app.historial.service import eventos as eventos_historial
 from app.infra.db import get_db
 from app.solicitudes.models import Solicitud
@@ -54,6 +54,10 @@ def consultar(data: ConsultaIn, db: Session = Depends(get_db)):
                      .filter(Documento.solicitud_id == solicitud.id,
                              Observacion.resuelta_en.is_(None))
                      .order_by(TipoDocumento.nombre.asc()).all())
+    historial_publico = [
+        HistorialEventoPublico.model_validate(evento).model_dump(mode="json")
+        for evento in eventos_historial(db, solicitud.id, publico=True)
+    ]
     return {
         "numero": solicitud.numero,
         "estado": solicitud.estado,
@@ -67,5 +71,5 @@ def consultar(data: ConsultaIn, db: Session = Depends(get_db)):
         "fecha_presentacion": solicitud.created_at,
         "documentos_observados": [{"nombre": nombre, "motivo": motivo}
                                   for nombre, motivo in observaciones],
-        "historial": eventos_historial(db, solicitud.id, publico=True),
+        "historial": historial_publico,
     }
