@@ -43,7 +43,13 @@ export const routes: Routes = [
            import('./admin/dashboard/dashboard.component').then(m => m.DashboardComponent) },
       { path: 'operaciones/dashboard', canActivate: [roleGuard('admin')], loadComponent: () =>
            import('./admin/operaciones/dashboard-operativo.component')
-             .then(m => m.DashboardOperativoComponent) },
+              .then(m => m.DashboardOperativoComponent) },
+      { path: 'operaciones/alumnos', canActivate: [roleGuard('admin', 'auditor')], loadComponent: () =>
+           import('./admin/operaciones/alumnos-operaciones.component')
+             .then(m => m.AlumnosOperacionesComponent) },
+      { path: 'operaciones/cambio-bloque/:id', canActivate: [roleGuard('admin')], loadComponent: () =>
+           import('./admin/operaciones/cambio-bloque.component')
+             .then(m => m.CambioBloqueComponent) },
       { path: 'operaciones/auditoria', canActivate: [roleGuard('admin', 'auditor')], loadComponent: () =>
            import('./admin/operaciones/auditoria-acciones.component')
              .then(m => m.AuditoriaAccionesComponent) },

@@ -73,53 +73,52 @@ def transferir_bloque(
         snapshot(solicitud, ("id", "alumno_id", "convocatoria_id", "carrera_id",
                              "bloque_id", "estado")),
     )
-    db.add_all([transferencia, auditoria])
-    db.flush()
-    db.commit()
-    db.refresh(solicitud)
-    # The transfer is already durable at this point.  Notification publication
-    # is deliberately best-effort so an SMTP/queue outage cannot undo it.
+    db.add(transferencia)
+    notification_ids: list[int] = []
+    # The pending notification is part of the transfer transaction. It is
+    # enqueued only after the primary commit.
     try:
         from datetime import datetime
-
         from app.catalogos.academic_models import BloqueMateriaHorario, Materia
-        from app.notificaciones.events import encolar_notificacion, publicar_evento
-
-        def detalle(bloque_id: int) -> tuple[list[str], list[str]]:
-            filas = (
-                db.query(Materia.nombre, BloqueMateriaHorario.dia_semana,
-                         BloqueMateriaHorario.hora_inicio,
-                         BloqueMateriaHorario.hora_fin)
-                .join(BloqueMateriaHorario,
-                      BloqueMateriaHorario.materia_id == Materia.id)
-                .filter(BloqueMateriaHorario.bloque_id == bloque_id)
-                .order_by(BloqueMateriaHorario.dia_semana,
-                          BloqueMateriaHorario.hora_inicio)
-                .all()
-            )
-            materias = [fila[0] for fila in filas]
-            horarios = [
-                f"{fila[1]} {fila[2].strftime('%H:%M')}-{fila[3].strftime('%H:%M')}"
-                for fila in filas
-            ]
-            return materias, horarios
-
-        materias, horarios = detalle(bloque.id)
-        publicar_evento(
+        from app.notificaciones.events import publicar_evento
+        filas = (
+            db.query(Materia.nombre, BloqueMateriaHorario.dia_semana,
+                     BloqueMateriaHorario.hora_inicio,
+                     BloqueMateriaHorario.hora_fin)
+            .join(BloqueMateriaHorario,
+                  BloqueMateriaHorario.materia_id == Materia.id)
+            .filter(BloqueMateriaHorario.bloque_id == bloque.id)
+            .order_by(BloqueMateriaHorario.dia_semana,
+                      BloqueMateriaHorario.hora_inicio)
+            .all()
+        )
+        notification_ids = publicar_evento(
             db, solicitud.id, "TRANSFERENCIA_BLOQUE",
             {
                 "bloque_anterior": db.get(Bloque, anterior).nombre
                 if anterior is not None else "Sin bloque",
                 "bloque_nuevo": bloque.nombre,
-                "materias": materias,
-                "horarios": horarios,
+                "materias": [fila[0] for fila in filas],
+                "horarios": [
+                    f"{fila[1]} {fila[2].strftime('%H:%M')}-{fila[3].strftime('%H:%M')}"
+                    for fila in filas
+                ],
                 "fecha": datetime.utcnow().strftime("%d/%m/%Y"),
                 "motivo": motivo.strip(),
             },
-            on_enqueue=encolar_notificacion,
+            commit=False,
         )
     except Exception:
-        # The pending notification row (when publication reached the database)
-        # remains retryable by the existing worker/retry mechanism.
+        notification_ids = []
+    db.add(auditoria)
+    db.flush()
+    db.commit()
+    db.refresh(solicitud)
+    try:
+        from app.notificaciones.events import encolar_notificacion
+        for notification_id in notification_ids:
+            encolar_notificacion(notification_id)
+    except Exception:
+        # The pending row is durable and remains available to retry/drain.
         pass
     return solicitud

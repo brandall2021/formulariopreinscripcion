@@ -26,7 +26,7 @@ def encolar_notificacion(notificacion_id: int) -> None:
            name=f"enqueue-notification-{notificacion_id}").start()
 
 def publicar_evento(db: Session, solicitud_id: int, evento: str,
-                    datos: dict, on_enqueue=None) -> list[int]:
+                    datos: dict, on_enqueue=None, *, commit: bool = True) -> list[int]:
     sol = db.get(Solicitud, solicitud_id)
     alumno = db.get(Alumno, sol.alumno_id) if sol else None
     nombre = alumno.nombres if alumno else "estudiante"
@@ -65,14 +65,17 @@ def publicar_evento(db: Session, solicitud_id: int, evento: str,
                                idempotency_key=key)
             db.add(row)
             try:
-                db.commit()
+                if commit:
+                    db.commit()
+                else:
+                    db.flush()
             except IntegrityError:
                 # Two workers can both observe the missing key.  The unique
                 # constraint is the final arbiter; reuse the winner.
                 db.rollback()
                 row = db.query(Notificacion).filter_by(
                     idempotency_key=key).one()
-            if on_enqueue is not None:
+            if on_enqueue is not None and commit:
                 try:
                     on_enqueue(row.id)
                 except Exception:

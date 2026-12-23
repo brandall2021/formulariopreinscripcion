@@ -17,6 +17,7 @@ from app.alumnos.models import Alumno
 from app.auth.deps import require_roles
 from app.auth.models import Usuario
 from app.catalogos.academic_models import Bloque
+from app.catalogos.academic_service import OCCUPIED_STATES
 from app.infra.db import get_db
 from app.solicitudes.models import Solicitud
 
@@ -99,6 +100,8 @@ def listar_alumnos(
     page_size: int = Query(25, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
+    if desde and hasta and desde > hasta:
+        raise HTTPException(422, "La fecha desde debe ser anterior o igual a la fecha hasta.")
     consulta = (
         db.query(Alumno, Solicitud)
         .join(Solicitud, Solicitud.alumno_id == Alumno.id)
@@ -183,7 +186,8 @@ def alumnos_de_bloque(bloque_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "bloque no encontrado")
     filas = (db.query(Solicitud, Alumno)
              .join(Alumno, Alumno.id == Solicitud.alumno_id)
-             .filter(Solicitud.bloque_id == bloque_id)
+             .filter(Solicitud.bloque_id == bloque_id,
+                     Solicitud.estado.in_(OCCUPIED_STATES))
              .order_by(Alumno.apellido.asc(), Alumno.nombres.asc(),
                        Alumno.id.asc(), Solicitud.id.asc()).all())
     return [
@@ -210,6 +214,8 @@ def listar_auditoria(
     page_size: int = Query(25, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
+    if desde and hasta and desde > hasta:
+        raise HTTPException(422, "La fecha desde debe ser anterior o igual a la fecha hasta.")
     consulta = db.query(AuditoriaOperacion)
     if entidad:
         consulta = consulta.filter(AuditoriaOperacion.entidad == entidad)

@@ -14,6 +14,7 @@ from app.catalogos.academic_models import Bloque, BloqueCupoIncremento
 from app.catalogos.models import Carrera, Convocatoria
 from app.catalogos.academic_service import add_quota
 from app.solicitudes.models import Solicitud
+from app.notificaciones.models import Notificacion
 
 
 def _fixture(db, *, estado="BORRADOR", capacity=2):
@@ -284,3 +285,21 @@ def test_transferencia_publica_notificacion_sin_revertir_si_falla(db, monkeypatc
     assert solicitud.bloque_id == destino.id
     assert llamados
     assert llamados[0][0][2] == "TRANSFERENCIA_BLOQUE"
+
+
+def test_transferencia_conserva_outbox_pendiente_si_falla_enqueue(db, monkeypatch):
+    solicitud, _, destino, actor = _fixture(db, estado="RECIBIDA")
+
+    monkeypatch.setattr(
+        "app.notificaciones.events.encolar_notificacion",
+        lambda *_args: (_ for _ in ()).throw(RuntimeError("broker caído")),
+    )
+
+    transferir_bloque(db, solicitud.id, destino.id, "Reorganización", actor.id)
+
+    pendiente = db.query(Notificacion).filter_by(
+        solicitud_id=solicitud.id, evento="TRANSFERENCIA_BLOQUE", estado="PENDIENTE"
+    ).one()
+    assert pendiente.idempotency_key
+    db.refresh(solicitud)
+    assert solicitud.bloque_id == destino.id

@@ -8,6 +8,7 @@ from app.catalogos.models import TipoDocumento
 from app.documentos.models import Documento
 from app.solicitudes.models import Solicitud
 from app.solicitudes.service import registrar_transicion
+from app.admin_ops.audit import registrar_auditoria as registrar_auditoria_operacion, snapshot
 
 logger = logging.getLogger(__name__)
 
@@ -89,20 +90,30 @@ def registrar_auditoria(db: Session, solicitud_id: int, auditor_id: int,
             for obs in db.query(Observacion).filter_by(
                     documento_id=doc.id, resuelta_en=None).all():
                 obs.resuelta_en = datetime.utcnow()
+    def transicion_auditada(nuevo: str, motivo: str | None = None) -> None:
+        anterior = snapshot(sol, ("id", "estado", "bloque_id", "version"))
+        registrar_transicion(
+            db, sol, nuevo, f"auditor:{auditor_id}", motivo, commit=False
+        )
+        registrar_auditoria_operacion(
+            db, "solicitud", sol.id, f"AUDITORIA_{nuevo}", auditor_id, motivo,
+            anterior, snapshot(sol, ("id", "estado", "bloque_id", "version")),
+        )
+
     if rechazados:
         audit.resultado = "RECHAZADO"
         motivo = "; ".join(f"{doc['nombre']}: {doc['motivo']}" for doc in rechazados)
-        registrar_transicion(db, sol, "RECHAZADA", f"auditor:{auditor_id}", motivo, commit=False)
+        transicion_auditada("RECHAZADA", motivo)
         eventos, datos = [("RECHAZADA", {"rechazados": rechazados})], {"rechazados": rechazados}
     elif observados:
         audit.resultado = "OBSERVADO"
-        registrar_transicion(db, sol, "OBSERVADA", f"auditor:{auditor_id}")
-        registrar_transicion(db, sol, "PENDIENTE_ALUMNO", f"auditor:{auditor_id}")
+        transicion_auditada("OBSERVADA")
+        transicion_auditada("PENDIENTE_ALUMNO")
         eventos, datos = [
             ("OBSERVADA", {"observaciones": observados}),
         ], {"observaciones": observados}
     else:
-        registrar_transicion(db, sol, "DOCUMENTACION_APROBADA", f"auditor:{auditor_id}")
+        transicion_auditada("DOCUMENTACION_APROBADA")
         eventos, datos = [("DOCUMENTACION_APROBADA", {"numero": sol.numero})], {
             "numero": sol.numero
         }

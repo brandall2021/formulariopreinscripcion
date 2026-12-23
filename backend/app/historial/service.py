@@ -194,15 +194,28 @@ def eventos(db: Session, solicitud_id: int, publico: bool = False) -> list[dict]
                       .filter(Notificacion.solicitud_id == solicitud_id)
                       .all())
     for notificacion in notificaciones:
+        estado = notificacion.estado
+        etiqueta = {
+            "PENDIENTE": "Notificación pendiente",
+            "FALLIDA": "Notificación fallida",
+            "ENVIADA": "Notificación enviada",
+        }.get(estado, f"Notificación {estado.lower()}")
         filas.append((
             notificacion.created_at,
             notificacion.id,
-            _evento(
-                "NOTIFICACION",
-                notificacion.created_at,
-                descripcion="Se envió una notificación sobre la solicitud.",
-                actor="Sistema",
-            ),
+            {
+                **_evento(
+                    "NOTIFICACION",
+                    notificacion.created_at,
+                    descripcion={
+                        "PENDIENTE": "La notificación está pendiente de envío.",
+                        "FALLIDA": "No se pudo enviar la notificación.",
+                        "ENVIADA": "Se envió una notificación sobre la solicitud.",
+                    }.get(estado, f"Estado de notificación: {estado}."),
+                    actor="Sistema",
+                ),
+                "etiqueta": etiqueta,
+            },
         ))
 
     filas.sort(key=lambda item: (item[0], item[1]))

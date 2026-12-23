@@ -6,6 +6,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, ConfigDict
 from app.auth.deps import require_roles
+from app.auth.models import Usuario
 from app.catalogos.models import Carrera
 from app.catalogos.academic_models import Bloque, BloqueCupoIncremento, BloqueMateriaHorario, Materia
 from app.catalogos.academic_service import _OCCUPIED_STATES, effective_capacity
@@ -17,6 +18,7 @@ from app.solicitudes.service import registrar_transicion
 from app.solicitudes.state import InvalidTransition
 from app.reportes.exporters import csv_bytes, filtered_rows, pdf_bytes, xlsx_bytes
 from app.admin_ops.models import AuditoriaOperacion
+from app.admin_ops.audit import registrar_auditoria, snapshot
 
 router = APIRouter(prefix="/reportes", tags=["reportes"], dependencies=[Depends(require_roles("admin"))])
 
@@ -319,26 +321,55 @@ class CierreIn(BaseModel):
     actor: str
     motivo: str | None = None
 
+
+def _actor_id(db: Session, claims: dict, actor: str) -> int:
+    usuario = db.query(Usuario).filter_by(
+        email=str(claims.get("sub", "")).strip().lower(), activo=True
+    ).first()
+    if usuario is not None:
+        return usuario.id
+    try:
+        return int(actor)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(401, "actor administrativo no encontrado") from exc
+
+
+def _transicion_administrativa(
+    db: Session, sol: Solicitud, data: CierreIn, nuevo: str, claims: dict
+) -> None:
+    actor_id = _actor_id(db, claims, data.actor)
+    anterior = snapshot(sol, ("id", "estado", "bloque_id", "version"))
+    registrar_transicion(db, sol, nuevo, data.actor, data.motivo, commit=False)
+    registrar_auditoria(
+        db, "solicitud", sol.id, f"TRANSICION_{nuevo}", actor_id,
+        data.motivo, anterior, snapshot(sol, ("id", "estado", "bloque_id", "version")),
+    )
+    db.commit()
+
 @admin_router.post("/solicitudes/{solicitud_id}/finalizar")
-def finalizar(solicitud_id: int, data: CierreIn, db: Session = Depends(get_db)):
+def finalizar(solicitud_id: int, data: CierreIn,
+              claims: dict = Depends(require_roles("admin")),
+              db: Session = Depends(get_db)):
     sol = db.get(Solicitud, solicitud_id)
     if sol is None:
         raise HTTPException(404, "solicitud no encontrada")
     try:
-        registrar_transicion(db, sol, "FINALIZADA", data.actor, data.motivo)
+        _transicion_administrativa(db, sol, data, "FINALIZADA", claims)
     except InvalidTransition as exc:
         raise HTTPException(409, str(exc)) from exc
     return {"estado": sol.estado}
 
 @admin_router.post("/solicitudes/{solicitud_id}/rechazar")
-def rechazar(solicitud_id: int, data: CierreIn, db: Session = Depends(get_db)):
+def rechazar(solicitud_id: int, data: CierreIn,
+             claims: dict = Depends(require_roles("admin")),
+             db: Session = Depends(get_db)):
     sol = db.get(Solicitud, solicitud_id)
     if sol is None:
         raise HTTPException(404, "solicitud no encontrada")
     if not data.motivo:
         raise HTTPException(422, "motivo obligatorio para rechazar")
     try:
-        registrar_transicion(db, sol, "RECHAZADA", data.actor, data.motivo)
+        _transicion_administrativa(db, sol, data, "RECHAZADA", claims)
     except InvalidTransition as exc:
         raise HTTPException(409, str(exc)) from exc
     return {"estado": sol.estado}

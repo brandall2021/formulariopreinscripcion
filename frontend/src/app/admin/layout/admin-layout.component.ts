@@ -133,6 +133,7 @@ export class AdminLayoutComponent {
       { label: 'Inicio', items: [
         { path: '/admin/tablero', label: 'Tablero', roles: ['admin'], icon: '⌂' },
         { path: '/admin/operaciones/dashboard', label: 'Operaciones', roles: ['admin'], icon: '▥' },
+        { path: '/admin/operaciones/alumnos', label: 'Alumnos y transferencias', roles: ['admin', 'auditor'], icon: '♙' },
         { path: '/admin/operaciones/auditoria', label: 'Auditoría de acciones', roles: ['admin', 'auditor'], icon: '✓' },
       ]},
     { label: 'Gestión académica', items: [
