@@ -36,6 +36,28 @@ describe('DetalleComponent', () => {
     return httpMock.expectOne(`${base}/auditorias/solicitudes/2/documentos`);
   }
 
+  it('separa la decisión y mantiene visibles sus controles en un ancho angosto', () => {
+    fixture.nativeElement.classList.add('admin-content');
+    fixture.nativeElement.style.cssText = 'display:block;width:390px';
+    cargarSolicitud('EN_AUDITORIA').flush([
+      { documento_id: 11, version: 1, estado: 'EN_REVISION', object_key: null, observaciones: [] },
+    ]);
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    const decision = host.querySelector('.decision') as HTMLElement;
+    expect(getComputedStyle(decision).display).toBe('grid');
+    expect(decision.querySelector('textarea')).toBeTruthy();
+    expect(decision.textContent).toContain('Aprobar');
+    expect(decision.textContent).toContain('Observar documento');
+    expect(decision.textContent).toContain('Rechazar documento');
+    expect(host.textContent).toContain('Ver archivo');
+    const approve = decision.querySelector('button') as HTMLButtonElement;
+    expect(approve.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    approve.focus();
+    expect(document.activeElement).toBe(approve);
+    expect(host.scrollWidth).toBeLessThanOrEqual(host.clientWidth);
+  });
+
   it('en reauditoría solo exige y muestra documentos pendientes', () => {
     cargarSolicitud().flush([
       { documento_id: 21, version: 1, estado: 'APROBADO', object_key: null, observaciones: [] },

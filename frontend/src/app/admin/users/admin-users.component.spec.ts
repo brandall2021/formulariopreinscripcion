@@ -36,6 +36,21 @@ describe('AdminUsersComponent', () => {
     component = fixture.componentInstance;
   });
 
+  it('distingue visualmente los mensajes de éxito y error', () => {
+    fixture.nativeElement.classList.add('admin-content');
+    fixture.detectChanges();
+    component.success = 'Usuario creado.';
+    component.error = 'No se pudo crear el usuario.';
+    fixture.detectChanges();
+    const success = fixture.nativeElement.querySelector('[role="status"]') as HTMLElement;
+    const error = fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement;
+    expect(getComputedStyle(success).borderLeftWidth).toBe('4px');
+    expect(getComputedStyle(error).borderLeftWidth).toBe('4px');
+    expect(getComputedStyle(success).borderLeftColor).not.toBe(getComputedStyle(error).borderLeftColor);
+    expect(fixture.nativeElement.textContent).toContain('admin@gmail.com');
+    expect(fixture.nativeElement.textContent).toContain('Inactivo');
+  });
+
   it('carga y muestra correo, rol, estado y método de acceso', () => {
     fixture.nativeElement.classList.add('admin-content');
     fixture.detectChanges();

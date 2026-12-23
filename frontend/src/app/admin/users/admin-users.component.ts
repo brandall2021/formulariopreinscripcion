@@ -26,6 +26,8 @@ export interface AdminUser {
       padding: 12px 8px; border-bottom: 1px solid var(--line); text-align: left;
     }
     .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .success { border-left: 4px solid #16794c; }
+    .error { border-left: 4px solid #b42318; }
   `],
   template: `
     <section class="stack admin-page" aria-labelledby="users-title">

@@ -39,6 +39,22 @@ describe('AdminPlantillasComponent', () => {
     fixture.detectChanges();
   }
 
+  it('separa los campos, variables y acciones de la plantilla en móvil', () => {
+    fixture.nativeElement.classList.add('admin-content');
+    fixture.nativeElement.style.cssText = 'display:block;width:390px';
+    cargar();
+    const card: HTMLElement = fixture.nativeElement.querySelector('article');
+    const form = card.querySelector('form') as HTMLElement;
+    expect(getComputedStyle(form).display).toBe('grid');
+    expect(parseFloat(getComputedStyle(form).rowGap)).toBeGreaterThanOrEqual(12);
+    expect(card.textContent).toContain('Última edición: sistema');
+    expect(card.querySelector('input[formControlName="asunto"]')).toBeTruthy();
+    expect(card.querySelector('[contenteditable="true"]')).toBeTruthy();
+    expect(card.querySelector('.variables button')).toBeTruthy();
+    expect(card.querySelector('button[type="submit"]')).toBeTruthy();
+    expect(fixture.nativeElement.scrollWidth).toBeLessThanOrEqual(fixture.nativeElement.clientWidth);
+  });
+
   it('mantiene contraste en el botón de vista previa al mostrarla y ocultarla', () => {
     fixture.nativeElement.classList.add('admin-content');
     cargar();

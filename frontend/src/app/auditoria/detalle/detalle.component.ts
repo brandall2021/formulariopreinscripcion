@@ -20,7 +20,9 @@ type VistaPrevia = { id: number; url: string; pdf: SafeResourceUrl | null };
     .vista { display: grid; min-width: 0; gap: 10px; margin-block: 12px; }
     .vista iframe { display: block; width: 100%; height: min(70vh, 720px); border: 1px solid var(--line); }
     .vista img { display: block; max-width: 100%; max-height: 70vh; object-fit: contain; }
-    .decision { margin-block: 12px 24px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .decision { display: grid; justify-items: start; gap: 10px; margin-block: 12px 24px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .decision h3, .decision p, .decision label { margin: 0; }
+    .decision label { width: 100%; }
     ul.documentos { list-style: none; padding: 0; display: grid; gap: 14px; }
     ul.documentos > li {
       min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 14px;

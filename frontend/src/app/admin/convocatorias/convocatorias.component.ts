@@ -10,7 +10,13 @@ import { StatusBadgeComponent } from '../../shared/status-badge.component';
 @Component({
    selector: 'app-convocatorias', standalone: true, imports: [ReactiveFormsModule, RouterLink, FeedbackStateComponent,
      PageHeaderComponent, ResponsiveTableComponent, StatusBadgeComponent],
-  styles: [`.actions{display:flex;gap:8px;flex-wrap:wrap}.error{color:#8a0f19;font-weight:650}.ok{color:#14532d;font-weight:650}`],
+  styles: [`
+    .actions{display:flex;gap:8px;flex-wrap:wrap}
+    app-responsive-table{min-width:0}
+    .form-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 210px),1fr));gap:0 16px}
+    .form-fields label{min-width:0}
+    .error{color:#8a0f19;font-weight:650}.ok{color:#14532d;font-weight:650}
+  `],
   template: `
     <section class="stack admin-page" aria-labelledby="conv-title">
         <app-page-header title="Convocatorias" headingId="conv-title"
@@ -24,9 +30,9 @@ import { StatusBadgeComponent } from '../../shared/status-badge.component';
          @else if (error()) { <p class="error" role="alert">{{error()}}</p> }
          @if (success()) { <p class="ok" role="status">{{success()}}</p> }
       <form class="admin-panel" [formGroup]="form" (ngSubmit)="guardar()"><h3>{{editing() ? 'Editar convocatoria' : 'Nueva convocatoria'}}</h3>
-         <label>Nombre (obligatorio)<input formControlName="nombre"></label><label>Año (obligatorio)<input formControlName="anio" type="number"></label>
-        <label>Fecha de apertura<input formControlName="fecha_apertura" type="date"></label>
-        <label>Fecha de cierre<input formControlName="fecha_cierre" type="date"></label>
+         <div class="form-fields"><label>Nombre (obligatorio)<input formControlName="nombre"></label><label>Año (obligatorio)<input formControlName="anio" type="number"></label>
+         <label>Fecha de apertura<input formControlName="fecha_apertura" type="date"></label>
+         <label>Fecha de cierre<input formControlName="fecha_cierre" type="date"></label></div>
         <div class="actions"><button [disabled]="form.invalid || saving()">{{saving() ? 'Guardando…' : (editing() ? 'Actualizar' : 'Crear')}}</button>
           @if(editing()){<button type="button" class="button button-ghost" (click)="cancelarEdicion()">Cancelar</button>}</div>
       </form>

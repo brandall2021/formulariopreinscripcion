@@ -32,8 +32,11 @@ const ETIQUETAS: Record<string, string> = {
     }
     .plantilla-head h3 { margin: 0; }
     .plantilla-head .meta { min-width: 0; overflow-wrap: anywhere; }
+    .plantilla form { display: grid; gap: 16px; min-width: 0; }
+    .plantilla form > label { margin: 0; }
     .admin-editor { display: block; min-width: 0; }
     .variables { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .acciones { display: flex; flex-wrap: wrap; gap: 8px; }
     .variable {
       min-height: 44px; padding: 4px 10px; border-radius: 999px;
       border: 1px solid var(--line); background: #fff; color: var(--navy);

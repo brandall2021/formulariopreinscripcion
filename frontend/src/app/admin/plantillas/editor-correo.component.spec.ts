@@ -16,6 +16,14 @@ describe('textoAHtml', () => {
 });
 
 describe('EditorCorreoComponent', () => {
+  it('mantiene los botones de formato como objetivos táctiles completos', () => {
+    const fixture = crear();
+    const button = fixture.nativeElement.querySelector('button[aria-label="Negrita"]') as HTMLButtonElement;
+    expect(getComputedStyle(button).minWidth).toBe('44px');
+    expect(getComputedStyle(button).minHeight).toBe('44px');
+    fixture.destroy();
+  });
+
   function crear(html = '<p>Hola <strong>FACE</strong></p>') {
     const fixture = TestBed.createComponent(EditorCorreoComponent);
     fixture.componentRef.setInput('html', html);

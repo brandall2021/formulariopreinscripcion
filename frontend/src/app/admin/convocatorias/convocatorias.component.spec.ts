@@ -9,6 +9,35 @@ describe('ConvocatoriasComponent', () => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
   });
 
+  it('keeps the form fields and table actions usable in a narrow admin page', () => {
+    const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService', ['listConvocatorias']);
+    service.listConvocatorias.and.returnValue(of([
+      { id: 1, nombre: 'Ingreso', anio: 2027, fecha_apertura: null, fecha_cierre: null, activa: true },
+      { id: 2, nombre: 'Otra', anio: 2026, fecha_apertura: null, fecha_cierre: null, activa: false },
+    ]));
+    TestBed.configureTestingModule({ imports: [ConvocatoriasComponent], providers: [
+      { provide: AdminConvocatoriasService, useValue: service },
+    ]});
+    const fixture = TestBed.createComponent(ConvocatoriasComponent);
+    fixture.nativeElement.classList.add('admin-content');
+    fixture.nativeElement.style.cssText = 'display:block;width:390px';
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    const fields = host.querySelector('.form-fields') as HTMLElement;
+    expect(fields).toBeTruthy();
+    expect(getComputedStyle(fields).display).toBe('grid');
+    expect(host.textContent).toContain('Activa');
+    expect(host.textContent).toContain('Inactiva');
+    expect(host.querySelector('a[href="/admin/bloques"]')).toBeTruthy();
+    expect(host.scrollWidth).withContext(Array.from(host.querySelectorAll('*'))
+      .filter(el => el.getBoundingClientRect().right > host.getBoundingClientRect().right)
+      .map(el => `${el.tagName}.${el.className}`).join(', ')).toBeLessThanOrEqual(host.clientWidth);
+    (host.querySelector('tbody button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Editar convocatoria');
+    expect(host.querySelector('button.button-ghost')).toBeTruthy();
+  });
+
   it('loads convocatorias and confirms before activation', () => {
     const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService',
       ['listConvocatorias', 'activateConvocatoria', 'deactivateConvocatoria']);

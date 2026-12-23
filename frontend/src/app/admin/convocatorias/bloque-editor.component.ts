@@ -15,7 +15,23 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 @Component({
    selector: 'app-bloque-editor', standalone: true, imports: [ReactiveFormsModule, FeedbackStateComponent,
      PageHeaderComponent, ResponsiveTableComponent, StatusBadgeComponent],
-  styles: [`.actions{display:flex;gap:8px;flex-wrap:wrap}.error{color:#8a0f19;font-weight:650}.subject{display:grid;grid-template-columns:1.5fr repeat(3,1fr) auto;gap:8px;align-items:end;margin:8px 0}.filters{display:flex;gap:12px;flex-wrap:wrap}`],
+  styles: [`
+    .actions{display:flex;gap:8px;flex-wrap:wrap}
+    app-responsive-table{min-width:0}
+    .error{color:#8a0f19;font-weight:650}
+    .subject{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 145px),1fr));gap:8px;align-items:end;margin:8px 0}
+    .subject > *{min-width:0}
+    .subject label{margin:0}
+    .subject button{justify-self:start}
+    .filters{display:flex;gap:12px;flex-wrap:wrap}
+    .filters label{flex:1 1 200px;min-width:0}
+    .block-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 210px),1fr));gap:0 16px}
+    .block-fields label{min-width:0}
+    .quota-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 130px),1fr));gap:10px}
+    .quota-summary div{min-width:0;padding:12px;background:#f5f7fa;border:1px solid var(--line);border-radius:8px}
+    .quota-summary dt{color:var(--muted);font-size:.85rem}
+    .quota-summary dd{margin:4px 0 0;color:var(--navy);font-weight:700;font-size:1.2rem}
+  `],
   template: `
      <section class="stack admin-page" aria-labelledby="blocks-title"><app-page-header title="Bloques y horarios" headingId="blocks-title"
        description="Configurá bloques, materias, horarios y cupos." />
@@ -28,9 +44,9 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
        @if(!loading() && !initialError()){<app-responsive-table><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Bloque</th><th>Convocatoria</th><th>Carrera</th><th>Cupo inicial</th><th>Estado</th><th></th></tr></thead><tbody>
        @for(b of bloquesFiltrados();track b.id){<tr><td>{{b.nombre}}</td><td>{{convocatoriaNombre(b.convocatoria_id)}}</td><td>{{carreraNombre(b.carrera_id)}}</td><td>{{b.cupo_inicial}}</td><td><app-status-badge [label]="b.activo?'Activo':'Inactivo'" [variant]="b.activo?'success':'neutral'" /></td><td><button type="button" (click)="editarBloque(b)">Editar</button></td></tr>}@empty{<tr><td colspan="6">No hay bloques.</td></tr>}</tbody></table></div></app-responsive-table>}
        <form class="admin-panel" [formGroup]="form" (ngSubmit)="guardarBloque()"><h3>{{selectedBlock()?'Editar bloque':'Nuevo bloque'}}</h3>
-         <label>Convocatoria (obligatorio)<select formControlName="convocatoria_id">@for(c of convocatorias();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
+         <div class="block-fields"><label>Convocatoria (obligatorio)<select formControlName="convocatoria_id">@for(c of convocatorias();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
          <label>Carrera (obligatorio)<select formControlName="carrera_id">@for(c of carreras();track c.id){<option [value]="c.id">{{c.nombre}}</option>}</select></label>
-         <label>Nombre (obligatorio)<input formControlName="nombre"></label><label>Cupo inicial (obligatorio)<input type="number" formControlName="cupo_inicial"></label>
+         <label>Nombre (obligatorio)<input formControlName="nombre"></label><label>Cupo inicial (obligatorio)<input type="number" formControlName="cupo_inicial"></label></div>
         <label>Activo<input type="checkbox" formControlName="activo"></label><div class="actions"><button [disabled]="form.invalid || saving()">{{saving()?'Guardando…':'Guardar bloque'}}</button><button type="button" class="button button-ghost" (click)="nuevoBloque()">Nuevo</button></div>
       </form>
       @if(selectedBlock() || form.value.nombre){<div class="admin-panel"><h3>Materias y horarios</h3>

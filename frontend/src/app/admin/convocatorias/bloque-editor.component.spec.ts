@@ -4,6 +4,35 @@ import { AdminConvocatoriasService } from './admin-convocatorias.service';
 import { BloqueEditorComponent } from './bloque-editor.component';
 
 describe('BloqueEditorComponent', () => {
+  it('keeps schedule controls and capacity values within a narrow page', () => {
+    create();
+    const fixture = TestBed.createComponent(BloqueEditorComponent);
+    fixture.nativeElement.classList.add('admin-content');
+    fixture.nativeElement.style.cssText = 'display:block;width:390px';
+    fixture.detectChanges();
+    fixture.componentInstance.selectedBlock.set({
+      id: 1, convocatoria_id: 1, carrera_id: 1, nombre: 'Mañana', cupo_inicial: 5, activo: true, horarios: [],
+    });
+    fixture.componentInstance.subjects.set([
+      { name: 'Materia', materia_id: 1, dia_semana: 1, hora_inicio: '08:00', hora_fin: '09:00' },
+    ]);
+    fixture.componentInstance.occupancy.set({
+      bloque_id: 1, cupo_inicial: 5, incrementos: 2, capacidad_efectiva: 7, ocupados: 3, disponibles: 4,
+    });
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    const row = host.querySelector('.subject') as HTMLElement;
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    expect(host.querySelector('.quota-summary')?.textContent).toContain('7');
+    const remove = Array.from(row.querySelectorAll('button')).find(b => b.textContent?.includes('Quitar'))!;
+    expect(remove.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    remove.focus();
+    expect(document.activeElement).toBe(remove);
+    expect(host.scrollWidth).withContext(Array.from(host.querySelectorAll('*'))
+      .filter(el => el.getBoundingClientRect().right > host.getBoundingClientRect().right)
+      .map(el => `${el.tagName}.${el.className}`).join(', ')).toBeLessThanOrEqual(host.clientWidth);
+  });
+
   function create() {
     const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService', [
       'listConvocatorias', 'listMaterias', 'listCarreras', 'listBloques', 'occupancy', 'listQuotaIncrements', 'addQuota',
