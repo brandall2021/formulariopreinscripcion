@@ -1,12 +1,37 @@
 import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import { AdminConvocatoriasService, Convocatoria } from './admin-convocatorias.service';
 import { ConvocatoriasComponent } from './convocatorias.component';
+import { expectNarrowAdminPage } from '../operaciones/admin-page-viewport.helper.spec';
 
 describe('ConvocatoriasComponent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
+  });
+
+  it('contains the results in a scrollable table and exposes the action column at narrow viewports', () => {
+    const service = jasmine.createSpyObj<AdminConvocatoriasService>('AdminConvocatoriasService', ['listConvocatorias']);
+    service.listConvocatorias.and.returnValue(of([
+      { id: 1, nombre: 'Ingreso', anio: 2027, fecha_apertura: '2027-01-01', fecha_cierre: '2027-02-01', activa: true },
+    ]));
+    TestBed.configureTestingModule({ imports: [ConvocatoriasComponent], providers: [
+      provideHttpClient(), { provide: AdminConvocatoriasService, useValue: service },
+    ]});
+    const fixture = TestBed.createComponent(ConvocatoriasComponent);
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    expectNarrowAdminPage(host, { table: 'table', onViewport: width => {
+      const scroller = host.querySelector('.admin-table-wrap') as HTMLElement;
+      const action = host.querySelector('tbody button') as HTMLButtonElement;
+      scroller.scrollLeft = scroller.scrollWidth;
+      const visible = scroller.getBoundingClientRect();
+      const target = action.getBoundingClientRect();
+      expect(scroller.scrollLeft).withContext(`${width}px action column scroll`).toBeGreaterThan(0);
+      expect(target.left).toBeGreaterThanOrEqual(visible.left - 1);
+      expect(target.right).toBeLessThanOrEqual(visible.right + 1);
+    }});
   });
 
   it('keeps the form fields and table actions usable in a narrow admin page', () => {

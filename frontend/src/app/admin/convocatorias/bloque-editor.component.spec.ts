@@ -1,9 +1,33 @@
 import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
 import { of, Subject, throwError } from 'rxjs';
 import { AdminConvocatoriasService } from './admin-convocatorias.service';
 import { BloqueEditorComponent } from './bloque-editor.component';
+import { expectNarrowAdminPage } from '../operaciones/admin-page-viewport.helper.spec';
 
 describe('BloqueEditorComponent', () => {
+  it('contains the block table and exposes its edit action at narrow viewports', () => {
+    create();
+    const service = TestBed.inject(AdminConvocatoriasService) as jasmine.SpyObj<AdminConvocatoriasService>;
+    service.listBloques.and.returnValue(of([{
+      id: 1, convocatoria_id: 1, carrera_id: 1, nombre: 'Mañana',
+      cupo_inicial: 5, activo: true, horarios: [],
+    }]));
+    const fixture = TestBed.createComponent(BloqueEditorComponent);
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    expectNarrowAdminPage(host, { table: 'table', onViewport: width => {
+      const scroller = host.querySelector('.admin-table-wrap') as HTMLElement;
+      const action = host.querySelector('tbody button') as HTMLButtonElement;
+      scroller.scrollLeft = scroller.scrollWidth;
+      const visible = scroller.getBoundingClientRect();
+      const target = action.getBoundingClientRect();
+      expect(scroller.scrollLeft).withContext(`${width}px action column scroll`).toBeGreaterThan(0);
+      expect(target.left).toBeGreaterThanOrEqual(visible.left - 1);
+      expect(target.right).toBeLessThanOrEqual(visible.right + 1);
+    }});
+  });
+
   it('keeps schedule controls and capacity values within a narrow page', () => {
     create();
     const fixture = TestBed.createComponent(BloqueEditorComponent);
@@ -60,7 +84,7 @@ describe('BloqueEditorComponent', () => {
     }));
     service.createSchedule.and.returnValue(of({ id: 20, bloque_id: 1, materia_id: 1, dia_semana: 1, hora_inicio: '08:00', hora_fin: '09:00' }));
     service.updateSchedule.and.returnValue(of({ id: 19, bloque_id: 1, materia_id: 1, dia_semana: 1, hora_inicio: '08:00', hora_fin: '09:00' }));
-    TestBed.configureTestingModule({ imports: [BloqueEditorComponent], providers: [
+    TestBed.configureTestingModule({ imports: [BloqueEditorComponent], providers: [provideHttpClient(),
       { provide: AdminConvocatoriasService, useValue: service },
     ]});
     return TestBed.createComponent(BloqueEditorComponent).componentInstance;

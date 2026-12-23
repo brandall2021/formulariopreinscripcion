@@ -12,6 +12,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge.component';
      PageHeaderComponent, ResponsiveTableComponent, StatusBadgeComponent],
   styles: [`
     .actions{display:flex;gap:8px;flex-wrap:wrap}
+    .table-actions{display:grid;gap:8px}
     app-responsive-table{min-width:0}
     .form-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 210px),1fr));gap:0 16px}
     .form-fields label{min-width:0}
@@ -39,8 +40,8 @@ import { StatusBadgeComponent } from '../../shared/status-badge.component';
        @if (!loading() && !initialError()) { <app-responsive-table><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Nombre</th><th>Año</th><th>Apertura</th><th>Cierre</th><th>Estado</th><th>Acciones</th></tr></thead>
       <tbody>@for(item of convocatorias();track item.id){<tr><td>{{item.nombre}}</td><td>{{item.anio}}</td><td>{{item.fecha_apertura || '—'}}</td><td>{{item.fecha_cierre || '—'}}</td>
          <td><app-status-badge [label]="item.activa ? 'Activa' : 'Inactiva'"
-           [variant]="item.activa ? 'success' : 'neutral'" /></td><td class="actions"><button type="button" (click)="editar(item)">Editar</button>
-        @if(item.activa){<button type="button" (click)="desactivar(item)">Desactivar</button>}@else{<button type="button" (click)="activar(item)">Activar</button>}</td></tr>}
+           [variant]="item.activa ? 'success' : 'neutral'" /></td><td><div class="table-actions"><button type="button" (click)="editar(item)">Editar</button>
+         @if(item.activa){<button type="button" (click)="desactivar(item)">Desactivar</button>}@else{<button type="button" (click)="activar(item)">Activar</button>}</div></td></tr>}
        @empty{<tr><td colspan="6">No hay convocatorias.</td></tr>}</tbody></table></div></app-responsive-table> }
     </section>`,
 })

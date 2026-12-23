@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { DetalleComponent } from './detalle.component';
+import { expectNarrowAdminPage } from '../../admin/operaciones/admin-page-viewport.helper.spec';
 
 describe('DetalleComponent', () => {
   let fixture: ComponentFixture<DetalleComponent>;
@@ -35,6 +36,34 @@ describe('DetalleComponent', () => {
     fixture.detectChanges();
     return httpMock.expectOne(`${base}/auditorias/solicitudes/2/documentos`);
   }
+
+  it('abre la vista previa PDF accesible dentro del ancho administrativo angosto', () => {
+    cargarSolicitud('EN_AUDITORIA').flush([
+      { documento_id: 11, version: 1, estado: 'EN_REVISION', object_key: null, observaciones: [] },
+    ]);
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    const open = Array.from(host.querySelectorAll('button')).find(button => button.textContent?.includes('Ver archivo'))!;
+    open.click();
+    const request = httpMock.expectOne(`${base}/documentos/11/archivo`);
+    expect(request.request.method).toBe('GET');
+    request.flush(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
+    fixture.detectChanges();
+    const preview = host.querySelector('iframe[title="Vista previa del documento 11"]') as HTMLIFrameElement;
+    expect(preview).toBeTruthy();
+    expect(preview.src).toMatch(/^blob:/);
+    expect(open.getAttribute('aria-expanded')).toBe('true');
+    expectNarrowAdminPage(host, { onViewport: width => {
+      const page = host.querySelector('.admin-page') as HTMLElement;
+      const rect = preview.getBoundingClientRect();
+      expect(preview.ownerDocument.defaultView!.getComputedStyle(preview).visibility).toBe('visible');
+      expect(rect.width).withContext(`${width}px PDF width`).toBeGreaterThan(0);
+      expect(rect.height).withContext(`${width}px PDF height`).toBeGreaterThan(0);
+      expect(rect.left).toBeGreaterThanOrEqual(page.getBoundingClientRect().left - 1);
+      expect(rect.right).toBeLessThanOrEqual(page.getBoundingClientRect().right + 1);
+      expect(host.querySelector('.vista button')?.textContent).toContain('Cerrar vista previa');
+    }});
+  });
 
   it('separa la decisión y mantiene visibles sus controles en un ancho angosto', () => {
     fixture.nativeElement.classList.add('admin-content');
