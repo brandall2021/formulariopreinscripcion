@@ -225,7 +225,7 @@ def _serializar(fila: HistorialEstado, publico: bool) -> dict:
         "descripcion": "Se actualizaron datos personales." if cambio_datos
         else DESCRIPCIONES.get(fila.estado_nuevo),
         "fecha": fila.fecha,
-        "motivo": fila.motivo,
+        "motivo": fila.motivo if not publico else None,
         "actor": _actor_publico(fila.actor) if publico else fila.actor,
     }
 

@@ -128,6 +128,20 @@ def test_cambio_de_datos_se_proyecta_como_evento_publico():
     assert _serializar(fila, publico=True)["tipo"] == "CAMBIO_DATOS"
 
 
+def test_historial_publico_omite_motivo_interno_de_decision():
+    fila = SimpleNamespace(
+        id=5,
+        estado_anterior="EN_AUDITORIA",
+        estado_nuevo="RECHAZADA",
+        actor="auditor:1",
+        fecha=datetime(2026, 1, 1, 10),
+        motivo="Nota administrativa confidencial",
+    )
+
+    assert _serializar(fila, publico=True)["motivo"] is None
+    assert _serializar(fila, publico=False)["motivo"] == "Nota administrativa confidencial"
+
+
 def test_historial_publico_cubre_categorias_aisla_alumno_y_oculta_internos(
     db, historial_completo
 ):

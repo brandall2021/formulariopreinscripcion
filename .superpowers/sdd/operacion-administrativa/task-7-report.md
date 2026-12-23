@@ -50,3 +50,18 @@ Round 1 verification:
   the errors are the repository's existing async fixture/plugin and shared
   database setup failures outside Task 7 (the first error requests async
   fixture `client` without a compatible plugin).
+
+## Round 2 fixes
+
+- Public decision/status history now suppresses `HistorialEstado.motivo`;
+  administrative/auditor history retains the original motive.
+- Transfer reasons and document observation messages remain public only
+  through their explicitly projected event fields.
+- Added a regression test proving an internal rejection/administrative motive
+  is absent from the public timeline.
+
+Round 2 verification:
+
+- `backend/.venv/bin/pytest -q backend/tests/test_historial.py backend/tests/test_consulta.py backend/tests/test_solicitudes.py`
+  — 21 passed.
+- `npm run build` — passed.
