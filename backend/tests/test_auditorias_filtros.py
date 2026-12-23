@@ -128,3 +128,31 @@ async def test_listado_csv_respeta_el_filtro_de_texto(client, escenario):
     texto = r.text
     assert "Gómez" in texto
     assert "Pérez" not in texto
+
+
+@pytest.mark.asyncio
+async def test_listado_exportaciones_conserva_filtros_permisos_y_nombres(client, escenario):
+    params = {
+        "convocatoria_id": escenario["sol_ana"].convocatoria_id,
+        "carrera_id": escenario["sistemas"].id,
+        "estado": "DOCUMENTACION_APROBADA",
+        "q": "ana",
+    }
+    csv_response = await client.get("/auditorias/listado.csv", params=params,
+                                    headers=_headers())
+    assert csv_response.status_code == 200
+    assert 'filename="listado-auditoria.csv"' in csv_response.headers["content-disposition"]
+    assert "Estado documento" in csv_response.text
+    for extension, media_type in (
+        ("xlsx", "spreadsheetml"),
+        ("pdf", "application/pdf"),
+    ):
+        response = await client.get(f"/auditorias/listado.{extension}",
+                                    params=params, headers=_headers())
+        assert response.status_code == 200
+        assert extension in response.headers["content-disposition"]
+        assert media_type in response.headers["content-type"]
+
+    denied = await client.get("/auditorias/listado.xlsx",
+                              params=params, headers=_headers("alumno"))
+    assert denied.status_code in (401, 403)

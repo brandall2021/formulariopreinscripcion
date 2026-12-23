@@ -12,6 +12,8 @@ from app.reportes.router import admin_router, router
 from app.solicitudes.models import Solicitud
 from zipfile import ZipFile
 from io import BytesIO
+from xml.etree import ElementTree
+from sqlalchemy import event
 
 
 def _admin_headers():
@@ -80,14 +82,19 @@ def test_exportaciones_filtradas_comparten_columnas_bloque_horarios_cupos_y_fech
     params = {"convocatoria_id": conv.id, "carrera_id": car.id,
               "bloque_id": bloque.id, "estado": "RECIBIDA"}
 
+    statements = []
+    listener = lambda *args: statements.append(args)
+    event.listen(db.bind, "before_cursor_execute", listener)
     csv_response = client.get("/reportes/export.csv", params=params,
                               headers=_admin_headers())
+    event.remove(db.bind, "before_cursor_execute", listener)
     assert csv_response.status_code == 200
     assert "Alumno" in csv_response.text
     assert "Cupo inicial" in csv_response.text
     assert "Materia" in csv_response.text
     assert "Pérez" in csv_response.text and "Mañana" in csv_response.text
     assert "08:00" in csv_response.text
+    assert len(statements) <= 8
 
     xlsx_response = client.get("/reportes/export.xlsx", params=params,
                                headers=_admin_headers())
@@ -95,11 +102,23 @@ def test_exportaciones_filtradas_comparten_columnas_bloque_horarios_cupos_y_fech
     with ZipFile(BytesIO(xlsx_response.content)) as archive:
         assert "xl/worksheets/sheet1.xml" in archive.namelist()
         assert "Alumno" in archive.read("xl/worksheets/sheet1.xml").decode()
+        root_rels = ElementTree.fromstring(archive.read("_rels/.rels"))
+        workbook_rels = ElementTree.fromstring(
+            archive.read("xl/_rels/workbook.xml.rels")
+        )
+        ns = {"r": "http://schemas.openxmlformats.org/package/2006/relationships"}
+        assert root_rels.find("r:Relationship", ns).attrib["Target"] == "xl/workbook.xml"
+        assert workbook_rels.find("r:Relationship", ns).attrib["Target"] == "worksheets/sheet1.xml"
+        ElementTree.fromstring(archive.read("xl/workbook.xml"))
+        ElementTree.fromstring(archive.read("xl/worksheets/sheet1.xml"))
 
     pdf_response = client.get("/reportes/export.pdf", params=params,
                               headers=_admin_headers())
     assert pdf_response.status_code == 200
     assert pdf_response.content.startswith(b"%PDF")
+    for field in (b"30123458", b"ana-export@example.com", b"RECIBIDA",
+                  b"10", b"8", b"2026"):
+        assert field in pdf_response.content
 
 
 def test_resumen_conserva_agregados_y_expone_cupo_y_horarios(db: Session):

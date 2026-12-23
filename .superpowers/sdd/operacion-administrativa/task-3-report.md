@@ -12,4 +12,21 @@ contracts were preserved.
 Verification:
 
 - Focused report and audit tests: 24 passed.
-- Full backend test suite run before commit.
+
+## Round 1
+
+PDF output now contains every shared export column. XLSX relationships are
+valid package relationships, and structural XML tests cover the package.
+Auditor CSV delegates to the shared renderer; the duplicate unreachable
+implementation was removed. Filtered export data uses six bounded bulk
+queries (requests, blocks, schedules, documents, occupancy and increments)
+instead of per-row related-data queries; a query-count regression test covers
+this bound. Auditor format, filename and permission tests were expanded.
+
+Verification for this round:
+
+- Focused report and audit tests: 25 passed.
+- The previous full-suite run had 184 passed and 96 unrelated async-fixture
+  setup errors from the repository's pytest-asyncio configuration. The round
+  1 rerun had 184 passed and 97 such setup errors (the added audit test is
+  included in the focused passing run).
