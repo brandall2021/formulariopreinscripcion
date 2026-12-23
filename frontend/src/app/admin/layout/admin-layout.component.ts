@@ -137,6 +137,7 @@ export class AdminLayoutComponent {
       {
         path: '/admin/convocatorias', label: 'Convocatorias y bloques', roles: ['admin'], icon: '▦',
       },
+      { path: '/admin/bloques', label: 'Bloques y materias', roles: ['admin'], icon: '▤' },
       { path: '/admin/alumnos', label: 'Alumnos', roles: ['admin', 'auditor'], icon: '♙' },
     ]},
     { label: 'Auditoría documental', items: [
